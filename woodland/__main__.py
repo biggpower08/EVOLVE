@@ -1,14 +1,14 @@
 """Local play, headless experiments and recorded replay."""
 
 from contextlib import ExitStack
-from datetime import date
+from datetime import date, datetime
 import argparse
 import importlib.util
 import json
 import math
 from pathlib import Path
+from random import SystemRandom
 import sys
-from time import strftime
 
 from . import config as c
 from .engine import World
@@ -29,7 +29,7 @@ def parser():
     root = argparse.ArgumentParser(prog="python -m woodland")
     sub = root.add_subparsers(required=True, dest="command")
     run = sub.add_parser("run", help="record a headless native ecosystem")
-    run.add_argument("--seed", type=int, default=42)
+    run.add_argument("--seed", type=int, help="reuse a world seed (default: generate one)")
     run.add_argument("--years", type=positive, default=10)
     run.add_argument("--out", type=Path)
     run.add_argument("--resume", type=Path, help="start from a recorded snapshot")
@@ -39,7 +39,7 @@ def parser():
     verify = sub.add_parser("verify", help="re-simulate recorded choices and check the final hash")
     verify.add_argument("path", type=Path)
     play = sub.add_parser("play", help="play a live, unscored sandbox with a matched passive arm")
-    play.add_argument("--seed", type=int, default=42)
+    play.add_argument("--seed", type=int, help="reuse a world seed (default: generate one)")
     play.add_argument("--preset", choices=c.PRESETS, default="smoke")
     play.add_argument("--out", type=Path)
     play.add_argument("--interval", type=positive, help="override the decision interval in years")
@@ -98,8 +98,12 @@ def main():
         sys.stdout.reconfigure(errors="backslashreplace")
     cli = parser()
     args = cli.parse_args()
-    output = getattr(args, "out", None) or Path("runs") / strftime(f"{args.command}-%Y%m%d-%H%M%S")
+    output = getattr(args, "out", None) or Path("runs") / datetime.now().strftime(f"{args.command}-%Y%m%d-%H%M%S-%f")
     try:
+        if args.command in ("run", "play") and not getattr(args, "resume", None):
+            if args.seed is None:
+                args.seed = SystemRandom().randrange(1 << 32)
+            print(f"  Woodland seed {args.seed}")
         if args.command == "run":
             world = load_snapshot(args.resume) if args.resume else World(args.seed)
             with Recorder(output, world, None if args.resume else args.seed, "native",

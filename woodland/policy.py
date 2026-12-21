@@ -1,7 +1,7 @@
 """The decision boundary and optional Gemini transport."""
 
 from copy import deepcopy
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 import json
 import os
 from pathlib import Path
@@ -14,8 +14,26 @@ from . import config as c
 
 METRICS = ("population", "dehydration_death_share", "carrier_share")
 DIRECTIONS = ("up", "down", "same")
-STRATEGIES = ("passive", "random", "heuristic", "mock", "gemini", "python", "human")
 PROMPT_VERSION = "woodland-decision-1"
+
+
+@dataclass(frozen=True)
+class Program:
+    name: str
+    kind: str
+    description: str
+
+
+PROGRAMS = {
+    "human": Program("Field Ecologist", "You", "Choose a trait, give a reason, and predict the outcome."),
+    "passive": Program("Natural Selection", "Hold", "Lets births, inheritance, and survival shape the population."),
+    "random": Program("Wild Card", "Random", "Draws one legal action from a seeded random stream."),
+    "heuristic": Program("Habitat Scout", "Rules", "Responds to dry seasons, thirst deaths, and low glowcap biomass."),
+    "foraging": Program("Forage Planner", "Rules", "Chooses scavenging when fungi are scarce or starvation is common."),
+    "seasonal": Program("Winter Warden", "Rules", "Chooses insulation when snow is frequent in the observed seasons."),
+    "mock": Program("Model Proxy", "Synthetic", "Exercises the model decision interface with a synthetic response."),
+}
+STRATEGIES = (*PROGRAMS, "gemini", "python")
 
 
 def options(world):
@@ -69,6 +87,32 @@ def rule(observation):
                     f"glowcap biomass {latest['glowcap_biomass']:.1f}")
 
 
+def forage_rule(observation):
+    deaths = {}
+    for row in observation["history"]:
+        for cause, count in row["causes"].get(c.FOUNDER, {}).items():
+            deaths[cause] = deaths.get(cause, 0) + count
+    total = sum(deaths.values())
+    starving = deaths.get("starvation", 0) / total if total else 0.
+    fungi = observation["recent"]["glowcap_biomass"]
+    if "scavenging" in observation["choices"] and (fungi < 12 or starving >= .25):
+        return decision("scavenging", f"FORAGE-01 fungi {fungi:.1f} < 12 or starvation {starving:.0%} >= 25%",
+                        "population", "up")
+    return decision("hold", f"FORAGE-HOLD fungi {fungi:.1f}, starvation {starving:.0%}, or no eligible parents")
+
+
+def winter_rule(observation):
+    weather = [season for row in observation["history"] for season in row["weather"]]
+    snowy = sum(season["snow"] for season in weather) / len(weather) if weather else 0.
+    if "insulation" in observation["choices"] and snowy >= .18:
+        return decision("insulation", f"WINTER-01 snow in {snowy:.0%} of observed seasons (threshold 18%)",
+                        "population", "up")
+    return decision("hold", f"WINTER-HOLD snow in {snowy:.0%} of observed seasons or no eligible parents")
+
+
+RULES = {"heuristic": rule, "foraging": forage_rule, "seasonal": winter_rule}
+
+
 def choose(strategy, observation, rng, adapter=None):
     started = perf_counter()
     telemetry = {"strategy": strategy, "source": "local", "attempts": 0, "api_calls": 0,
@@ -85,8 +129,8 @@ def choose(strategy, observation, rng, adapter=None):
             pool = list(observation["choices"])
             draw = rng.randrange(len(pool))
             raw = decision(pool[draw], f"RANDOM-01 draw {draw} from {', '.join(pool)}")
-        elif strategy == "heuristic":
-            raw = rule(observation)
+        elif strategy in RULES:
+            raw = RULES[strategy](observation)
         elif strategy in ("python", "human"):
             raw = adapter(deepcopy(observation))
         else:

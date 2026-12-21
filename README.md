@@ -13,12 +13,24 @@ python -m venv .venv
 $py = ".\.venv\Scripts\python.exe"
 & $py -m pip install -e ".[test]"
 & $py -m pytest -q
-& $py -m woodland play --seed 42 --preset smoke --out runs/play
+& $py -m woodland play --preset smoke --out runs/play
 ```
 
-The sandbox simulates a short native warm-up and introduces 24 newcomers. The intervention panel pauses the clock. Pick a trait or Hold, type a reason, select a prediction metric and direction, and apply your choice. The trait can reach up to three eligible newborns during that interval. Inspect creatures and patches by clicking the map. The census rows switch the population chart. Gold outlines mark selected organisms and amber outlines mark trait carriers.
+The sandbox generates a fresh woodland each launch, simulates a short native warm-up, and introduces 24 newcomers. Use the seed displayed at the top right with `--seed` to revisit the same world. The resizable map changes color and foliage with the seasons. Click creatures and patches to inspect them, or select a census row to chart its population. Gold outlines mark selected organisms and amber outlines mark trait carriers.
 
-For decisions closer together, add `--interval 1` to play. Match that interval and the decision count when including a completed human arm in a comparison:
+The **Invasion programs** sidebar lets you switch controllers during a live run. Choose **Field Ecologist** to pick a trait or Hold, type a reason, and predict the outcome. Choose any other program and click **Run program** at the intervention prompt to let it decide. A selected trait can reach up to three eligible newborns during that interval.
+
+| Program | What drives the choice | CLI strategy |
+| --- | --- | --- |
+| Field Ecologist | Your choice and prediction | `human` |
+| Natural Selection | Hold and let evolution proceed | `passive` |
+| Wild Card | A seeded draw from legal choices | `random` |
+| Habitat Scout | Dry weather, dehydration, and low glowcap biomass | `heuristic` |
+| Forage Planner | Scarce fungi or frequent starvation | `foraging` |
+| Winter Warden | Frequent snowfall | `seasonal` |
+| Model Proxy | A synthetic model response, entirely offline | `mock` |
+
+For decisions closer together, add `--interval 1` to play. Use Field Ecologist throughout a human benchmark arm and match its seed, interval, and decision count:
 
 ```powershell
 & $py -m woodland play --seed 42 --interval 1 --out runs/quick-play

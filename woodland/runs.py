@@ -311,6 +311,9 @@ def recorded_human(path):
     if summary["strategy"] != "human":
         raise ValueError("Expected the human arm from a recorded play session")
     decisions = {event["decision"]: event for event in decision_events(path) if event["kind"] == "decision"}
+    if any(event["telemetry"]["strategy"] != "human" and event["telemetry"]["source"] != "extinct"
+           for event in decisions.values()):
+        raise ValueError("A human benchmark arm requires manual Field Ecologist decisions")
 
     def decide(observation):
         event = decisions.get(observation["decision"])

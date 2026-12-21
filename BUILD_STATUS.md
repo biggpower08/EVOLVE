@@ -32,4 +32,10 @@ The standard seed 42 warm-up in `runs/woodland-standard` failed the native persi
 
 The [README](README.md) has the setup, play, replay, comparison, and optional model commands.
 
+## Desktop programs and varied worlds
+
+The resizable viewer now gives the map a 960 × 672 pixel drawing area and shares the controls between live play and replay. The seasonal terrain, canopy, and shores use the existing seeded tile data. The sidebar exposes seven named controllers. Forage Planner and Winter Warden also run headless using the same policy functions.
+
+Nine pytest tests passed. Two unseeded CLI runs produced different seeds and lake footprints. A desktop trial selected Winter Warden through the sidebar, logged its insulation choice, and replayed to the same state hash. A separate unscored one-year seed 42 comparison ended with 18 newcomers for Forage Planner, 23 for Winter Warden, and 19 for Hold. All ran offline.
+
 **PONYTAIL RESULT.** One engine owns simulation state and runs unchanged under Pygame and all controllers. Run artifacts contain versioned snapshots and observations. Replays consume those artifacts entirely offline. There was no prior implementation to consolidate. Pygame is the only runtime dependency. Ecological balance and populated long-run profiling remain open.

@@ -9,7 +9,7 @@ import pytest
 
 from woodland import config as c
 from woodland.engine import Weather, World, digest
-from woodland.policy import Gemini, apply, choose, decision, mock_transport, options
+from woodland.policy import PROGRAMS, Gemini, apply, choose, decision, mock_transport, options
 from woodland.runs import Recorder, Session, compare, load_snapshot, recorded_human, score, simulate, verify_recording
 
 
@@ -149,6 +149,21 @@ def test_model_contract_and_fallbacks():
     assert observation["choices"] == choices
 
 
+def test_invasion_programs_have_distinct_rules():
+    observation = {
+        "choices": {"scavenging": {}, "insulation": {}, "hold": {}},
+        "history": [{"causes": {c.FOUNDER: {"starvation": 3, "aging": 1}}, "weather": [{"snow": True}]}],
+        "recent": {"glowcap_biomass": 10.},
+    }
+    for strategy, expected in (("foraging", "scavenging"), ("seasonal", "insulation")):
+        assert PROGRAMS[strategy].name
+        result, telemetry = choose(strategy, observation, Random(42))
+        assert result["action"] == expected and telemetry["api_calls"] == 0
+    observation["choices"] = {"hold": {}}
+    assert choose("foraging", observation, Random(42))[0]["action"] == "hold"
+    assert choose("seasonal", observation, Random(42))[0]["action"] == "hold"
+
+
 def test_twenty_intervals_and_extinction_stops_model(tmp_path):
     world = empty()
     world.introduce()
@@ -204,10 +219,10 @@ def test_pygame_human_flow_and_replay(tmp_path, monkeypatch):
     out = tmp_path / "human"
     events = [
         [
-            pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=(105, 260)),
+            pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=(viewer.MODAL.left + 40, 306)),
             pg.event.Event(pg.TEXTINPUT, text="The dry seasons look hard on newborns."),
             pg.event.Event(pg.KEYDOWN, key=pg.K_RETURN),
-            *[pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=(253, 702)) for _ in range(4)],
+            *[pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=viewer.SPEED.center) for _ in range(4)],
         ],
     ]
     preset = c.Preset(0, 1, 1, False)
@@ -236,3 +251,28 @@ def test_pygame_human_flow_and_replay(tmp_path, monkeypatch):
     summary, adapter = recorded_human(out)
     compare([42], ["human", "heuristic"], preset, tmp_path / "compare",
             {"human_summary": summary, "human": adapter}, counterfactual=1)
+
+
+def test_sidebar_controller_can_submit(tmp_path, monkeypatch):
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    from woodland import viewer
+    pg = viewer.pg
+    world = empty()
+    world.introduce()
+    world.events.clear()
+    out = tmp_path / "sidebar"
+    with Recorder(out, world, 42, "human") as recorder:
+        session = Session(recorder, c.Preset(0, 1, 1, False), [])
+        panel = viewer.Viewer([asdict(tile) for tile in world.tiles], 42)
+        obs = session.observation()
+        model_button = panel.program_rect(list(PROGRAMS).index("mock"))
+        panel.decision_event(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=model_button.center), session, obs)
+        panel.decision_event(pg.event.Event(pg.MOUSEBUTTONDOWN, button=1, pos=viewer.APPLY.center), session, obs)
+        assert session.choice["action"] == "camouflage"
+        assert world.slots == c.VARIANT_SLOTS
+        pg.display.quit()
+        pg.font.quit()
+    event = next(event for event in viewer.read_jsonl(out / "events.jsonl.gz") if event["kind"] == "decision")
+    assert event["telemetry"]["source"] == "synthetic"
+    assert event["telemetry"]["api_calls"] == 0
+    assert verify_recording(out)
