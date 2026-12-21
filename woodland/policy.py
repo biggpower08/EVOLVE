@@ -1,0 +1,181 @@
+"""The decision boundary and optional Gemini transport."""
+
+from copy import deepcopy
+from dataclasses import asdict
+import json
+import os
+from pathlib import Path
+import re
+from time import perf_counter
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from . import config as c
+
+METRICS = ("population", "dehydration_death_share", "carrier_share")
+DIRECTIONS = ("up", "down", "same")
+STRATEGIES = ("passive", "random", "heuristic", "mock", "gemini", "python", "human")
+PROMPT_VERSION = "woodland-decision-1"
+
+
+def options(world):
+    founders = [entity for entity in world.entities.values() if entity.species == c.FOUNDER]
+    eligible = sum(not entity.variant for entity in founders)
+    return {
+        key: {**asdict(trait), "potential_parents": eligible if key != "hold" else 0,
+              "slots": c.VARIANT_SLOTS if key != "hold" else 0}
+        for key, trait in c.VARIANTS.items() if key == "hold" or eligible
+    }
+
+
+def decision(action, justification, metric="population", direction="same"):
+    return {"action": action, "justification": justification,
+            "prediction": {"metric": metric, "direction": direction}}
+
+
+def validate(raw, observation):
+    if not isinstance(raw, dict) or set(raw) != {"action", "justification", "prediction"}:
+        raise ValueError("Invalid decision fields")
+    action, reason, prediction = raw["action"], raw["justification"], raw["prediction"]
+    if not isinstance(action, str) or action not in observation["choices"]:
+        raise ValueError("Illegal choice")
+    if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 240:
+        raise ValueError("Justification must contain 1 to 240 characters")
+    if (not isinstance(prediction, dict) or set(prediction) != {"metric", "direction"}
+            or prediction["metric"] not in METRICS or prediction["direction"] not in DIRECTIONS):
+        raise ValueError("Invalid prediction")
+    return decision(action, " ".join(reason.split()), prediction["metric"], prediction["direction"])
+
+
+def apply(world, choice):
+    action = choice["action"]
+    if action not in options(world) or world.slots != 0:
+        raise ValueError("Intervention is unavailable")
+    world.pending = action
+    world.slots = c.VARIANT_SLOTS if action != "hold" else 0
+
+
+def rule(observation):
+    latest = observation["recent"]
+    dry_share = latest["dry_share"]
+    drought = latest["dehydration_death_share"]
+    if "water_storage" in observation["choices"] and (dry_share >= .25 or (drought or 0.) >= .18):
+        return decision("water_storage", f"WATER-01 dry share {dry_share:.2f} >= .25 or "
+                        f"dehydration share {drought} >= .18", "dehydration_death_share", "down")
+    if "scavenging" in observation["choices"] and latest["glowcap_biomass"] < 20.:
+        return decision("scavenging", f"FOOD-01 glowcap biomass {latest['glowcap_biomass']:.1f} < 20",
+                        "population", "up")
+    return decision("hold", f"HOLD-01 dry share {dry_share:.2f}, dehydration share {drought}, "
+                    f"glowcap biomass {latest['glowcap_biomass']:.1f}")
+
+
+def choose(strategy, observation, rng, adapter=None):
+    started = perf_counter()
+    telemetry = {"strategy": strategy, "source": "local", "attempts": 0, "api_calls": 0,
+                 "usage": None, "billed_usd": 0., "estimated_usd": 0., "error": None}
+    if strategy in ("gemini", "mock"):
+        telemetry.update(source="live" if strategy == "gemini" else "synthetic",
+                         attempts=1, api_calls=int(strategy == "gemini"), provider="Google",
+                         model=adapter.model, prompt_version=PROMPT_VERSION,
+                         billed_usd=None if strategy == "gemini" else 0., estimated_usd=None)
+    try:
+        if strategy == "passive":
+            raw = decision("hold", "PASSIVE-01 allows inherited variation and natural selection.")
+        elif strategy == "random":
+            pool = list(observation["choices"])
+            draw = rng.randrange(len(pool))
+            raw = decision(pool[draw], f"RANDOM-01 draw {draw} from {', '.join(pool)}")
+        elif strategy == "heuristic":
+            raw = rule(observation)
+        elif strategy in ("python", "human"):
+            raw = adapter(deepcopy(observation))
+        else:
+            payload = adapter(deepcopy(observation))
+            usage = payload.get("usageMetadata")
+            telemetry["usage"] = usage if isinstance(usage, dict) else None
+            telemetry["estimated_usd"] = adapter.estimate(telemetry["usage"])
+            if adapter.rates:
+                telemetry["rate_date"] = adapter.rates["date"]
+            parts = payload["candidates"][0]["content"]["parts"]
+            raw = json.loads("".join(part["text"] for part in parts if not part.get("thought")))
+        validated = validate(raw, observation)
+    except (ValueError, TypeError, AttributeError, KeyError, IndexError, OSError) as error:
+        # Provider errors can include request details. Record only normalized metadata.
+        telemetry["error"] = f"HTTP {error.code}" if isinstance(error, HTTPError) else type(error).__name__
+        validated = decision("hold", "Fallback hold after a rejected or unavailable decision.")
+    telemetry["latency_ms"] = round((perf_counter() - started) * 1000, 2)
+    return validated, telemetry
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class Gemini:
+    def __init__(self, model, key="", rates=None, transport=None):
+        if not re.fullmatch(r"[a-zA-Z0-9_-]+", model):
+            raise ValueError("Set GEMINI_MODEL to a Gemini model ID")
+        self.model = model
+        self._key = key
+        self.rates = rates
+        self.transport = transport or self.request
+
+    @classmethod
+    def local(cls, rates=None):
+        values = {}
+        path = Path(".env")
+        if path.is_file():
+            for line in path.read_text(encoding="utf-8-sig").splitlines():
+                name, _, value = line.partition("=")
+                if name.strip() in {"GEMINI_MODEL", "GEMINI_API_KEY"}:
+                    values[name.strip()] = value.strip().strip('"\'')
+        key = os.environ.get("GEMINI_API_KEY") or values.get("GEMINI_API_KEY")
+        model = os.environ.get("GEMINI_MODEL") or values.get("GEMINI_MODEL")
+        if not key or not model:
+            raise ValueError("Set GEMINI_API_KEY and GEMINI_MODEL in the local .env")
+        return cls(model, key=key, rates=rates)
+
+    def __call__(self, observation):
+        prompt = (
+            "Choose a woodland game intervention using only this observation. Return a JSON object "
+            "with exactly action, justification (max 240 characters), and prediction with metric "
+            f"from {METRICS} and direction from {DIRECTIONS}. The legal actions are the keys in choices."
+            f"\nObservation:\n{json.dumps(observation)}"
+        )
+        return self.transport(prompt)
+
+    def request(self, prompt):
+        request = Request(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent",
+            headers={"Content-Type": "application/json", "x-goog-api-key": self._key},
+            data=json.dumps({"contents": [{"parts": [{"text": prompt}]}],
+                             "generationConfig": {"responseMimeType": "application/json",
+                                                  "maxOutputTokens": 1024}}).encode(),
+        )
+        try:
+            with build_opener(NoRedirect).open(request, timeout=20) as response:
+                return json.loads(response.read(1_000_001))
+        except URLError as error:
+            if isinstance(error.reason, TimeoutError):
+                raise TimeoutError("Gemini timed out") from None
+            raise
+
+    def estimate(self, usage):
+        if not self.rates or not usage:
+            return None
+        counts = [usage.get(field, default) for field, default in (
+            ("promptTokenCount", None), ("candidatesTokenCount", None), ("thoughtsTokenCount", 0)
+        )]
+        if any(type(value) is not int or value < 0 for value in counts):
+            return None
+        prompt, response, thought = counts
+        return round((prompt * self.rates["input"] + (response + thought) * self.rates["output"]) / 1e6, 9)
+
+
+def mock_transport(prompt):
+    observation = json.loads(prompt.split("\nObservation:\n", 1)[1])
+    action = "camouflage" if "camouflage" in observation["choices"] else "hold"
+    chosen = decision(action, "Synthetic response using the observed legal choices.", "carrier_share", "up")
+    return {"candidates": [{"content": {"parts": [{"text": json.dumps(chosen)}]}}],
+            "usageMetadata": {"promptTokenCount": 120, "candidatesTokenCount": 34}}

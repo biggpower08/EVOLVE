@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "woodland-evolution"
+version = "0.1.0"
+description = "A pixel-art evolution sandbox where players, algorithms, and AI compete to help an introduced species find its niche in a changing fantasy woodland."
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["pygame-ce>=2.5.5,<3"]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
+[tool.setuptools.packages.find]
+include = ["woodland*"]
