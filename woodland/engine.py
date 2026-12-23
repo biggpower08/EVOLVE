@@ -1,7 +1,7 @@
 """Fixed-step ecology. No display, policy, filesystem or network dependencies."""
 
 from collections import Counter, defaultdict
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields, replace
 import hashlib
 import json
 import math
@@ -50,6 +50,22 @@ class Organism:
     venom: float = 0.
     cooldown: int = 0
     action: str = "SPAWN"
+    combat_cooldown: int = 0
+    reproductive_cooldown: int = 0
+    target: int | None = None
+    destination: tuple[float, float] | None = None
+    variant_origin: str = ""
+    satiety: int = 0
+
+
+ENTITY_FIELDS = tuple(item.name for item in fields(Organism))
+LEGACY_FIELDS = ("combat_cooldown", "reproductive_cooldown", "target", "destination", "variant_origin")
+PREDATORS = frozenset(key for key, spec in c.SPECIES.items()
+                      if any(prey in c.SPECIES and prey not in c.PATCHES for prey in spec.diet))
+CONTACT_SPECIES = {
+    key: tuple(other for other in c.SPECIES if other == key or other in spec.diet or key in c.SPECIES[other].diet)
+    for key, spec in c.SPECIES.items()
+}
 
 
 def distance(a, b):
@@ -61,45 +77,63 @@ def random_state(value):
 
 
 class World:
-    def __init__(self, seed):
+    def __init__(self, seed, ecology=c.DEFAULT_ECOLOGY):
         self.tick = 0
+        self.ecology = ecology
+        self.rules = c.ECOLOGIES[ecology]
+        self.width, self.height = self.rules.size if self.rules else (c.WIDTH, c.HEIGHT)
+        self.variant_slots = c.VARIANT_SLOTS
+        self.sandbox = False
+        self.weather_override = {}
+        self.override_until = 0
+        self.flows = None
         self.streams = {
             label: Random(f"{seed}:{label}") for label in ("terrain", "weather", "life", "strategy")
         }
         terrain = self.streams["terrain"]
         cx, cy = terrain.uniform(10, 29), terrain.uniform(9, 19)
         rx, ry = terrain.uniform(4.2, 6.4), terrain.uniform(3.5, 5.9)
-        self.tiles = [
-            Tile(((x-cx)/rx)**2 + ((y-cy)/ry)**2 < 1,
-                 terrain.uniform(.38, .78), terrain.random(), terrain.uniform(.2, .7))
-            for y in range(c.HEIGHT) for x in range(c.WIDTH)
-        ]
+        if (self.width, self.height) != (c.WIDTH, c.HEIGHT):
+            cx, cy = cx * self.width / c.WIDTH, cy * self.height / c.HEIGHT
+        if self.rules and self.rules.feedback:
+            from .ecology import terrain_tiles
+            self.tiles = terrain_tiles(self.width, self.height, cx, cy, rx, ry, terrain)
+        else:
+            self.tiles = [
+                Tile(((x-cx)/rx)**2 + ((y-cy)/ry)**2 < 1,
+                     terrain.uniform(.38, .78), terrain.random(), terrain.uniform(.2, .7))
+                for y in range(self.height) for x in range(self.width)
+            ]
         self.weather = Weather()
+        self.natural_weather = self.weather
         self.entities = {}
         self.next_id = 1
         self.pending = "hold"
         self.slots = 0
         self.events = []
         self._terrain_index()
+        reserved = set()
         for species in c.NATIVES:
             spec = c.SPECIES[species]
             if species in c.PATCHES:
                 cells = self.life.sample([p for p in self.land if self.habitat(species, *p)], spec.initial)
+            elif self.rules and self.rules.feedback:
+                cells = self.spaced_cells(round(spec.initial*self.rules.founder_scale), reserved)
             else:
                 cells = self.life.choices(self.land, k=spec.initial)
             for x, y in cells:
                 entity = self.spawn(species, x + .5, y + .5)
-                entity.age = self.life.randrange(spec.maturity * 2)
+                entity.age = self.life.randrange(self.maturity(species) * 2)
         self.events.clear()
 
     def _terrain_index(self):
         self.land = [
-            (i % c.WIDTH, i // c.WIDTH) for i, tile in enumerate(self.tiles) if not tile.water
+            (i % self.width, i // self.width) for i, tile in enumerate(self.tiles) if not tile.water
         ]
         self.shore = [
             (x + .5, y + .5) for x, y in self.land
             if any(not self.walkable(x + dx, y + dy) for dx, dy in ((1, 0), (0, 1), (-1, 0), (0, -1))
-                   if 0 <= x + dx < c.WIDTH and 0 <= y + dy < c.HEIGHT)
+                   if 0 <= x + dx < self.width and 0 <= y + dy < self.height)
         ]
         self.water_target = {
             (x, y): min(self.shore, key=lambda p: (p[0]-x-.5)**2 + (p[1]-y-.5)**2)
@@ -111,13 +145,47 @@ class World:
         return self.streams["life"]
 
     def tile(self, x, y):
-        return self.tiles[int(y) * c.WIDTH + int(x)]
+        return self.tiles[int(y) * self.width + int(x)]
 
     def walkable(self, x, y):
-        return 0 <= x < c.WIDTH and 0 <= y < c.HEIGHT and not self.tile(x, y).water
+        return 0 <= x < self.width and 0 <= y < self.height and not self.tile(x, y).water
+
+    @property
+    def version(self):
+        if not self.rules:
+            return 1
+        return c.SPATIAL_VERSION if (self.rules.feedback or (self.width, self.height) != (c.WIDTH, c.HEIGHT)) else c.VERSION
+
+    def maturity(self, species):
+        scale = self.rules.generation_scale if self.rules and species not in c.PATCHES else 1.
+        return round(c.SPECIES[species].maturity * scale)
+
+    def lifespan(self, species):
+        scale = self.rules.generation_scale if self.rules and species not in c.PATCHES else 1.
+        if self.rules and species in PREDATORS:
+            scale *= self.rules.carnivore_lifespan
+        return int(c.SPECIES[species].lifespan * scale)
+
+    def spaced_cells(self, count, reserved):
+        cells = self.land.copy()
+        self.life.shuffle(cells)
+        selected = []
+        for x, y in cells:
+            if (x, y) not in reserved:
+                selected.append((x, y))
+                reserved.update((x+dx, y+dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+                if len(selected) == count:
+                    return selected
+        # An oversized sandbox introduction relaxes the spacing after filling
+        # the available habitat. No founder shares an introduction cell.
+        used = set(selected)
+        selected.extend(p for p in cells if p not in used)
+        return selected[:count]
 
     def habitat(self, species, x, y):
         low, high = c.PATCH_HABITAT[species]
+        if self.rules and self.rules.feedback:
+            low, high = {"grass": (0., .62), "thorn": (.27, .81), "glowcap": (.51, 1.)}[species]
         return self.walkable(x, y) and low <= self.tile(x, y).cover < high
 
     def emit(self, kind, entity=None, **details):
@@ -140,45 +208,82 @@ class World:
                 for gene in parent.genes
             ]
             entity.variant = parent.variant
+            entity.variant_origin = parent.variant_origin
             if species == c.FOUNDER and not entity.variant:
                 if self.slots:
                     entity.variant = self.pending
+                    entity.variant_origin = "directed"
                     self.slots -= 1
                 elif self.life.random() < c.NATURAL_VARIANT_CHANCE:
-                    entity.variant = self.life.choice(tuple(VARIANT_KEYS))
+                    entity.variant = self.life.choice(VARIANT_KEYS)
+                    entity.variant_origin = "natural"
+            if self.rules and species not in c.PATCHES:
+                entity.energy = self.rules.juvenile_energy
         self.entities[entity.id] = entity
-        self.emit("birth", entity, parent=entity.parent, generation=entity.generation,
-                  genes=entity.genes, variant=entity.variant, x=x, y=y)
+        details = {}
+        if self.rules:
+            details = {"origin": entity.variant_origin,
+                       "mutations": [trait for trait, old, new in zip(c.TRAITS, parent.genes, entity.genes)
+                                     if old != new] if parent else []}
+        self.emit("birth", entity, parent=entity.parent, generation=entity.generation, genes=entity.genes.copy(),
+                  variant=entity.variant, x=x, y=y, **details)
         return entity
 
-    def introduce(self):
+    def introduce(self, count=c.FOUNDER_COUNT):
         if any(entity.species == c.FOUNDER for entity in self.entities.values()):
             raise ValueError("Founders already present")
-        for x, y in self.life.sample(self.land, c.FOUNDER_COUNT):
+        if type(count) is not int or not 1 <= count <= len(self.land):
+            raise ValueError("Founder count must fit the walkable terrain")
+        cells = self.spaced_cells(count, set()) if self.rules and self.rules.feedback else self.life.sample(self.land, count)
+        for x, y in cells:
             founder = self.spawn(c.FOUNDER, x + .5, y + .5)
-            founder.age = c.SPECIES[c.FOUNDER].maturity
+            founder.age = self.maturity(c.FOUNDER)
 
     def kill(self, entity, cause, **details):
         del self.entities[entity.id]
         self.tile(entity.x, entity.y).detritus += max(0., entity.energy) * .55 + .08
+        if self.rules:
+            details.update(age=entity.age, x=entity.x, y=entity.y, generation=entity.generation,
+                           parent=entity.parent, genes=entity.genes.copy(), origin=entity.variant_origin)
         self.emit("death", entity, cause=cause, variant=entity.variant, **details)
 
     def _weather_step(self):
-        if (self.tick - 1) % c.STEPS_PER_SEASON == 0:
+        new_season = (self.tick - 1) % c.STEPS_PER_SEASON == 0
+        if new_season:
             rng = self.streams["weather"]
             season = c.SEASONS[((self.tick - 1) // c.STEPS_PER_SEASON) % 4]
             dry = rng.random() < (.65 if season == "Summer" else .23)
             rain = rng.random() < (.17 if dry else .55)
             snow = season == "Winter" and rng.random() < .85
             wind = rng.choice(((0, 0), (1, 0), (0, 1), (-1, 0), (0, -1)))
-            self.weather = Weather(season, dry, rain, snow, wind)
+            self.natural_weather = Weather(season, dry, rain, snow, wind)
+            self.weather = self.natural_weather
+        if self.rules and self.weather_override and self.tick < self.override_until:
+            self.weather = replace(self.natural_weather, **self.weather_override)
+        elif self.rules:
+            self.weather = self.natural_weather
+            self.weather_override.clear()
+        if new_season:
             self.emit("weather", **asdict(self.weather))
+        if self.rules and self.rules.feedback:
+            return
         weather = self.weather
         change = (.033 if weather.rain else 0) - (.010 if weather.dry else .003)
+        litter = self.rules.litter if self.rules else 0.
+        fungal_litter = self.rules.fungal_litter if self.rules else 0.
+        cover_litter = 0.
         for tile in self.tiles:
             if not tile.water:
                 tile.moisture = min(1., max(.08, tile.moisture + change))
                 tile.detritus *= .998
+                if litter and tile.cover > .40:
+                    increment = (litter * (tile.cover - .40) + (fungal_litter if tile.cover >= .64 else 0.)) * max(
+                        .35 if fungal_litter else .25, tile.moisture)
+                    added = min(increment, max(0., 1.2 - tile.detritus))
+                    tile.detritus += added
+                    cover_litter += added
+        if self.flows is not None:
+            self.flows["canopy_litter"] += cover_litter
 
     def _patch(self, patch, occupied):
         tile = self.tile(patch.x, patch.y)
@@ -187,19 +292,29 @@ class World:
         if patch.species == "glowcap":
             gain = min(gain * patch.genes[5] * spec.ability, tile.detritus * .38)
             tile.detritus -= gain * .36
+            if self.flows is not None:
+                self.flows["fungal_detritus"] += gain * .36
         elif patch.species == "grass":
             gain *= patch.genes[5] * spec.ability
         if patch.species != "glowcap":
             tile.detritus += gain * .18
-        patch.energy = min(1., patch.energy + gain - spec.maintenance * patch.genes[1])
+        if self.flows is not None:
+            self.flows[f"growth_{patch.species}"] += gain
+        upkeep = spec.maintenance * patch.genes[1]
+        dormancy = (self.rules and self.rules.fungal_dormancy and patch.species == "glowcap"
+                    and (tile.moisture < .24 or tile.detritus < .10))
+        if self.rules:
+            patch.action = "DORMANT" if dormancy else "DECOMPOSE" if patch.species == "glowcap" else "GROW"
+        patch.energy = min(1., patch.energy + gain - (upkeep * .42 if dormancy else upkeep))
         cell = (patch.species, int(patch.x), int(patch.y))
         if patch.energy <= .045:
             self.kill(patch, "depletion")
         elif patch.age >= spec.lifespan:
             self.kill(patch, "aging")
-        elif patch.age >= spec.maturity and patch.energy >= spec.reproduction * patch.genes[4]:
+        elif not dormancy and patch.age >= spec.maturity and patch.energy >= spec.reproduction * patch.genes[4]:
             # Thorn strength trades seed output for protection. Wind biases fungal dispersal.
-            chance = .12 / patch.genes[5] if patch.species == "thorn" else .13
+            chance = (.12 / patch.genes[5] if patch.species == "thorn" else
+                      self.rules.fungal_recruitment if self.rules and patch.species == "glowcap" else .13)
             if self.life.random() >= chance:
                 return
             wx, wy = self.weather.wind if patch.species == "glowcap" else (0, 0)
@@ -209,35 +324,71 @@ class World:
                 patch.energy -= .25
                 child = self.spawn(patch.species, x + .5, y + .5, patch)
                 child.energy = .42
+                if self.rules:
+                    patch.action = "RECRUIT"
                 occupied.add((patch.species, x, y))
             return
         else:
             return
         occupied.remove(cell)
 
+    def movement_speed(self, animal):
+        speed = c.SPECIES[animal.species].speed * animal.genes[0]
+        if animal.species == "beetle":
+            speed /= 1 + c.SPECIES["beetle"].ability * animal.genes[5]
+        variant = c.VARIANTS[animal.variant or "hold"]
+        speed *= variant.speed
+        if self.weather.snow:
+            speed *= variant.snow
+        return speed
+
     def _move(self, animal, x, y):
+        if self.rules:
+            animal.destination = (x, y)
         dx, dy = x - animal.x, y - animal.y
         length = math.hypot(dx, dy)
         if not length:
             return
-        speed = c.SPECIES[animal.species].speed * animal.genes[0]
-        if animal.species == "beetle":
-            speed /= 1 + c.SPECIES["beetle"].ability * animal.genes[5]
-        if animal.variant == "water_storage":
-            speed *= .95
-        if self.weather.snow:
-            speed *= .83 if animal.variant == "insulation" else .66
+        speed = self.movement_speed(animal)
         ratio = min(1., speed / length)
         dx, dy = dx * ratio, dy * ratio
-        if all(self.walkable(animal.x + dx * part, animal.y + dy * part) for part in (.33, .66, 1)):
-            animal.x += dx
-            animal.y += dy
+        def allowed(dx, dy):
+            return all(self.walkable(animal.x + dx * part, animal.y + dy * part) for part in (.33, .66, 1))
+        if not allowed(dx, dy):
+            if not self.rules or not self.rules.edge_steering:
+                return
+            steps = ((.7071*(dx-dy), .7071*(dx+dy)), (.7071*(dx+dy), .7071*(dy-dx)),
+                     (-dy, dx), (dy, -dx))
+            match = next(((sx, sy) for sx, sy in steps if allowed(sx, sy)), None)
+            if not match:
+                return
+            dx, dy = match
+        animal.x += dx
+        animal.y += dy
+
+    def nursery(self, parent):
+        rules = self.rules
+        if not rules or not rules.dispersal:
+            return parent.x, parent.y
+        bearing = self.life.random() * math.tau
+        candidates = [(parent.x + math.cos(bearing+i*math.pi/4)*rules.dispersal,
+                       parent.y + math.sin(bearing+i*math.pi/4)*rules.dispersal) for i in range(8)]
+        land = [(x, y) for x, y in candidates if self.walkable(x, y)]
+        return max(land, key=lambda point: self.tile(*point).cover, default=(parent.x, parent.y))
 
     def _hit(self, predator, prey, neighbors):
         species = predator.species
         spec = c.SPECIES[species]
         strength = spec.ability * predator.genes[5]
-        damage = .24
+        rules = self.rules
+        if rules:
+            if predator.combat_cooldown or predator.energy <= rules.attack_energy:
+                predator.action = "STALK"
+                return
+            predator.action = "ATTACK"
+            predator.combat_cooldown = rules.attack_interval
+            predator.energy -= rules.attack_energy
+        damage = rules.strike_damage if rules else .24
         if species == "basilisk":
             prey.venom = max(prey.venom, strength)
             damage += .06 if self.tile(predator.x, predator.y).cover > .57 else 0
@@ -245,77 +396,107 @@ class World:
             pack = sum(other.species == "wolf" and other.id != predator.id
                        and distance(predator, other) < 3 for other in neighbors)
             damage += strength * pack / (pack + 2)
-        if species == "drake" and predator.cooldown == 0 and predator.energy > .13:
+        if species == "drake" and (rules or predator.cooldown == 0) and predator.energy > .13:
             damage += strength
             predator.energy -= .085
-            predator.cooldown = 5
+            if not rules:
+                predator.cooldown = 5
         if prey.species == "beetle":
             damage /= 1 + c.SPECIES["beetle"].ability * prey.genes[5]
-        if prey.species == "boar":
+        if prey.species == "boar" and (not rules or distance(predator, prey) < rules.boar_defense_range):
             predator.health -= c.SPECIES["boar"].ability * prey.genes[5]
         prey.health -= damage
         prey.danger = (prey.x, prey.y, self.tick + 8)
         self.emit("attack", predator, target=prey.id, damage=round(damage, 4))
         if prey.health <= 0:
-            predator.energy = min(1., predator.energy + prey.energy * .64 + .29)
+            reward = prey.energy * .64 + .29
+            predator.energy = min(1., predator.energy + reward * rules.predator_gain) if rules else min(
+                1., predator.energy + prey.energy * .64 + .29)
             prey.energy *= .36
             self.kill(prey, "predation", predator=predator.id)
             self.emit("feed", predator, food=prey.species, target=prey.id)
 
     def _graze(self, animal, patch):
-        portion = min(.20, patch.energy)
+        portion = min(.20, patch.energy * self.rules.graze_fraction) if self.rules else min(.20, patch.energy)
+        if self.rules and patch.species == "glowcap":
+            portion *= self.rules.fungal_graze
         patch.energy -= portion
-        animal.energy = min(1., animal.energy + portion * (1.35 if animal.variant == "scavenging" else 1.5))
+        gain = 1.35 if animal.variant == "scavenging" else 1.5
+        if self.rules:
+            gain = c.VARIANTS[animal.variant or "hold"].food * self.rules.food_gain / 1.5
+            animal.action = "FEED"
+        animal.energy = min(1., animal.energy + portion * gain)
+        if self.flows is not None:
+            self.flows[f"grazed_{patch.species}"] += portion
         if patch.species == "thorn":
             animal.health -= c.SPECIES["thorn"].ability * patch.genes[5]
+        if self.rules and self.rules.fungal_defense and patch.species == "glowcap":
+            animal.health -= self.rules.fungal_defense * patch.genes[5]
         self.emit("feed", animal, food=patch.species, target=patch.id)
         if patch.energy <= .045:
             self.kill(patch, "grazing", grazer=animal.id)
 
     def _animal(self, animal, neighbors):
         spec = c.SPECIES[animal.species]
+        rules = self.rules
+        is_predator = animal.species in PREDATORS
         tile = self.tile(animal.x, animal.y)
         variant = animal.variant
-        upkeep = spec.maintenance * animal.genes[1] * (1.08 if variant == "camouflage" else 1.)
+        effects = c.VARIANTS[variant or "hold"]
+        upkeep = spec.maintenance * animal.genes[1] * effects.upkeep
         thirst = c.BASE_DEHYDRATION * animal.genes[3] * (1.35 if self.weather.dry else .88)
-        if variant == "water_storage":
-            thirst *= .80
-        if variant == "insulation" and self.weather.season == "Summer":
-            thirst *= 1.10
+        thirst *= effects.water
+        if self.weather.season == "Summer":
+            thirst *= effects.summer_water
+        if rules:
+            animal.target = animal.destination = None
+            if is_predator:
+                upkeep *= rules.predator_upkeep
+            thirst *= rules.water_use
+            animal.combat_cooldown = max(0, animal.combat_cooldown - 1)
+            animal.reproductive_cooldown = max(0, animal.reproductive_cooldown - 1)
         animal.energy -= upkeep
         animal.hydration = min(1., animal.hydration - thirst + (.009 if self.weather.rain else 0))
         animal.health -= animal.venom
         animal.venom *= .45
-        animal.cooldown = max(0, animal.cooldown - 1)
+        if not rules:
+            animal.cooldown = max(0, animal.cooldown - 1)
         if animal.danger and animal.danger[2] <= self.tick:
             animal.danger = None
+        lifespan = int(spec.lifespan * rules.carnivore_lifespan) if rules and is_predator else spec.lifespan
         for cause, dead in (
             ("injury", animal.health <= 0), ("dehydration", animal.hydration <= 0),
-            ("starvation", animal.energy <= 0), ("aging", animal.age >= spec.lifespan),
+            ("starvation", animal.energy <= 0), ("aging", animal.age >= lifespan),
         ):
             if dead:
                 self.kill(animal, cause)
                 return
 
-        # Only local contacts, in a stable order for ties.
-        sense = 5.2 * animal.genes[2]
-        contacts = sorted(
-            ((distance(animal, other), other.id, other) for other in neighbors
-             if other.id != animal.id and other.id in self.entities
-             and (other.species == animal.species or other.species in spec.diet
-                  or animal.species in c.SPECIES[other.species].diet)),
-            key=lambda item: (item[0], item[1]),
-        )
-        threat = next((other for gap, _, other in contacts if gap < 2.4 * animal.genes[2]
-                       and animal.species in c.SPECIES[other.species].diet), None)
-        food = next((other for gap, _, other in contacts
-                     if other.species in spec.diet
-                     and gap <= sense * (.85 if other.variant == "camouflage"
-                                         and self.tile(other.x, other.y).cover > .57 else 1)), None)
+        if rules:
+            threat, food, density = self.local_scan(animal, neighbors)
+        else:
+            sense = 5.2 * animal.genes[2]
+            contacts = sorted(
+                ((distance(animal, other), other.id, other) for other in neighbors
+                 if other.id != animal.id and other.id in self.entities
+                 and (other.species == animal.species or other.species in spec.diet
+                      or animal.species in c.SPECIES[other.species].diet)),
+                key=lambda item: (item[0], item[1]),
+            )
+            threat = next((other for gap, _, other in contacts if gap < 2.4 * animal.genes[2]
+                           and animal.species in c.SPECIES[other.species].diet), None)
+            food = next((other for gap, _, other in contacts
+                         if other.species in spec.diet
+                         and gap <= sense * (.85 if other.variant == "camouflage"
+                                             and self.tile(other.x, other.y).cover > .57 else 1)), None)
+            density = sum(gap < c.NURSERY_RADIUS and other.species == animal.species
+                          for gap, _, other in contacts)
         shore = self.water_target[int(animal.x), int(animal.y)]
         near_shore = math.hypot(shore[0]-animal.x, shore[1]-animal.y) <= c.WATER_RANGE
         if threat and animal.hydration > .22:
             animal.action = "FLEE"
+            if rules:
+                animal.target = threat.id
             self._move(animal, 2 * animal.x - threat.x, 2 * animal.y - threat.y)
         elif animal.hydration < .59 and near_shore:
             animal.action = "DRINK"
@@ -331,34 +512,56 @@ class World:
                     ))
                     animal.action = "AVOID_SHORE"
             self._move(animal, *shore)
-        elif animal.age >= spec.maturity and animal.cooldown == 0 and animal.energy >= max(
+        elif animal.age >= spec.maturity and (animal.reproductive_cooldown if rules else animal.cooldown) == 0 and animal.energy >= max(
             c.REPRODUCTION_COST + .15, spec.reproduction * animal.genes[4]
-        ) and animal.hydration > .67 and sum(
-            gap < c.NURSERY_RADIUS and other.species == animal.species for gap, _, other in contacts
-        ) < c.NURSERY_NEIGHBORS and self.life.random() < .24:
+            * (rules.predator_threshold if rules and is_predator else 1.)
+        ) and animal.hydration > .67 and density < (
+            rules.nursery_density if rules else c.NURSERY_NEIGHBORS
+        ) and self.life.random() < (
+            rules.predator_recruitment if rules and is_predator else rules.fertile_chance if rules else .24
+        ):
             animal.action = "REPRODUCE"
             animal.energy -= c.REPRODUCTION_COST
-            animal.cooldown = 5
-            self.spawn(animal.species, animal.x, animal.y, animal)
+            if rules:
+                animal.reproductive_cooldown = 8 if is_predator else 5
+            else:
+                animal.cooldown = 5
+            self.spawn(animal.species, *self.nursery(animal), animal)
         elif animal.species == "slime" and animal.health < .89 and animal.energy > .4:
             animal.action = "HEAL"
             animal.health = min(1., animal.health + spec.ability * animal.genes[5])
             animal.energy -= .045
-        elif animal.energy < .85 and tile.detritus > .12 and ("detritus" in spec.diet or variant == "scavenging"):
+        elif animal.energy < .85 and tile.detritus > .12 and ("detritus" in spec.diet or effects.detritus):
             animal.action = "SCAVENGE"
             tile.detritus -= .12
-            animal.energy = min(1., animal.energy + .17)
+            gain = rules.slime_detritus_gain if rules and animal.species == "slime" else .17
+            animal.energy = min(1., animal.energy + gain)
+            if self.flows is not None:
+                self.flows["animal_detritus"] += .12
             self.emit("feed", animal, food="detritus")
-        elif food and animal.energy < (.94 if food.species in c.PATCHES else .72):
+        elif rules and is_predator and rules.carrion_gain and animal.energy < rules.carrion_threshold and tile.detritus > .50:
+            animal.action = "SCAVENGE"
+            tile.detritus -= rules.carrion_portion
+            animal.energy = min(1., animal.energy + rules.carrion_gain)
+            if self.flows is not None:
+                self.flows["animal_detritus"] += rules.carrion_portion
+            self.emit("feed", animal, food="detritus")
+        elif food and animal.energy < ((rules.graze_threshold if food.species in c.PATCHES else rules.hunt_threshold)
+                                       if rules else (.94 if food.species in c.PATCHES else .72)):
             is_patch = food.species in c.PATCHES
             animal.action = "FORAGE" if is_patch else "HUNT"
+            if rules:
+                animal.target = food.id
             self._move(animal, food.x, food.y)
-            attack_range = 1.25 if animal.species == "drake" and not animal.cooldown else c.FEED_RANGE
+            combat = animal.combat_cooldown if rules else animal.cooldown
+            attack_range = 1.25 if animal.species == "drake" and not combat else c.FEED_RANGE
             if distance(animal, food) <= attack_range:
                 if is_patch:
                     self._graze(animal, food)
                 else:
-                    self._hit(animal, food, [nearby for _, _, nearby in contacts])
+                    pack = [other for other in neighbors if other.id in self.entities] if rules else [
+                        other for _, _, other in contacts]
+                    self._hit(animal, food, pack)
         elif animal.energy > .86 and animal.health < 1.:
             animal.action = "REST"
             animal.health = min(1., animal.health + .025)
@@ -367,9 +570,43 @@ class World:
             angle = self.life.random() * math.tau
             self._move(animal, animal.x + math.cos(angle) * 2, animal.y + math.sin(angle) * 2)
 
+    def local_scan(self, animal, neighbors):
+        sense = 5.2 * animal.genes[2]
+        caution = 2.4 * animal.genes[2]
+        diet = c.SPECIES[animal.species].diet
+        threat = food = None
+        food_key = (math.inf, 0)
+        threat_key = (math.inf, 0)
+        density = 0
+        for other in neighbors:
+            if other.id == animal.id or other.id not in self.entities:
+                continue
+            gap = distance(animal, other)
+            if other.species == animal.species:
+                density += gap < c.NURSERY_RADIUS
+            elif other.species in diet and gap <= sense and (gap, other.id) < food_key:
+                if gap <= sense * self.visibility(other):
+                    food, food_key = other, (gap, other.id)
+            if gap < caution and (gap, other.id) < threat_key and animal.species in c.SPECIES[other.species].diet:
+                threat, threat_key = other, (gap, other.id)
+        return threat, food, density
+
+    def visibility(self, entity):
+        if self.rules.fungal_defense and entity.species == "glowcap" and entity.energy < .45:
+            return .33
+        if self.tile(entity.x, entity.y).cover <= .57:
+            return 1.
+        variant = c.VARIANTS[entity.variant or "hold"]
+        refuge = self.rules.basilisk_cover_visibility if entity.species == "basilisk" else 1.
+        return variant.visibility * refuge * (self.rules.prey_shelter if entity.species not in c.PATCHES else 1.)
+
     def step(self):
         self.tick += 1
         self._weather_step()
+        if self.rules and self.rules.feedback:
+            from .ecology import advance
+            advance(self)
+            return
         ordered = list(self.entities.values())
         occupied = {(e.species, int(e.x), int(e.y)) for e in ordered if e.species in c.PATCHES}
         for entity in ordered:
@@ -378,14 +615,21 @@ class World:
                 self._patch(entity, occupied)
         grid = defaultdict(list)
         for entity in self.entities.values():
-            grid[int(entity.x) // 4, int(entity.y) // 4].append(entity)
+            cell = (int(entity.x) // 4, int(entity.y) // 4)
+            grid[(*cell, entity.species) if self.rules else cell].append(entity)
+        local = {}
         for entity in ordered:
             if entity.species in c.PATCHES or entity.id not in self.entities:
                 continue
             x, y = int(entity.x) // 4, int(entity.y) // 4
-            neighbors = [other for iy in range(y-2, y+3) for ix in range(x-2, x+3)
-                         for other in grid.get((ix, iy), ())
-                         if abs(other.x - entity.x) <= 8 and abs(other.y - entity.y) <= 8]
+            key = (x, y, entity.species) if self.rules else (x, y)
+            if key not in local:
+                cells = [(ix, iy) for iy in range(y-2, y+3) for ix in range(x-2, x+3)]
+                if self.rules:
+                    cells = [(*cell, species) for cell in cells for species in CONTACT_SPECIES[entity.species]]
+                local[key] = [other for cell in cells for other in grid.get(cell, ())]
+            neighbors = [other for other in local[key]
+                         if abs(other.x-entity.x) <= 8 and abs(other.y-entity.y) <= 8]
             self._animal(entity, neighbors)
 
     def census(self):
@@ -403,26 +647,56 @@ class World:
             "carriers": dict(carriers),
         }
 
+    def entities_state(self):
+        rows = [{key: getattr(entity, key) for key in ENTITY_FIELDS} for entity in self.entities.values()]
+        for row in rows:
+            row["genes"] = row["genes"].copy()
+            if self.version < c.SPATIAL_VERSION:
+                del row["satiety"]
+        if not self.rules:
+            for row in rows:
+                for key in LEGACY_FIELDS:
+                    del row[key]
+        return rows
+
     def snapshot(self):
-        return {
-            "version": c.VERSION, "tick": self.tick, "next_id": self.next_id,
+        state = {
+            "version": self.version, "tick": self.tick, "next_id": self.next_id,
             "weather": asdict(self.weather),
             "tiles": [asdict(tile) for tile in self.tiles],
-            "entities": [asdict(e) for e in self.entities.values()],
+            "entities": self.entities_state(),
             "random": {label: rng.getstate() for label, rng in self.streams.items()},
             "pending": self.pending, "slots": self.slots,
         }
+        if self.rules:
+            state.update(ecology=self.ecology, variant_slots=self.variant_slots, sandbox=self.sandbox,
+                         natural_weather=asdict(self.natural_weather), override=self.weather_override.copy(),
+                         override_until=self.override_until)
+        if self.version == c.SPATIAL_VERSION:
+            state.update(width=self.width, height=self.height)
+        return state
 
     @classmethod
     def restore(cls, state):
-        if state["version"] != c.VERSION:
+        if state["version"] not in (1, c.VERSION, c.SPATIAL_VERSION):
             raise ValueError("Unsupported snapshot version")
         world = cls.__new__(cls)
         world.tick, world.next_id = state["tick"], state["next_id"]
         world.pending, world.slots = state["pending"], state["slots"]
         world.weather = Weather(**state["weather"])
+        world.ecology = state.get("ecology", "legacy")
+        world.rules = c.ECOLOGIES[world.ecology]
+        world.width, world.height = state.get("width", c.WIDTH), state.get("height", c.HEIGHT)
+        world.sandbox = state.get("sandbox", False)
+        world.variant_slots = state.get("variant_slots", c.VARIANT_SLOTS)
+        world.natural_weather = Weather(**state.get("natural_weather", state["weather"]))
+        world.weather_override = state.get("override", {}).copy()
+        world.override_until = state.get("override_until", 0)
+        world.flows = None
         world.tiles = [Tile(**tile) for tile in state["tiles"]]
-        world.entities = {e["id"]: Organism(**e) for e in state["entities"]}
+        if c.terrain_size(world.tiles) != (world.width, world.height):
+            raise ValueError("Snapshot dimensions do not match its terrain")
+        world.entities = {e["id"]: Organism(**{**e, "genes": list(e["genes"])}) for e in state["entities"]}
         world.streams = {label: Random(0) for label in state["random"]}
         for label, value in state["random"].items():
             world.streams[label].setstate(random_state(value))
@@ -430,9 +704,15 @@ class World:
         world._terrain_index()
         return world
 
-    def frame(self):
-        return {"tick": self.tick, "weather": asdict(self.weather), **self.census(),
-                "entities": [asdict(e) for e in self.entities.values()]}
+    def frame(self, resources=False):
+        frame = {"tick": self.tick, "weather": asdict(self.weather), **self.census(),
+                 "entities": self.entities_state(), "ecology": self.ecology,
+                 "size": [self.width, self.height]}
+        if self.rules:
+            frame["detritus"] = round(sum(tile.detritus for tile in self.tiles if not tile.water), 2)
+        if resources:
+            frame["resources"] = [[round(tile.moisture, 3), round(tile.detritus, 3)] for tile in self.tiles]
+        return frame
 
 
 VARIANT_KEYS = tuple(key for key in c.VARIANTS if key != "hold")

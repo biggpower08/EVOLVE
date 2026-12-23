@@ -1,6 +1,6 @@
 """Run recording, matched experiments and integration scoring."""
 
-from collections import Counter
+from collections import Counter, deque
 import csv
 from dataclasses import asdict
 import gzip
@@ -27,7 +27,8 @@ def save_snapshot(path, world):
 
 
 def load_snapshot(path):
-    return World.restore(json.loads(Path(path).read_text(encoding="utf-8")))
+    state = json.loads(Path(path).read_text(encoding="utf-8"))
+    return World.restore(state.get("world", state))
 
 
 def frequency(counts):
@@ -48,11 +49,15 @@ class Recorder:
         self.opening = world.census()["population"]
         self.births, self.deaths = Counter(), Counter()
         self.causes, self.birth_variants = {}, {}
+        self.death_ages, self.aged_deaths, self.mutated = Counter(), Counter(), Counter()
+        self.parents = {}
+        self.lineage = deque(maxlen=4096)
         self.weather = []
         self.first_losses = {}
         self.api_calls = 0
         self.billed_usd = self.estimated_usd = 0.
         self.errors = 0
+        self.predictions = Counter()
         self.last_frame = None
         self.start_hash = None
 
@@ -76,10 +81,10 @@ class Recorder:
             setattr(self, key, round(current + new, 9) if current is not None and new is not None else None)
         return {key: getattr(self, key) for key in ("billed_usd", "estimated_usd", "api_calls")}
 
-    def frame(self):
-        if self.last_frame == self.world.tick:
+    def frame(self, force=False):
+        if self.last_frame == self.world.tick and not force:
             return
-        self.frames.write(json.dumps(self.world.frame(), separators=(",", ":")) + "\n")
+        self.frames.write(json.dumps(self.world.frame(resources=bool(self.world.rules)), separators=(",", ":")) + "\n")
         self.last_frame = self.world.tick
 
     def drain(self):
@@ -92,11 +97,20 @@ class Recorder:
                 self.births[species] += 1
                 counts = self.birth_variants.setdefault(species, Counter())
                 counts[event["variant"] or "base"] += 1
+                if event.get("mutations"):
+                    self.mutated[species] += 1
+                if event.get("parent") is not None:
+                    self.parents.setdefault(species, set()).add(event["parent"])
+                self.lineage.append(event)
             if kind == "death":
                 species = event["species"]
                 self.deaths[species] += 1
                 self.causes.setdefault(species, Counter())[event["cause"]] += 1
                 last_deaths[species] = event
+                if "age" in event:
+                    self.death_ages[species] += event["age"]
+                    self.aged_deaths[species] += 1
+                self.lineage.append(event)
             if kind == "weather":
                 self.weather.append(event)
         if last_deaths:
@@ -116,6 +130,25 @@ class Recorder:
             self.frame()
         if self.world.tick % c.YEAR == 0:
             self.year_end()
+
+    def pending_ledger(self):
+        return {
+            "opening": self.opening, "births": self.births, "deaths": self.deaths,
+            "causes": self.causes, "birth_variants": self.birth_variants, "weather": self.weather,
+            "death_ages": self.death_ages, "aged_deaths": self.aged_deaths, "mutated": self.mutated,
+            "parents": {species: sorted(identifiers) for species, identifiers in self.parents.items()},
+            "first_losses": self.first_losses,
+        }
+
+    def restore_ledger(self, ledger):
+        self.opening = ledger["opening"]
+        for name in ("births", "deaths", "death_ages", "aged_deaths", "mutated"):
+            setattr(self, name, Counter(ledger[name]))
+        for name in ("causes", "birth_variants"):
+            setattr(self, name, {species: Counter(counts) for species, counts in ledger[name].items()})
+        self.weather = ledger["weather"]
+        self.parents = {species: set(identifiers) for species, identifiers in ledger["parents"].items()}
+        self.first_losses = ledger["first_losses"]
 
     def year_end(self):
         census = self.world.census()
@@ -137,14 +170,22 @@ class Recorder:
                 key: dict(zip(c.TRAITS, (round(value / closing[key], 5) for value in totals)))
                 for key, totals in gene_totals.items()
             },
+            "mutation_frequency": {key: self.mutated[key] / self.births[key] for key in self.births}
+            if self.world.rules else {},
+            "mean_lifespan": {key: self.death_ages[key] / value for key, value in self.aged_deaths.items()},
+            "reproductive_parents": {key: len(ids) for key, ids in self.parents.items()},
         }
         for species in c.SPECIES:
             if self.opening[species] + self.births[species] - self.deaths[species] != closing[species]:
                 raise RuntimeError(f"Population ledger mismatch for {species} at {self.world.tick}")
         self.history.append(row)
+        if self.world.sandbox and len(self.history) > 240:
+            del self.history[0]
         self.opening = closing
         self.births, self.deaths = Counter(), Counter()
         self.causes, self.birth_variants, self.weather = {}, {}, []
+        self.death_ages, self.aged_deaths, self.mutated = Counter(), Counter(), Counter()
+        self.parents = {}
         year = self.world.tick // c.YEAR
         if year <= 10 or year % 10 == 0:
             counts = "  ".join(f"{key} {value}" for key, value in closing.items() if value)
@@ -158,12 +199,15 @@ class Recorder:
                 final_hash = save_snapshot(self.path / "final.json", self.world)
                 write_json(self.path / "yearly.json", self.history)
                 write_json(self.path / "summary.json", {
-                    "version": c.VERSION, "seed": self.seed, "strategy": self.strategy,
+                    "version": self.world.version, "seed": self.seed, "strategy": self.strategy,
+                    "size": [self.world.width, self.world.height],
                     "start_hash": self.start_hash, "final_hash": final_hash, "tick": self.world.tick,
                     "first_extinctions": self.first_losses, "peak_population": self.peak_population,
                     "seconds": round(perf_counter() - self.started, 3), "api_calls": self.api_calls,
                     "billed_usd": self.billed_usd, "estimated_usd": self.estimated_usd,
                     "decision_errors": self.errors,
+                    "sandbox": self.world.sandbox, "ecology": self.world.ecology,
+                    "predictions": dict(self.predictions),
                 })
                 print(f"  Saved {self.path} | {final_hash[:12]}")
         finally:
@@ -222,6 +266,10 @@ class Session:
         return self.start + c.YEAR * self.preset.interval * self.preset.decisions
 
     @property
+    def finished(self):
+        return self.world.tick >= self.end
+
+    @property
     def waiting(self):
         return (self.world.tick < self.end and self.current is None
                 and self.world.tick == self.start + self.index * c.YEAR * self.preset.interval)
@@ -229,6 +277,12 @@ class Session:
     def observation(self):
         census = self.world.census()
         history = (self.native_history + self.recorder.history)[-self.preset.interval:]
+        causes = Counter()
+        for row in history:
+            causes.update(row["causes"].get(c.FOUNDER, {}))
+        members = [e for e in self.world.entities.values() if e.species == c.FOUNDER]
+        genes = {name: round(mean(e.genes[i] for e in members), 3)
+                 for i, name in enumerate(c.TRAITS)} if members else {}
         return {
             "decision": self.index + 1, "year_since_introduction": (self.world.tick - self.start) // c.YEAR,
             "current": census, "recent": metrics(census, history),
@@ -236,6 +290,11 @@ class Session:
                         for row in history[-20:]],
             "previous": self.outcome, "choices": options(self.world),
             "founder_traits": list(c.TRAITS), "founder_foods": c.SPECIES[c.FOUNDER].diet,
+            "gene_means": genes, "mortality": dict(causes.most_common()),
+            "population_delta": len(members) - history[0].get("opening", history[0]["population"]).get(c.FOUNDER, 0)
+            if history else 0,
+            "weather": asdict(self.world.weather), "evolutionary_budget": self.world.variant_slots,
+            "world_size": [self.world.width, self.world.height],
         }
 
     def submit(self, raw, telemetry, observation=None):
@@ -247,10 +306,25 @@ class Session:
         self.index += 1
         self.current = observation
         self.choice = choice
+        telemetry = {**telemetry, "validation": "fallback" if telemetry["error"] else "valid"}
+        year = self.world.tick / c.YEAR
         self.recorder.event("decision", decision=self.index, observation=observation,
-                            choice=choice, telemetry=telemetry, cumulative=self.recorder.cost(telemetry))
+                            choice=choice, telemetry=telemetry, cumulative=self.recorder.cost(telemetry),
+                            year=year)
         suffix = f" | fallback ({telemetry['error']})" if telemetry["error"] else ""
-        print(f"  Decision {self.index:02} | {choice['action']} | {choice['justification']}{suffix}")
+        recent = observation["recent"]
+        prediction = choice["prediction"]
+        print(f"  Decision {self.index:02} | year {year:g} | {telemetry['strategy']} | "
+              f"{recent['population']} newcomers, dry {recent['dry_share']:.0%}, fungi {recent['glowcap_biomass']:.1f} | "
+              f"{choice['action']} | {choice['justification']} | predict {prediction['metric']} {prediction['direction']} | "
+              f"{telemetry.get('latency_ms', 0):g} ms | {telemetry['validation']}{suffix}")
+        if telemetry.get("provider"):
+            usage = telemetry.get("usage") or {}
+            print(f"    {telemetry['source']} {telemetry['provider']} {telemetry.get('served_model') or telemetry['model']} | "
+                  f"input {usage.get('promptTokenCount')} output {usage.get('candidatesTokenCount')} "
+                  f"reasoning {usage.get('thoughtsTokenCount')} | estimate {telemetry['estimated_usd']} USD "
+                  f"billed {telemetry['billed_usd']} USD | cumulative estimate {self.recorder.estimated_usd} USD "
+                  f"billed {self.recorder.billed_usd} USD | {telemetry['attempts']} attempt(s)")
 
     def auto(self, strategy, adapter=None):
         observation = self.observation()
@@ -270,7 +344,10 @@ class Session:
                 passive.auto("passive")
             passive.advance()
         if self.world.tick == self.start + self.index * c.YEAR * self.preset.interval:
-            after = metrics(self.world.census(), self.recorder.history[-self.preset.interval:])
+            opening_tick = self.start + (self.index-1) * c.YEAR * self.preset.interval
+            interval_history = [row for row in self.native_history + self.recorder.history
+                                if row["tick"] > opening_tick]
+            after = metrics(self.world.census(), interval_history[-self.preset.interval:])
             prediction = self.choice["prediction"]
             key = prediction["metric"]
             before = self.current["recent"][key]
@@ -285,30 +362,41 @@ class Session:
                 "carriers": self.world.census()["carriers"], "unused_slots": self.world.slots,
                 "native_losses": [s for s in c.NATIVES if not self.world.census()["population"][s]],
             }
+            self.recorder.predictions[
+                "unavailable" if actual is None else "correct" if actual == prediction["direction"] else "incorrect"
+            ] += 1
             if passive is not None:
                 baseline = metrics(passive.world.census(), passive.recorder.history[-self.preset.interval:])
                 self.outcome["passive_after"] = baseline[key]
             self.recorder.event("resolution", **self.outcome)
-            print(f"  Resolved {self.index:02} | {key} {before} -> {after_value} | {after['population']} newcomers")
+            print(f"  Resolved {self.index:02} | year {self.world.tick/c.YEAR:g} | "
+                  f"{key} {before} -> {after_value} ({actual or 'unavailable'}) | "
+                  f"{after['population']} newcomers | native losses {', '.join(self.outcome['native_losses']) or 'none'}")
             self.current = None
             self.world.slots = 0
             self.world.pending = "hold"
 
 
-def simulate(recorder, years):
+def simulate(recorder, years, progress=None, stop_on_native_loss=False):
     recorder.drain()
-    for _ in range(years * c.YEAR):
+    total = years * c.YEAR
+    for step in range(1, total + 1):
         recorder.advance()
+        if progress and (step % c.STEPS_PER_SEASON == 0 or step == total):
+            progress(step, total)
+        if stop_on_native_loss and any(species in recorder.first_losses for species in c.NATIVES):
+            break
 
 
 def decision_events(path):
     with gzip.open(path / "events.jsonl.gz", "rt", encoding="utf-8") as file:
-        return [event for event in map(json.loads, file) if event["kind"] in ("decision", "resolution")]
+        return [event for event in map(json.loads, file)
+                if event["kind"] in ("decision", "resolution", "sandbox_edit")]
 
 
 def recorded_human(path):
     summary = json.loads((path / "summary.json").read_text(encoding="utf-8"))
-    if summary["strategy"] != "human":
+    if summary["strategy"] != "human" or summary.get("sandbox"):
         raise ValueError("Expected the human arm from a recorded play session")
     decisions = {event["decision"]: event for event in decision_events(path) if event["kind"] == "decision"}
     if any(event["telemetry"]["strategy"] != "human" and event["telemetry"]["source"] != "extinct"
@@ -324,11 +412,13 @@ def recorded_human(path):
     return summary, decide
 
 
-def native_start(seed, preset, out):
+def native_start(seed, preset, out, progress=None):
     world = World(seed)
     with Recorder(out, world, seed, "warmup") as recorder:
-        simulate(recorder, preset.warmup)
-    failures = warmup_failures(recorder.history)
+        simulate(recorder, preset.warmup, progress, stop_on_native_loss=preset.scored)
+    interruptions = [f"{species}: irreversible native loss at tick {loss['tick']} ({loss['last_cause']})"
+                     for species, loss in recorder.first_losses.items() if species in c.NATIVES]
+    failures = interruptions if preset.scored and interruptions else warmup_failures(recorder.history)
     return world, recorder.history, failures
 
 
@@ -371,8 +461,12 @@ def verify_recording(path):
             if event["telemetry"]["strategy"] == "random":
                 world.streams["strategy"].randrange(len(event["observation"]["choices"]))
             apply(world, validate(event["choice"], event["observation"]))
-        else:
+        elif event["kind"] == "resolution":
             world.slots, world.pending = 0, "hold"
+        else:
+            from .sandbox import edit_world
+            edit_world(world, event["command"])
+            world.events.clear()
     while world.tick < summary["tick"]:
         world.step()
         world.events.clear()
@@ -382,13 +476,37 @@ def verify_recording(path):
     return state_hash
 
 
-def compare(seeds, strategies, preset, out, adapters, counterfactual=0):
+def comparison_checkpoint(path, seeds, preset):
+    if preset.scored:
+        raise ValueError("Native checkpoints are available only for unscored comparisons")
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    if seeds != [saved.get("seed")] or "stats" not in saved:
+        raise ValueError("Select the single seed in the native calibration checkpoint")
+    world = World.restore(saved["world"])
+    population = world.census()["population"]
+    if (world.sandbox or population[c.FOUNDER] or saved["stats"]["first_loss"]
+            or any(not population[key] for key in c.NATIVES)):
+        raise ValueError("The checkpoint must contain an unedited native woodland with all nine species")
+    if world.tick < c.PRESETS["standard"].warmup*c.YEAR or world.tick % c.YEAR:
+        raise ValueError("Select a native checkpoint at or beyond a complete year 50")
+    return world
+
+
+def compare(seeds, strategies, preset, out, adapters, counterfactual=0, native_checkpoint=None):
+    checkpoint_world = comparison_checkpoint(native_checkpoint, seeds, preset) if native_checkpoint else None
     out.mkdir(parents=True, exist_ok=False)
     rows = []
     for seed in seeds:
         root = out / str(seed)
-        world, warmup, failures = native_start(seed, preset, root / "warmup")
-        write_json(root / "eligibility.json", {"scored": preset.scored, "failures": failures})
+        if checkpoint_world:
+            world, warmup, failures = checkpoint_world, [], []
+            root.mkdir()
+        else:
+            world, warmup, failures = native_start(seed, preset, root / "warmup")
+        write_json(root / "eligibility.json", {"scored": preset.scored, "failures": failures,
+                                              "warmup_ticks": world.tick, "required_ticks": preset.warmup*c.YEAR,
+                                              "initial_history_available": not bool(native_checkpoint),
+                                              "native_checkpoint": str(native_checkpoint) if native_checkpoint else None})
         if preset.scored and failures:
             print(f"  Seed {seed} rejected | {', '.join(failures)}")
             rows.extend({"seed": seed, "strategy": strategy, "status": "warmup_rejected",
@@ -429,10 +547,15 @@ def compare(seeds, strategies, preset, out, adapters, counterfactual=0):
                 raise ValueError("The human recording did not reproduce under the matched schedule")
             if recorder.errors and preset.scored and status != "compromised":
                 status, integration = "decision_error", None
+            census = arm.census()
+            predicted = recorder.predictions["correct"] + recorder.predictions["incorrect"]
+            introduced_population = census["population"][c.FOUNDER]
             rows.append({
                 "seed": seed, "strategy": strategy,
                 "status": status if preset.scored else "unscored",
-                "newcomers_at_end": arm.census()["population"][c.FOUNDER],
+                "diagnostic_status": None if preset.scored else status,
+                "diagnostic_integration_year": None if preset.scored else integration,
+                "newcomers_at_end": introduced_population,
                 "integration_year": integration if preset.scored else None,
                 "disturbance": disturbance if preset.scored else None,
                 "native_start_hash": reference.start_hash, "introduced_start_hash": recorder.start_hash,
@@ -440,6 +563,13 @@ def compare(seeds, strategies, preset, out, adapters, counterfactual=0):
                 "billed_usd": recorder.billed_usd, "estimated_usd": recorder.estimated_usd,
                 "decision_errors": recorder.errors, "weather_sha256": digest([r["weather"] for r in recorder.history]),
                 "warmup_failures": " | ".join(failures),
+                "native_species_at_end": sum(census["population"][species] > 0 for species in c.NATIVES),
+                "total_extinctions": len(recorder.first_losses),
+                "carrier_frequency": sum(census["carriers"].values()) / introduced_population
+                if introduced_population else None,
+                "prediction_accuracy": recorder.predictions["correct"] / predicted if predicted else None,
+                "predictions_evaluated": predicted,
+                "seconds": json.loads((recorder.path / "summary.json").read_text(encoding="utf-8"))["seconds"],
             })
     fields = list(dict.fromkeys(key for row in rows for key in row))
     with (out / "results.csv").open("w", newline="", encoding="utf-8") as file:

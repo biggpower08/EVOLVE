@@ -1,26 +1,33 @@
 """Pygame desktop view shared by the live sandbox and recorded runs."""
 
 from bisect import bisect_right
-from collections import deque
+from collections import OrderedDict, deque
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 import gzip
 import json
 import math
 import os
+from random import Random
+from tempfile import TemporaryFile
+from time import perf_counter
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame as pg
 
 from . import config as c
-from .policy import DIRECTIONS, METRICS, PROGRAMS, Gemini, decision, mock_transport
+from .art import Assets, Camera, CELL, DEFAULT_ATLAS, Landscape
+from .inspection import family, organism_details, species_details, traits_text
+from .policy import DIRECTIONS, METRICS, PROGRAMS, Gemini, Program, choose, decision, mock_transport
+from .sandbox import Sandbox, sandbox_command
 
 SIZE = (1344, 864)
 MAP = pg.Rect(24, 104, 960, 672)
 SIDE = pg.Rect(1000, 104, 320, 672)
 TRACK = pg.Rect(24, 795, 960, 15)
-PAUSE = pg.Rect(24, 824, 92, 28)
-STEP = pg.Rect(124, 824, 86, 28)
-SPEED = pg.Rect(218, 824, 100, 28)
+PAUSE = pg.Rect(397, 30, 92, 28)
+STEP = pg.Rect(497, 30, 86, 28)
+SPEED = pg.Rect(591, 30, 120, 28)
 MODAL = pg.Rect(158, 177, 692, 510)
 APPLY = pg.Rect(664, 599, 162, 33)
 METRIC = pg.Rect(181, 599, 276, 33)
@@ -29,37 +36,15 @@ PROGRAM_TOP, PROGRAM_HEIGHT = 150, 25
 CENSUS_TOP, CENSUS_HEIGHT = 366, 19
 BG, INK, MUTED = "#111c19", "#fbf1d9", "#b5c9b6"
 PANEL, LINE, GOLD, MOSS = "#1a2a23", "#3b5547", "#f4ce84", "#a4c998"
-PALETTES = {
-    "Spring": ("#2b5038", "#556641", "#9ab66a", "#355843", "#56774c", "#80a459"),
-    "Summer": ("#344b2b", "#5e693a", "#9bb76b", "#2d5138", "#567947", "#7b9d4f"),
-    "Autumn": ("#454b2d", "#72623d", "#c08a51", "#47462d", "#89613c", "#bd8a50"),
-    "Winter": ("#435f53", "#7b8875", "#a9beb3", "#355349", "#658475", "#a8bca9"),
-}
-
-# Original pixel glyphs. Their palette comes from the species legend.
-SPRITES = {
-    "grass": (".....", "..x..", "x.x.x", ".xxx.", "..x.."),
-    "thorn": ("..x..", ".xxy.", "xxyxx", ".xxxx", "..x.."),
-    "glowcap": (".xxx.", "xxyxx", "xxxxx", "..y..", "..y.."),
-    "slime": (".....", ".xxx.", "xyxyx", "xxxxx", ".xxx."),
-    "boar": ("xx..x", "xxxx.", "xyxxx", "xxxxx", ".x.x."),
-    "beetle": ("x...x", ".xxx.", "xyxyx", "xxxxx", "x.x.x"),
-    "basilisk": ("...xx", "...xy", "xxxxx", ".x.x.", "x...."),
-    "wolf": ("x..x.", "xxxx.", "xyxxx", "xx.xx", "x...x"),
-    "drake": ("x...x", "xx.xx", "xyxxx", ".xxxx", "...x."),
-    "forager": (".x.x.", ".x.x.", "xyxyx", ".xxx.", "x...x"),
-}
-SPEEDS = (1, 2, 4, 8, 16)
-CANOPY = (
-    "...abc...",
-    "..abbcc..",
-    ".aabcbca.",
-    "aabbccbaa",
-    "aabbbbaaa",
-    ".aaaabaa.",
-    "...aab...",
-    "....d....",
-)
+SPEEDS = (1, 2, 4, 8, 16, 32)
+FIND = pg.Rect(722, 30, 120, 28)
+OVERLAY = pg.Rect(850, 30, 135, 28)
+GRAPH_TOGGLE = pg.Rect(680, 819, 140, 29)
+PANEL_TOGGLE = pg.Rect(828, 819, 156, 29)
+OVERLAYS = ("Off", "Sense", "Targets", "Food web", "Resources", "Moisture", "Density", "Variants", "Species")
+DETAILS = pg.Rect(1206, 117, 98, 27)
+EXTERNAL_PROGRAMS = {"python": Program("Python Strategy", "Local", "Runs the trusted strategy selected before launch."),
+                     "gemini": Program("Gemini", "Live", "Sends the recorded observation to the opted-in model.")}
 
 
 def read_jsonl(path):
@@ -67,25 +52,72 @@ def read_jsonl(path):
         yield from map(json.loads, file)
 
 
-def replay(path, screenshot=None):
-    frames = list(read_jsonl(path / "frames.jsonl.gz"))
-    if not frames:
-        raise ValueError("The recording has no frames")
+class FrameArchive:
+    def __init__(self, path):
+        self.file = TemporaryFile("w+b")
+        self.offsets = []
+        self.history = []
+        self.cache = OrderedDict()
+        try:
+            with gzip.open(path, "rb") as source:
+                for line in source:
+                    frame = json.loads(line)
+                    self.offsets.append(self.file.tell())
+                    self.history.append({"tick": frame["tick"], "population": frame["population"]})
+                    self.file.write(line)
+        except BaseException:
+            self.close()
+            raise
+
+    def __len__(self):
+        return len(self.offsets)
+
+    def __getitem__(self, index):
+        if index in self.cache:
+            self.cache.move_to_end(index)
+        else:
+            self.file.seek(self.offsets[index])
+            self.cache[index] = json.loads(self.file.readline())
+            if len(self.cache) > 12:
+                self.cache.popitem(last=False)
+        return self.cache[index]
+
+    def close(self):
+        self.file.close()
+
+
+def replay(path, screenshot=None, assets=DEFAULT_ATLAS):
     terrain = json.loads((path / "terrain.json").read_text(encoding="utf-8"))
     summary = json.loads((path / "summary.json").read_text(encoding="utf-8"))
-    highlights = [event for event in read_jsonl(path / "events.jsonl.gz")
+    event_path = path / "events.jsonl.gz"
+    highlights = [event for event in read_jsonl(event_path)
                   if event["kind"] in ("extinction", "decision", "resolution")]
-    return Viewer(terrain, summary["seed"]).run(frames=frames, highlights=highlights, screenshot=screenshot,
-                                               replay_strategy=summary["strategy"])
+    frames = FrameArchive(path / "frames.jsonl.gz")
+    try:
+        if not frames:
+            raise ValueError("The recording has no frames")
+        viewer = Viewer(terrain, summary["seed"], assets)
+        viewer.event_path = event_path
+        viewer.yearly = json.loads((path / "yearly.json").read_text(encoding="utf-8"))
+        viewer.extinctions = summary.get("first_extinctions", {})
+        return viewer.run(frames=frames, highlights=highlights, screenshot=screenshot,
+                          replay_strategy=summary["strategy"])
+    finally:
+        frames.close()
 
 
-def play(session, passive, seed):
+def play(session, passive, seed, assets=DEFAULT_ATLAS, controller="human", adapters=None, automatic=False,
+         screenshot=None):
     terrain = [asdict(tile) for tile in session.world.tiles]
-    return Viewer(terrain, seed).run(session=session, passive=passive)
+    viewer = Viewer(terrain, seed, assets)
+    viewer.program = controller
+    viewer.adapters.update(adapters or {})
+    viewer.automatic = automatic
+    return viewer.run(session=session, passive=passive, screenshot=screenshot)
 
 
 class Viewer:
-    def __init__(self, terrain, seed):
+    def __init__(self, terrain, seed, assets=DEFAULT_ATLAS):
         pg.display.init()
         pg.font.init()
         desktop_width, desktop_height = pg.display.get_desktop_sizes()[0]
@@ -101,10 +133,47 @@ class Viewer:
         self.section = pg.font.SysFont("georgia", 25, bold=True)
         self.seed = seed
         self.terrain = terrain
-        self.landscapes = {season: self.make_landscape(season) for season in c.SEASONS}
-        self.map_surface = self.landscapes[c.SEASONS[0]].copy()
+        self.assets = Assets(assets)
+        self.landscape = Landscape(terrain, self.assets)
+        self.camera = Camera(self.landscape.size)
+        self.animation = 0
+        self.overlay = 0
+        self.hud = True
+        self.following = False
+        self.mark_newcomers = True
+        self.draw_positions = {}
+        self.previous_positions = {}
+        self.position_tick = None
+        self.position_since = perf_counter()
+        self.panel_visible = True
+        self.graph_open = False
+        self.inspector = None
+        self.detail_scroll = 0
+        self.detail_limit = 0
+        self.drag = None
+        self.dragged = False
+        self.fast_forward = False
+        self.fullscreen = False
+        self.last_edit = ""
+        self.edit_open = False
+        self.edit_text = ""
+        self.exit_action = None
+        self.event_path = None
+        self.yearly = []
+        self.extinctions = {}
+        self.kin = OrderedDict()
+        self.last_seen = None
+        self.last_seen_tick = -1
+        self.default_window = size
+        self.automatic = False
+        self.request = None
+        self.executor = None
+        self.frame_cache = None
+        self.current_session = None
+        self.observed_at = perf_counter()
+
         self.program = "human"
-        self.mock_model = Gemini("synthetic", transport=mock_transport)
+        self.adapters = {"mock": Gemini("synthetic", transport=mock_transport)}
         self.selected = None
         self.tracked = "forager"
         self.running = True
@@ -148,85 +217,157 @@ class Viewer:
                      for coordinate, start, logical, physical in zip(point, self.viewport.topleft,
                                                                      SIZE, self.viewport.size))
 
-    def make_landscape(self, season):
-        surface = pg.Surface((c.WIDTH * 6, c.HEIGHT * 6))
-        dark, light, texture, shade, leaves, tips = map(pg.Color, PALETTES[season])
-        edges = ((0, -1, (0, 0, 6, 1)), (0, 1, (0, 5, 6, 1)),
-                 (-1, 0, (0, 0, 1, 6)), (1, 0, (5, 0, 1, 6)))
-        trees = []
-        for index, tile in enumerate(self.terrain):
-            x, y = index % c.WIDTH, index // c.WIDTH
-            px, py = x * 6, y * 6
-            noise = (x * 37 + y * 53 + x * y * 7) % 11
-            neighbors = [
-                (edge, self.terrain[(y+dy)*c.WIDTH+x+dx]["water"])
-                for dx, dy, edge in edges if 0 <= x+dx < c.WIDTH and 0 <= y+dy < c.HEIGHT
-            ]
-            if tile["water"]:
-                if any(not water for _, water in neighbors):
-                    base = (47 + noise, 105 + noise, 107 + noise)
-                else:
-                    base = (25 + noise, 63 + noise, 77 + noise)
-                pg.draw.rect(surface, base, (px, py, 6, 6))
-                for (ex, ey, ew, eh), water in neighbors:
-                    if not water:
-                        pg.draw.rect(surface, "#88b6a1", (px+ex, py+ey, ew, eh))
-                if noise % 3 == 0:
-                    pg.draw.line(surface, "#497f8a", (px + 2, py + 3), (px + 4, py + 3))
-                    surface.set_at((px + 1, py + 4), pg.Color("#315863"))
-                continue
-            shore = any(water for _, water in neighbors)
-            if shore:
-                pg.draw.rect(surface, (110 + noise, 106 + noise, 70 + noise), (px, py, 6, 6))
-                for (ex, ey, ew, eh), water in neighbors:
-                    if water:
-                        pg.draw.rect(surface, "#c5af7b", (px+ex, py+ey, ew, eh))
-            else:
-                pg.draw.rect(surface, dark.lerp(light, .66 * (1 - tile["cover"]) + noise * .025), (px, py, 6, 6))
-            surface.set_at((px + noise % 5, py + noise % 4), texture if not shore else pg.Color("#baa575"))
-            if not shore and tile["cover"] > .76 and noise % 3 != 0:
-                trees.append((px + 3 + noise % 2, py + 4))
-            elif not shore and noise % 3 == 0:
-                pg.draw.line(surface, leaves, (px+2, py+3), (px+3, py+4))
-        colors = {"a": shade, "b": leaves, "c": tips, "d": pg.Color("#796448")}
-        for x, y in trees:
-            pg.draw.ellipse(surface, "#253e32", (x-4, y-1, 10, 3))
-            for dy, row in enumerate(CANOPY):
-                for dx, pixel in enumerate(row):
-                    if pixel in colors:
-                        surface.set_at((x+dx-4, y+dy-6), colors[pixel])
-        return surface
+    def map_rect(self):
+        if not self.hud:
+            return pg.Rect(24, 24, SIZE[0]-48, SIZE[1]-48)
+        width = MAP.width if self.panel_visible else SIDE.right-MAP.left
+        height = MAP.height - (94 if self.graph_open else 0)
+        return pg.Rect(MAP.x, MAP.y, width, height)
+
+    def timeline_rect(self):
+        return pg.Rect(TRACK.x, TRACK.y, self.map_rect().width, TRACK.height)
+
+    def positions(self, frame):
+        if self.position_tick != frame["tick"]:
+            self.previous_positions = self.draw_positions
+            self.position_tick = frame["tick"]
+            self.position_since = perf_counter()
+        fraction = min(1., (perf_counter()-self.position_since) / max(.035, .09/SPEEDS[self.speed]))
+        positions = {}
+        for row in frame["entities"]:
+            x, y = row["x"], row["y"]
+            px, py = self.previous_positions.get(row["id"], (x, y))
+            if abs(px-x)+abs(py-y) < 2.8 and row["species"] not in c.PATCHES:
+                x, y = px+(x-px)*fraction, py+(y-py)*fraction
+            positions[row["id"]] = (x, y)
+        self.draw_positions = positions
 
     def draw_map(self, frame):
-        self.map_surface.blit(self.landscapes[frame["weather"]["season"]], (0, 0))
-        entities = sorted(frame["entities"], key=lambda row: (row["species"] not in c.PATCHES, row["y"]))
+        rect = self.map_rect()
+        canvas = self.landscape.start(frame, self.animation)
+        rows = frame["entities"]
+        self.positions(frame)
+        by_id = {entity["id"]: entity for entity in rows}
+        selected = by_id.get(self.selected)
+        if selected and self.following:
+            self.camera.center.update(*(coordinate*CELL for coordinate in self.draw_positions[selected["id"]]))
+        self.camera.constrain(rect)
+        self.paint_overlay(canvas, frame, selected)
+        start = self.camera.world(rect.topleft, rect)
+        end = self.camera.world(rect.bottomright, rect)
+        visible = pg.Rect(math.floor(start.x)-20, math.floor(start.y)-20,
+                          math.ceil(end.x-start.x)+40, math.ceil(end.y-start.y)+40)
+        source = visible.clip(canvas.get_rect())
+        scale = self.camera.scale
+        pg.draw.rect(self.screen, "#0b1918", rect)
+        saved_clip = self.screen.get_clip()
+        self.screen.set_clip(rect)
+        if source.width and source.height:
+            self.landscape.paint_weather(frame["weather"], self.animation)
+            crop = canvas.subsurface(source)
+            size = (max(1, round(crop.get_width()*scale)), max(1, round(crop.get_height()*scale)))
+            graphic = crop if scale == 1 else pg.transform.scale(crop, size)
+            self.screen.blit(graphic, self.camera.screen(source.topleft, rect))
+        entities = sorted((row for row in rows if visible.collidepoint(row["x"]*CELL, row["y"]*CELL)),
+                          key=lambda row: (row["species"] not in c.PATCHES, row["y"]))
+        marked_species = self.tracked if OVERLAYS[self.overlay] == "Species" else None
+        shadow = pg.Rect(0, 0, round(9*scale), max(1, round(3*scale)))
+        marker = pg.Rect(0, 0, round(16*scale), max(1, round(7*scale)))
+        stroke = max(1, round(scale))
+        snowy = frame["weather"]["snow"]
         for entity in entities:
             species = entity["species"]
-            x, y = round(entity["x"] * 6), round(entity["y"] * 6)
-            color = pg.Color(c.SPECIES[species].color)
-            if species in c.PATCHES:
-                color = color.lerp(pg.Color("#253e29"), .45 * (1 - entity["energy"]))
+            animal = species not in c.PATCHES
+            px, py = self.draw_positions[entity["id"]]
+            x, y = self.camera.screen((px*CELL, py*CELL), rect)
+            destination = entity.get("destination")
+            past_x = self.previous_positions.get(entity["id"], (entity["x"], entity["y"]))[0]
+            dx = entity["x"] - past_x
+            left = dx < 0 if abs(dx) > .03 else bool(destination and destination[0] < entity["x"])
+            sprite, bob = self.assets.creature(entity, self.animation, left, scale)
+            if animal:
+                shadow.center = (round(x), round(y+4*scale))
+                pg.draw.ellipse(self.screen, "#344740", shadow)
+            if entity["id"] == self.selected:
+                color = GOLD
+            elif species == marked_species:
+                color = c.SPECIES[species].color
+            elif self.mark_newcomers and species == c.FOUNDER:
+                color = "#fef0a2"
+            elif entity["variant"]:
+                color = "#b8d4fb"
             else:
-                pg.draw.rect(self.map_surface, "#1a2c25", (x - 3, y + 2, 7, 2))
-            if entity["variant"] or entity["id"] == self.selected:
-                pg.draw.rect(self.map_surface, GOLD if entity["id"] == self.selected else "#d39357",
-                             (x-4, y-4, 9, 9), 1)
-            for dy, row in enumerate(SPRITES[species]):
-                for dx, pixel in enumerate(row):
-                    if pixel != ".":
-                        self.map_surface.set_at((x+dx-2, y+dy-2), color if pixel == "x" else pg.Color("#f8eec3"))
-        self.screen.blit(pg.transform.scale(self.map_surface, MAP.size), MAP.topleft)
-        pg.draw.rect(self.screen, "#718467", MAP, 1)
+                color = None
+            if color:
+                marker.center = (round(x), round(y+4.5*scale))
+                pg.draw.ellipse(self.screen, "#334138", marker, 2*stroke)
+                pg.draw.ellipse(self.screen, color, marker, stroke)
+            sprite_rect = sprite.get_rect(midbottom=(round(x), round(y+(6+bob)*scale)))
+            if animal:
+                self.screen.blit(self.assets.creature_outline(sprite, snowy), sprite_rect.move(-1, -1))
+            self.screen.blit(sprite, sprite_rect)
+            if entity["variant"]:
+                accent = {"water_storage": "#8ee0ef", "camouflage": "#cce98c",
+                          "scavenging": "#eabe8d", "insulation": "#e6d5ff"}[entity["variant"]]
+                pg.draw.circle(self.screen, accent, (round(x+5*scale), round(y-5*scale)), stroke)
+        self.screen.set_clip(saved_clip)
+        pg.draw.rect(self.screen, LINE, rect, 1)
+
+    def paint_overlay(self, canvas, frame, selected):
+        mode = OVERLAYS[self.overlay]
+        rows = frame["entities"]
+        if mode in ("Resources", "Moisture", "Density", "Variants"):
+            values = {}
+            if mode in ("Resources", "Moisture"):
+                field = int(mode == "Resources")
+                for index, pair in enumerate(frame.get("resources", [])):
+                    values[index % self.landscape.width, index // self.landscape.width] = min(
+                        1., pair[field] / (1.2 if field else 1.))
+            else:
+                for row in rows:
+                    if mode == "Density" or row["variant"]:
+                        key = (int(row["x"]), int(row["y"]))
+                        values[key] = min(1., values.get(key, 0.) + .25)
+            layer = pg.Surface(canvas.get_size(), pg.SRCALPHA)
+            for (x, y), value in values.items():
+                color = {"Resources": (224, 178, 70), "Moisture": (60, 162, 229),
+                         "Density": (242, 89, 80), "Variants": (183, 130, 255)}[mode]
+                layer.fill((*color, int(value*128)), (x*CELL, y*CELL, CELL, CELL))
+            canvas.blit(layer, (0, 0))
+        if selected is None:
+            return
+        point = (round(selected["x"]*CELL), round(selected["y"]*CELL))
+        if mode == "Sense" and selected["species"] not in c.PATCHES:
+            pg.draw.circle(canvas, "#ffe294", point, round(5.2*selected["genes"][2]*CELL), 1)
+        elif mode == "Targets" and selected.get("destination"):
+            target = tuple(round(value * CELL) for value in selected["destination"])
+            pg.draw.line(canvas, "#ffe294", point, target, 2)
+            pg.draw.circle(canvas, "#ffe294", target, 3, 1)
+        elif mode == "Food web":
+            spec = c.SPECIES[selected["species"]]
+            nearby = sorted(rows, key=lambda row: (row["x"]-selected["x"])**2+(row["y"]-selected["y"])**2)
+            for row in nearby[:36]:
+                enemy = selected["species"] in c.SPECIES[row["species"]].diet
+                if enemy or row["species"] in spec.diet:
+                    pg.draw.line(canvas, "#fd9074" if enemy else "#b4f5a0", point,
+                                 (row["x"]*CELL, row["y"]*CELL))
+
+    def available_programs(self):
+        return {**PROGRAMS, **{key: value for key, value in EXTERNAL_PROGRAMS.items() if key in self.adapters}}
 
     def program_rect(self, row):
-        return pg.Rect(SIDE.x + 14, PROGRAM_TOP + row * PROGRAM_HEIGHT, SIDE.w - 28, PROGRAM_HEIGHT - 3)
+        height = 22 if len(self.available_programs()) > len(PROGRAMS) else PROGRAM_HEIGHT
+        return pg.Rect(SIDE.x + 14, PROGRAM_TOP + row * height, SIDE.w - 28, height - 3)
 
-    def draw_sidebar(self, frame, history, live):
+    def draw_sidebar(self, frame, live):
         pg.draw.rect(self.screen, PANEL, SIDE, border_radius=7)
         pg.draw.rect(self.screen, LINE, SIDE, 1, border_radius=7)
+        if self.inspector:
+            self.draw_inspector(frame)
+            return
         x = SIDE.x + 18
         self.text("Invasion programs", x, 116, font=self.section)
-        for row, (key, program) in enumerate(PROGRAMS.items()):
+        for row, (key, program) in enumerate(self.available_programs().items()):
             rect = self.program_rect(row)
             selected = key == self.program
             pg.draw.rect(self.screen, "#455438" if selected else "#22352c", rect, border_radius=4)
@@ -246,25 +387,17 @@ class Viewer:
             count = frame["population"][key]
             if self.tracked == key:
                 pg.draw.rect(self.screen, LINE, (x-4, y-2, SIDE.w-28, 18), border_radius=3)
-            pg.draw.rect(self.screen, spec.color, (x, y + 3, 8, 8))
+            self.screen.blit(self.assets.portrait(key), (x, y - 1))
             self.text(spec.name, x + 18, y, INK if count else MUTED, self.small)
             amount = str(count) if count else "extinct" if key != c.FOUNDER or self.introduced else "—"
             number = self.small.render(amount, True, GOLD if key == c.FOUNDER else MUTED)
             self.screen.blit(number, (SIDE.right - 19 - number.get_width(), y))
         pg.draw.line(self.screen, LINE, (x, 567), (SIDE.right-17, 567))
-        self.text(f"{c.SPECIES[self.tracked].name} over time", x, 579, INK, self.small)
-        values = [row["population"][self.tracked] for row in history]
-        graph = pg.Rect(x, 603, SIDE.w-36, 48)
-        pg.draw.rect(self.screen, BG, graph, border_radius=3)
-        if values:
-            maximum = max(1, max(values))
-            points = [(graph.x + 2 + i * (graph.width-4) / max(1, len(values)-1),
-                       graph.bottom - 3 - value * (graph.height-7) / maximum)
-                      for i, value in enumerate(values)]
-            if len(points) > 1:
-                pg.draw.lines(self.screen, c.SPECIES[self.tracked].color, False, points, 2)
-            else:
-                pg.draw.circle(self.screen, c.SPECIES[self.tracked].color, points[0], 2)
+        self.text("NEWCOMER VARIANTS", x, 579, GOLD, self.small)
+        for i, (key, count) in enumerate(frame["carriers"].items()):
+            self.text(f"{c.VARIANTS[key].label} · {count}", x, 602+i*15, MUTED, self.small)
+        if not frame["carriers"]:
+            self.text("No living variant carriers", x, 602, MUTED, self.small)
         selected = next((entity for entity in frame["entities"] if entity["id"] == self.selected), None)
         if selected:
             self.text(f"{c.SPECIES[selected['species']].name} #{self.selected}", x, 665, GOLD, self.small)
@@ -280,11 +413,121 @@ class Viewer:
             carriers = sum(frame["carriers"].values())
             self.text(f"Trait carriers  {carriers}/{frame['population'][c.FOUNDER]}", x, 670, GOLD, self.small)
             self.text("Select a creature or patch to inspect it.", x, 694, MUTED, self.small)
+        self.button(pg.Rect(SIDE.x+17, SIDE.bottom-41, 132, 28), "Species details")
+
+    def lineage(self, identifier, tick):
+        if self.current_session:
+            return family(self.current_session.recorder.lineage, identifier, tick)
+        if identifier not in self.kin:
+            records = read_jsonl(self.event_path) if self.event_path else ()
+            self.kin[identifier] = tuple(event for event in records if
+                                         event["kind"] in ("birth", "death")
+                                         and (event["id"] == identifier or event.get("parent") == identifier))
+            if len(self.kin) > 32:
+                self.kin.popitem(last=False)
+        return family(self.kin[identifier], identifier, tick)
+
+    def draw_inspector(self, frame):
+        x = SIDE.x + 16
+        row = None
+        self.button(DETAILS, "Programs ‹")
+        if self.inspector == "organism" and self.selected is not None:
+            row = next((e for e in frame["entities"] if e["id"] == self.selected), None)
+            birth, death, children = self.lineage(self.selected, frame["tick"])
+            retained = self.last_seen if self.last_seen_tick <= frame["tick"] else None
+            row = row or death or retained or birth
+            if row and "genes" in row:
+                species = row["species"]
+                title = c.SPECIES[species].name
+                description = f"Organism #{self.selected}" + (" · deceased" if death else "")
+                lines = organism_details(row, frame, (birth, death, children))
+                if row.get("parent") is not None:
+                    parent, _, _ = self.lineage(row["parent"], frame["tick"])
+                    if parent:
+                        lines.append(("Parent's recorded genes", traits_text(parent["genes"])))
+            else:
+                species = self.tracked
+                title, description, lines = "Organism", f"#{self.selected}", [("Record", "No retained frame or events")]
+        else:
+            species = self.tracked
+            title = c.SPECIES[species].name
+            description = "Species census"
+            session = self.current_session
+            yearly = session.recorder.history if session else self.yearly
+            extinctions = session.recorder.first_losses if session else self.extinctions
+            lines = species_details(self.tracked, frame, yearly, extinctions)
+        self.text(title, x, 117, font=self.section)
+        self.text(description, x, 157, MUTED, self.small)
+        self.screen.blit(self.assets.portrait(species, 29), (SIDE.right-47, 146))
+        pg.draw.line(self.screen, LINE, (x, 181), (SIDE.right - 16, 181))
+        old_clip = self.screen.get_clip()
+        self.screen.set_clip(pg.Rect(x, 187, SIDE.width-31, 552))
+        y = 193 - self.detail_scroll
+        if row and "genes" in row and "health" in row:
+            for label, attribute, color in (("Health", "health", "#a2cf9b"), ("Energy", "energy", GOLD),
+                                            ("Water", "hydration", "#8cd3df")):
+                self.attribute_bar(x, y, label, row[attribute], color)
+                y += 23
+            y += 8
+            self.text("GENETIC COMPARISON · FOUNDER MARK", x, y, GOLD, self.small)
+            y += 21
+            for name, value in zip(c.TRAITS, row["genes"]):
+                color = "#aad3ab" if value > 1.005 else "#e5a77c" if value < .995 else "#849d8f"
+                self.attribute_bar(x, y, name.title(), value/1.45, color, 1./1.45, f"{value:.2f}")
+                y += 22
+            y += 5
+            label = c.VARIANTS[row["variant"]].label if row["variant"] else "Ancestral form"
+            origin = row.get("variant_origin") or ("inherited variant" if row["variant"] else "no acquired variant")
+            self.text(f"{label} · {origin}", x, y, GOLD if row["variant"] else MUTED, self.small)
+            y += 25
+            lines = [(title, detail) for title, detail in lines
+                     if title not in ("Resources", "Genetic attributes", "Founder baseline")]
+        for label, detail in lines:
+            self.text(label.upper(), x, y, GOLD, self.small)
+            self.lines(detail, x, y+17, 39, INK, 4)
+            y += 36 + 15 * min(3, max(0, (len(detail)-1)//37))
+        self.detail_limit = max(0, y + self.detail_scroll - 733)
+        self.screen.set_clip(old_clip)
+        if self.detail_limit:
+            self.text("Mouse wheel scrolls details", x, 746, MUTED, self.small)
+
+    def attribute_bar(self, x, y, label, value, color, baseline=None, caption=None):
+        self.text(label, x, y, MUTED, self.small)
+        rect = pg.Rect(x+86, y+3, 150, 9)
+        pg.draw.rect(self.screen, BG, rect, border_radius=3)
+        width = round(rect.w*max(0., min(1., value)))
+        if width:
+            pg.draw.rect(self.screen, color, (rect.x, rect.y, width, rect.h), border_radius=3)
+        if baseline is not None:
+            mark = rect.x+round(rect.w*baseline)
+            pg.draw.line(self.screen, INK, (mark, rect.y-2), (mark, rect.bottom+1))
+        self.text(caption or f"{value:.0%}", x+247, y, INK, self.small)
+
+    def population_graph(self, history, frame):
+        area = self.map_rect()
+        pane = pg.Rect(area.x, area.bottom+8, area.width, 77)
+        pg.draw.rect(self.screen, PANEL, pane, border_radius=6)
+        species = self.tracked
+        self.text(f"{c.SPECIES[species].name} · {frame['population'][species]:,} alive",
+                  pane.x+12, pane.y+8, INK, self.small)
+        values = [row["population"][species] for row in history]
+        if len(values) < 2:
+            return
+        rect = pg.Rect(pane.x+13, pane.y+29, pane.w-26, 35)
+        peak = max(1, max(values))
+        points = [(rect.x+i*(rect.w-1)/(len(values)-1), rect.bottom-1-value*(rect.h-2)/peak)
+                  for i, value in enumerate(values)]
+        pg.draw.lines(self.screen, c.SPECIES[species].color, False, points, 2)
 
     def draw_chrome(self, frame, history, progress, mode, highlights, last, live):
         self.screen.fill(BG)
         self.text("Woodland Lab", 22, 14, font=self.title)
         self.text(mode, 27, 69, MOSS, self.small)
+        native_alive = sum(frame["population"][species] > 0 for species in c.NATIVES)
+        resources = frame.get("detritus")
+        resource_label = f" · detritus {resources:,.0f}" if resources is not None else ""
+        self.text(f"Native census {native_alive}/9 · vegetation {sum(frame['biomass'].values()):.0f}{resource_label}",
+                  404, 69, MOSS, self.small)
         weather = frame["weather"]
         wind = tuple(weather["wind"])
         wind_label = {(0, 0): "calm", (1, 0): "E", (-1, 0): "W", (0, 1): "S", (0, -1): "N"}[wind]
@@ -300,17 +543,28 @@ class Viewer:
         self.text(conditions, calendar.x + 13, 55, MUTED, self.small)
         pg.draw.line(self.screen, LINE, (MAP.x, 92), (SIDE.right, 92))
         self.draw_map(frame)
-        self.draw_sidebar(frame, history, live)
-        pg.draw.rect(self.screen, PANEL, TRACK, border_radius=6)
-        pg.draw.rect(self.screen, MOSS, (TRACK.x, TRACK.centery - 2, max(1, int(TRACK.w*progress)), 4))
+        if self.panel_visible:
+            self.draw_sidebar(frame, live)
+        if self.graph_open:
+            self.population_graph(history, frame)
+        track = self.timeline_rect()
+        pg.draw.rect(self.screen, PANEL, track, border_radius=6)
+        pg.draw.rect(self.screen, MOSS, (track.x, track.centery - 2, max(1, int(track.w*progress)), 4))
         for fraction in highlights:
-            marker = TRACK.x + min(TRACK.w-1, round(TRACK.w * fraction))
-            pg.draw.line(self.screen, GOLD, (marker, TRACK.y + 1), (marker, TRACK.bottom - 1), 2)
+            marker = track.x + min(track.w-1, round(track.w * fraction))
+            pg.draw.line(self.screen, GOLD, (marker, track.y + 1), (marker, track.bottom - 1), 2)
         self.button(PAUSE, "Play" if self.paused else "Pause")
         self.button(STEP, "Step ›")
         self.button(SPEED, f"Speed {SPEEDS[self.speed]}×")
-        self.text("Space  /  ← →  /  click map to inspect", 338, 831, MUTED, self.small)
-        if last:
+        self.button(FIND, "Find newcomer", self.mark_newcomers)
+        self.button(OVERLAY, OVERLAYS[self.overlay], bool(self.overlay))
+        footer = "Wheel zoom · drag pan · F follow · I inspect · V species · H HUD · F11"
+        if isinstance(self.current_session, Sandbox):
+            footer = "E sandbox tools · S save · T next intervention · wheel zoom · drag to pan"
+        self.text(footer, MAP.x, 828, MUTED, self.small)
+        self.button(GRAPH_TOGGLE, "Population graph", self.graph_open)
+        self.button(PANEL_TOGGLE, "Inspector / Tab", self.panel_visible)
+        if last and self.panel_visible:
             self.lines(last, SIDE.x+2, 792, 43, GOLD, 4)
 
     def draw_decision(self, observation):
@@ -319,16 +573,21 @@ class Viewer:
         pg.draw.rect(self.screen, GOLD, MODAL, 1, border_radius=9)
         x = MODAL.x + 23
         self.text(f"Intervention {observation['decision']:02}", x, 199, font=self.section)
-        program = PROGRAMS[self.program]
+        program = PROGRAMS.get(self.program) or EXTERNAL_PROGRAMS[self.program]
         title = self.small.render(program.name.upper(), True, GOLD)
         self.screen.blit(title, (MODAL.right - 24 - title.get_width(), 207))
         recent = observation["recent"]
         loss = recent["dehydration_death_share"]
         dehydration = f"{loss:.0%}" if loss is not None else "unavailable"
-        self.text(f"Newcomers {recent['population']}  /  Dry seasons {recent['dry_share']:.0%}  /  Thirst deaths {dehydration}",
+        delta = observation.get("population_delta", 0)
+        self.text(f"Newcomers {recent['population']} ({delta:+})  /  Dry seasons {recent['dry_share']:.0%}  /  Thirst deaths {dehydration}",
                   x, 242, MUTED, self.small)
         eligible = max(variant["potential_parents"] for variant in observation["choices"].values())
-        self.text(f"{eligible} potential parents  /  Up to three newborns receive the trait", x, 263, MUTED, self.small)
+        budget = max(variant["slots"] for variant in observation["choices"].values())
+        mortality = next(iter(observation.get("mortality", {})), "none yet")
+        self.text(f"Budget {budget} newborns  /  {eligible} base parents  /  Main mortality {mortality}",
+                  x, 263, MUTED, self.small)
+        self.text("A newborn can receive one variant from an unmodified lineage.", x, 278, MUTED, self.small)
         self.actions = {}
         for row, (key, variant) in enumerate(observation["choices"].items()):
             rect = pg.Rect(x, 294 + row * 35, MODAL.w - 46, 30)
@@ -351,7 +610,16 @@ class Viewer:
             self.lines(program.description, x, 548, 77, maximum=2)
             self.button(APPLY, "Run program", True)
             footer = "The program receives the current observations and the legal choices above."
-        self.text(footer, x, 651, "#ed958a" if self.error else MUTED, self.small)
+        if self.request:
+            footer = "Waiting for the strategy response. The woodland clock is paused."
+        elif not self.error and observation.get("previous"):
+            previous = observation["previous"]
+            footer = f"Previous {previous['choice']} · {previous['metric']} {previous['before']} → {previous['after']}"
+        self.text(footer[:86], x, 651, "#ed958a" if self.error else MUTED, self.small)
+        gene_values = observation.get("gene_means", {})
+        if gene_values:
+            self.text("Mean genes  " + "  ".join(f"{key[:3]} {value:.2f}" for key, value in gene_values.items()),
+                      x, 668, MUTED, self.small)
 
     def decision_event(self, event, session, observation):
         submit = False
@@ -378,13 +646,14 @@ class Viewer:
             submit = APPLY.collidepoint(point)
         if submit:
             if not manual:
-                session.auto(self.program, self.mock_model if self.program == "mock" else None)
+                self.run_program(session, observation)
                 self.reason, self.error = "", ""
                 self.paused = False
                 return
             raw = decision(self.choice, self.reason, METRICS[self.metric], DIRECTIONS[self.direction])
             telemetry = {"strategy": "human", "source": "local", "attempts": 0, "api_calls": 0,
-                         "usage": None, "billed_usd": 0., "estimated_usd": 0., "error": None}
+                         "usage": None, "billed_usd": 0., "estimated_usd": 0., "error": None,
+                         "latency_ms": round((perf_counter()-self.observed_at)*1000, 2)}
             try:
                 session.submit(raw, telemetry, observation)
             except ValueError as error:
@@ -393,80 +662,309 @@ class Viewer:
             self.choice, self.reason, self.error = "hold", "", ""
             self.paused = False
 
+    def run_program(self, session, observation):
+        if self.request:
+            return
+        if self.program in ("gemini", "python"):
+            if self.executor is None:
+                self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="woodland-policy")
+            self.request = self.executor.submit(choose, self.program, observation, Random(0),
+                                                self.adapters[self.program])
+        else:
+            session.auto(self.program, self.adapters.get(self.program))
+
+    def editor(self, session):
+        panel = pg.Rect(169, 211, 678, 412)
+        pg.draw.rect(self.screen, BG, panel, border_radius=8)
+        pg.draw.rect(self.screen, GOLD, panel, 1, border_radius=8)
+        x = panel.x + 20
+        self.text("Sandbox tools", x, 228, font=self.section)
+        self.text("Edits are logged in this unscored recording.", x, 268, MUTED, self.small)
+        shortcuts = ("introduce", "rainfall", "drought", "snowfall", "wind_east", "natural")
+        self.edit_buttons = {}
+        for index, label in enumerate(shortcuts):
+            rect = pg.Rect(x+index*106, 300, 99, 28)
+            self.button(rect, label.replace("_", " ").title())
+            self.edit_buttons[label] = rect
+        for index, hint in enumerate((
+            "spawn boar 8 [x y]   ·   introduce 24    ·   remove [id]",
+            "gene [id] speed 1.20  ·  moisture 1.2    ·   detritus 0.6",
+            "vegetation 1.3       ·  new [seed]      ·   load <sandbox.json>",
+            "save                 ·  next            ·   inspect <id>",
+        )):
+            self.text(hint, x, 357+index*20, MUTED, self.small)
+        pg.draw.rect(self.screen, PANEL, (x, 459, 634, 34), border_radius=4)
+        self.text("> " + self.edit_text[-79:], x+8, 468, INK, self.small)
+        self.text("Enter applies the command · Esc closes tools", x, 513, MOSS, self.small)
+        if self.last_edit:
+            self.lines(self.last_edit, x, 550, 79, GOLD, 3)
+
+    def editor_event(self, event, session):
+        command = None
+        if event.type == pg.TEXTINPUT:
+            self.edit_text = (self.edit_text + event.text)[:250]
+        elif event.type == pg.KEYDOWN:
+            if event.key in (pg.K_ESCAPE, pg.K_F2):
+                self.edit_open = False
+            elif event.key == pg.K_BACKSPACE:
+                self.edit_text = self.edit_text[:-1]
+            elif event.key == pg.K_RETURN:
+                command = self.edit_text.strip()
+        elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
+            command = next((name for name, rect in self.edit_buttons.items() if rect.collidepoint(event.pos)), None)
+        if command:
+            words = command.split()
+            try:
+                if words[0] == "save" and len(words) == 1:
+                    self.last_edit = f"Saved {session.save()}"
+                elif words[0] == "next" and len(words) == 1:
+                    self.fast_forward = True
+                    self.edit_open = False
+                elif words[0] == "new" and len(words) <= 2:
+                    self.exit_action = ("new", int(words[1]) if len(words) == 2 else None)
+                    self.running = False
+                elif words[0] == "load" and len(words) > 1:
+                    from pathlib import Path
+                    path = Path(command.partition(" ")[2].strip('"'))
+                    if not path.is_file():
+                        raise ValueError("Select an existing sandbox checkpoint")
+                    self.exit_action = ("load", path)
+                    self.running = False
+                elif words[0] == "inspect" and len(words) == 2:
+                    self.selected, self.last_seen = int(words[1]), None
+                    self.inspector, self.detail_scroll = "organism", 0
+                    self.edit_open = False
+                else:
+                    sandbox_command(session, words, self.selected)
+                    self.frame_cache = None
+                    self.last_edit = f"Applied {command}"
+                self.edit_text = ""
+            except (ValueError, KeyError, OSError) as error:
+                self.last_edit = str(error)
+
+    def find_newcomer(self, frame):
+        entity = next((row for row in frame["entities"] if row["species"] == c.FOUNDER), None)
+        self.tracked, self.mark_newcomers, self.detail_scroll = c.FOUNDER, True, 0
+        if entity:
+            self.selected, self.last_seen = entity["id"], entity
+            self.last_seen_tick = frame["tick"]
+            self.inspector = "organism"
+            self.panel_visible = True
+            self.camera.center.update(entity["x"]*CELL, entity["y"]*CELL)
+        else:
+            self.inspector = "species"
+            self.panel_visible = True
+
     def select_program(self, point):
-        for row, program in enumerate(PROGRAMS):
+        for row, program in enumerate(self.available_programs()):
             if self.program_rect(row).collidepoint(point):
                 self.program, self.error = program, ""
                 return True
         return False
 
     def inspect(self, point, frame):
-        if MAP.collidepoint(point):
-            x = (point[0] - MAP.left) * c.WIDTH / MAP.width
-            y = (point[1] - MAP.top) * c.HEIGHT / MAP.height
-            entity = min(frame["entities"], key=lambda item: math.hypot(item["x"]-x, item["y"]-y), default=None)
-            self.selected = entity["id"] if entity and math.hypot(entity["x"]-x, entity["y"]-y) < .85 else None
-            if self.selected:
-                self.tracked = entity["species"]
+        map_rect = self.map_rect()
+        if map_rect.collidepoint(point):
+            x, y = self.camera.world(point, map_rect) / CELL
+            def separation(entity):
+                ex, ey = self.draw_positions.get(entity["id"], (entity["x"], entity["y"]))
+                return math.hypot(ex-x, ey-y)
+
+            hits = sorted((e for e in frame["entities"] if separation(e) < .78),
+                          key=lambda e: (separation(e), e["id"]))
+            if hits:
+                selected_index = next((i for i, entity in enumerate(hits) if entity["id"] == self.selected), -1)
+                entity = hits[(selected_index + 1) % len(hits)]
+                self.selected, self.tracked = entity["id"], entity["species"]
+                self.last_seen, self.inspector, self.detail_scroll = entity, "organism", 0
+                self.last_seen_tick = frame["tick"]
+                if self.hud:
+                    self.panel_visible = True
+                return
+            self.selected, self.last_seen = None, None
         census_y = CENSUS_TOP + 6
-        if SIDE.left <= point[0] < SIDE.right and census_y <= point[1] < census_y + CENSUS_HEIGHT * len(c.SPECIES):
+        if (self.panel_visible and self.inspector is None and SIDE.left <= point[0] < SIDE.right
+                and census_y <= point[1] < census_y + CENSUS_HEIGHT * len(c.SPECIES)):
             self.tracked = tuple(c.SPECIES)[(point[1]-census_y)//CENSUS_HEIGHT]
+            self.inspector, self.detail_scroll = "species", 0
+
+    def pointer(self, event, frame):
+        point = event.pos
+        area = self.map_rect()
+        if event.type == pg.MOUSEBUTTONDOWN and event.button in (1, 2, 3) and area.collidepoint(point):
+            self.drag, self.dragged = point, False
+        elif event.type == pg.MOUSEMOTION and self.drag:
+            dx, dy = point[0]-self.drag[0], point[1]-self.drag[1]
+            if self.dragged or dx*dx+dy*dy > 9:
+                self.following = False
+                self.camera.pan((dx, dy))
+                self.drag, self.dragged = point, True
+        elif event.type == pg.MOUSEBUTTONUP and self.drag:
+            if event.button == 1 and not self.dragged:
+                self.inspect(point, frame)
+            self.drag = None
+
+    def shortcut(self, key, session, frame):
+        if key == pg.K_F11:
+            self.fullscreen = not self.fullscreen
+            pg.display.set_mode((0, 0) if self.fullscreen else self.default_window,
+                                pg.FULLSCREEN if self.fullscreen else pg.RESIZABLE)
+        elif key == pg.K_h:
+            self.hud = not self.hud
+        elif key == pg.K_f:
+            self.following = not self.following
+        elif key == pg.K_HOME:
+            self.following = False
+            self.camera.fit(self.map_rect())
+        elif key == pg.K_i:
+            self.panel_visible = True
+            self.inspector = None if self.inspector else ("organism" if self.selected else "species")
+            self.detail_scroll = 0
+        elif key == pg.K_n:
+            self.find_newcomer(frame)
+        elif key == pg.K_o:
+            self.overlay = (self.overlay + 1) % len(OVERLAYS)
+        elif key == pg.K_v:
+            self.overlay = 0 if OVERLAYS[self.overlay] == "Species" else OVERLAYS.index("Species")
+        elif key == pg.K_TAB:
+            self.panel_visible = not self.panel_visible
+        elif key == pg.K_g:
+            self.graph_open = not self.graph_open
+        elif isinstance(session, Sandbox) and key in (pg.K_e, pg.K_F2) and not self.request:
+            self.edit_open = True
+        elif isinstance(session, Sandbox) and key == pg.K_s:
+            self.last_edit = f"Saved {session.save()}"
+        elif isinstance(session, Sandbox) and key == pg.K_t:
+            self.fast_forward = True
+        else:
+            return False
+        return True
+
+    def live_frame(self, session):
+        world = session.world
+        want_resources = OVERLAYS[self.overlay] in ("Resources", "Moisture")
+        if self.frame_cache is None or self.frame_cache["tick"] != world.tick or (
+                want_resources and "resources" not in self.frame_cache):
+            self.frame_cache = world.frame(resources=want_resources)
+        return self.frame_cache
 
     def run(self, frames=None, highlights=(), session=None, passive=None, screenshot=None, replay_strategy=None):
         clock = pg.time.Clock()
+        self.current_session = session
         live = session is not None
-        mode = "LIVE SANDBOX  /  UNSCORED" if live else "RECORDED REPLAY"
-        ticks = [] if live else [frame["tick"] for frame in frames]
-        self.introduced = live or frames[0]["population"][c.FOUNDER] > 0
+        sandbox = isinstance(session, Sandbox)
+        mode = ("SANDBOX · UNSCORED" if sandbox else "EXPERIMENT · UNSCORED") if live else "RECORDED REPLAY"
+        ticks = [] if live else [row["tick"] for row in frames.history] if isinstance(frames, FrameArchive) else [
+            frame["tick"] for frame in frames]
+        self.introduced = (not sandbox or session.introduced) if live else frames[0]["population"][c.FOUNDER] > 0
         if not self.introduced:
             self.tracked = "boar"
         decisions = [] if live else [event["tick"] for event in highlights if event["kind"] == "decision"]
         logged = [] if live else [event for event in highlights if event["kind"] == "decision"]
         timeline_start, timeline_end = (session.start, session.end) if live else (ticks[0], ticks[-1])
-        duration = max(1, timeline_end - timeline_start)
         history = deque(maxlen=360)
         index, elapsed = 0, 0
         observation = None
         pg.key.start_text_input()
         try:
             while self.running:
-                frame = session.world.frame() if live else frames[index]
+                self.animation += 1
+                frame = self.live_frame(session) if live else frames[index]
+                if self.selected:
+                    selected = next((row for row in frame["entities"] if row["id"] == self.selected), None)
+                    if selected:
+                        self.last_seen, self.last_seen_tick = selected, frame["tick"]
                 if live:
+                    self.introduced = not sandbox or session.introduced
+                    timeline_start = session.start
+                    timeline_end = max(session.end, frame["tick"])
                     if not history or history[-1]["tick"] != frame["tick"]:
                         history.append({"tick": frame["tick"], "population": frame["population"]})
+                    if self.request and self.request.done():
+                        result, telemetry = self.request.result()
+                        self.request = None
+                        session.submit(result, telemetry, observation)
+                        self.paused = False
+                    if not session.waiting and observation is not None:
+                        decisions.append(frame["tick"])
+                        observation = None
                     if session.waiting and frame["population"][c.FOUNDER] and observation is None:
+                        self.fast_forward = False
+                        self.observed_at = perf_counter()
                         observation = session.observation()
+                        if self.automatic and self.program != "human" and not self.edit_open and not screenshot:
+                            self.run_program(session, observation)
+                            if not session.waiting:
+                                decisions.append(frame["tick"])
+                                observation = None
                     last = describe(session.outcome)
                     if passive and session.outcome:
                         last += f" · matched passive {session.outcome.get('passive_after')}"
-                    if frame["tick"] >= session.end:
-                        last = "Trial complete. " + last
+                    if not self.introduced:
+                        last = "Native woodland. Press E to introduce newcomers or edit the world."
+                    elif session.finished:
+                        last = "Experiment complete. " + last
+                    elif not frame["population"][c.FOUNDER]:
+                        last = "Newcomers are extinct. " + last
                     elif session.current and session.choice:
-                        last = f"Decision {session.index:02} · {c.VARIANTS[session.choice['action']].label}."
+                        remaining = session.start + session.index * session.preset.interval * c.YEAR - frame["tick"]
+                        last = f"Decision {session.index:02} · {c.VARIANTS[session.choice['action']].label} · {remaining} ticks to resolution"
+                    if self.request:
+                        last = "Waiting for the strategy response."
+                    elif self.fast_forward:
+                        last = "Advancing to the next intervention."
+                    elif self.last_edit:
+                        last = self.last_edit
                 else:
                     seen = [event for event in highlights if event["tick"] <= frame["tick"]]
-                    last = describe(seen[-1]) if seen else "Drag or click the timeline to revisit a frame."
+                    last = describe(seen[-1]) if seen else "Scrub the timeline to revisit an earlier population."
                     logged_index = bisect_right(decisions, frame["tick"]) - 1
                     strategy = logged[logged_index]["telemetry"]["strategy"] if logged_index >= 0 else replay_strategy
                     self.program = strategy if strategy in PROGRAMS else None
-                self.draw_chrome(frame, history if live else frames[max(0, index-359):index+1],
-                                 (frame["tick"] - timeline_start) / duration, mode,
-                                 [(tick - timeline_start) / duration for tick in decisions], last, live)
-                if observation:
+                duration = max(1, timeline_end - timeline_start)
+                recorded = [] if live else frames.history if isinstance(frames, FrameArchive) else frames
+                program = (PROGRAMS.get(self.program) or EXTERNAL_PROGRAMS.get(self.program)) if live else None
+                phase = mode + (f"  /  {program.name.upper()}" if program else "")
+                if self.hud or observation or self.edit_open:
+                    self.draw_chrome(frame, history if live else recorded[max(0, index-359):index+1],
+                                     max(0, (frame["tick"]-timeline_start)/duration), phase,
+                                     [(tick-timeline_start)/duration for tick in decisions if tick >= timeline_start], last, live)
+                else:
+                    self.screen.fill(BG)
+                    self.draw_map(frame)
+                if observation and not self.edit_open:
                     self.draw_decision(observation)
+                if self.edit_open:
+                    self.editor(session)
                 self.present()
                 if screenshot:
                     pg.image.save(self.screen, str(screenshot))
                     return
                 step = 0
                 for event in pg.event.get():
-                    if event.type == pg.QUIT or (event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE):
+                    if event.type == pg.QUIT:
                         self.running = False
                         break
-                    if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEMOTION):
+                    if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP, pg.MOUSEMOTION):
                         event = pg.event.Event(event.type, {**event.dict, "pos": self.logical_point(event.pos)})
+                    if self.edit_open:
+                        self.editor_event(event, session)
+                        if self.frame_cache is None:
+                            observation = None
+                        continue
+                    if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
+                        self.running = False
+                        break
+                    if (event.type == pg.KEYDOWN and event.key == pg.K_n
+                            and getattr(event, "mod", 0) & pg.KMOD_SHIFT and not observation):
+                        self.mark_newcomers = not self.mark_newcomers
+                        continue
+                    if event.type == pg.KEYDOWN and (not observation or event.key in (pg.K_F11, pg.K_F2)):
+                        if self.shortcut(event.key, session, frame):
+                            continue
                     if observation:
-                        self.decision_event(event, session, observation)
+                        if not self.request:
+                            self.decision_event(event, session, observation)
                         if not session.waiting:
                             decisions.append(frame["tick"])
                             observation = None
@@ -474,47 +972,83 @@ class Viewer:
                     if event.type == pg.KEYDOWN:
                         if event.key == pg.K_SPACE:
                             self.paused = not self.paused
-                            if not live and index == len(frames) - 1 and not self.paused:
+                            if not live and index == len(ticks)-1 and not self.paused:
                                 index = 0
                         elif event.key in (pg.K_LEFT, pg.K_RIGHT):
                             self.paused = True
                             step = 1 if event.key == pg.K_RIGHT else -1
-                    if event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
-                        if live and self.select_program(event.pos):
+                    if event.type == pg.MOUSEWHEEL:
+                        point = self.logical_point(pg.mouse.get_pos())
+                        if self.panel_visible and self.inspector and SIDE.collidepoint(point):
+                            self.detail_scroll = max(0, min(self.detail_limit, self.detail_scroll-event.y*48))
+                        elif self.map_rect().collidepoint(point):
+                            self.following = False
+                            self.camera.zoom(event.y, point, self.map_rect())
+                    if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP, pg.MOUSEMOTION):
+                        self.pointer(event, frame)
+                    if self.hud and event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
+                        if self.panel_visible and self.inspector and DETAILS.collidepoint(event.pos):
+                            self.inspector = None
                             continue
-                        self.inspect(event.pos, frame)
+                        if self.panel_visible and self.inspector is None and live and self.select_program(event.pos):
+                            continue
+                        if self.panel_visible and pg.Rect(SIDE.x+17, SIDE.bottom-41, 132, 28).collidepoint(event.pos):
+                            self.inspector, self.detail_scroll = "species", 0
+                        if self.panel_visible and SIDE.collidepoint(event.pos):
+                            self.inspect(event.pos, frame)
                         if PAUSE.collidepoint(event.pos):
                             self.paused = not self.paused
-                            if not live and index == len(frames) - 1 and not self.paused:
+                            if not live and index == len(ticks)-1 and not self.paused:
                                 index = 0
                         elif STEP.collidepoint(event.pos):
                             self.paused, step = True, 1
                         elif SPEED.collidepoint(event.pos):
                             self.speed = (self.speed + 1) % len(SPEEDS)
+                        elif FIND.collidepoint(event.pos):
+                            self.find_newcomer(frame)
+                        elif OVERLAY.collidepoint(event.pos):
+                            self.overlay = (self.overlay + 1) % len(OVERLAYS)
+                        elif PANEL_TOGGLE.collidepoint(event.pos):
+                            self.panel_visible = not self.panel_visible
+                        elif GRAPH_TOGGLE.collidepoint(event.pos):
+                            self.graph_open = not self.graph_open
                     scrubbing = (event.type == pg.MOUSEBUTTONDOWN and event.button == 1
                                  or event.type == pg.MOUSEMOTION and event.buttons[0])
-                    if not live and scrubbing and TRACK.collidepoint(event.pos):
-                        ratio = min(1, max(0, (event.pos[0] - TRACK.x) / (TRACK.w - 1)))
-                        index = bisect_right(ticks, ticks[0] + ratio * duration) - 1
+                    track = self.timeline_rect()
+                    if self.hud and not live and scrubbing and track.collidepoint(event.pos):
+                        ratio = min(1, max(0, (event.pos[0]-track.x)/(track.w-1)))
+                        index = max(0, bisect_right(ticks, ticks[0]+ratio*duration)-1)
                         self.paused = True
                 elapsed += clock.tick(30)
-                if elapsed >= (70 if live else 290) / SPEEDS[self.speed]:
-                    if not self.paused:
+                if self.fast_forward and sandbox and (not session.introduced or session.world.tick >= session.end):
+                    self.fast_forward = False
+                    self.last_edit = "Introduce newcomers to start a decision schedule."
+                if self.fast_forward or elapsed >= (68 if live else 290) / SPEEDS[self.speed]:
+                    if not self.paused or self.fast_forward:
                         step = step or 1
                     elapsed = 0
-                if step and not observation and self.running:
-                    if live and step > 0 and session.world.tick < session.end:
-                        if session.waiting and not frame["population"][c.FOUNDER]:
+                if step and not observation and not self.edit_open and self.running:
+                    if live and step > 0 and not session.finished:
+                        if session.waiting and not any(entity.species == c.FOUNDER
+                                                       for entity in session.world.entities.values()):
                             session.auto("passive")
-                        for _ in range(SPEEDS[self.speed] if not self.paused else 1):
+                        batches = 18 if self.fast_forward else 1 if self.paused else SPEEDS[self.speed]
+                        deadline = perf_counter() + .020
+                        for _ in range(batches):
                             session.advance(passive)
-                            if session.waiting or session.world.tick >= session.end:
-                                self.paused = not session.waiting
+                            if session.waiting or session.finished:
+                                self.fast_forward = False
+                                self.paused = session.finished
+                                break
+                            if perf_counter() >= deadline:
                                 break
                     elif not live:
-                        index = max(0, min(len(frames)-1, index + step))
-                        self.paused |= index == len(frames)-1
+                        index = max(0, min(len(ticks)-1, index+step))
+                        self.paused |= index == len(ticks)-1
+            return self.exit_action
         finally:
+            if self.executor:
+                self.executor.shutdown(wait=False, cancel_futures=True)
             pg.key.stop_text_input()
             pg.display.quit()
             pg.font.quit()

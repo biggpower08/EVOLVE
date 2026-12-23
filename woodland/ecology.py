@@ -1,0 +1,287 @@
+"""Resource and recruitment feedback for the current agent-based ecology."""
+
+from collections import Counter, defaultdict
+import math
+
+from . import config as c
+from .engine import PREDATORS, Tile, distance
+
+CELL_SIZE = 5
+RENEWAL_SPAN = 4
+HABITAT_FOOD = {
+    "slime": (.15, .55), "boar": (.14, .34), "beetle": (.15, .46),
+    "basilisk": (.15, .70), "wolf": (.14, .50), "drake": (.14, .36),
+    c.FOUNDER: (.10, .56),
+}
+HUNTER_DIETS = {key: tuple(prey for prey in spec.diet if prey not in c.PATCHES and prey != "detritus")
+                for key, spec in c.SPECIES.items()}
+PATCH_DIETS = {key: tuple(plant for plant in spec.diet if plant in c.PATCHES)
+               for key, spec in c.SPECIES.items()}
+DANGERS = {key: frozenset(hunter for hunter in PREDATORS if key in HUNTER_DIETS[hunter])
+           for key in c.SPECIES}
+NEAR_SPECIES = {key: {key, *HUNTER_DIETS[key], *PATCH_DIETS[key], *DANGERS[key]} for key in c.SPECIES}
+
+
+def terrain_tiles(width, height, cx, cy, rx, ry, rng):
+    phase = rng.uniform(0., math.tau)
+    hills = [(rng.uniform(0, width), rng.uniform(0, height), rng.uniform(5, 13))
+             for _ in range(round(width*height/350))]
+    tiles = []
+    for y in range(height):
+        for x in range(width):
+            dx, dy = (x-cx)/(1.4*rx), (y-cy)/(1.3*ry)
+            angle = math.atan2(dy, dx)
+            rim = 1. + .14*math.sin(3*angle+phase) + .09*math.cos(5*angle-phase)
+            water = dx*dx + dy*dy < rim*rim
+            woodland = max(math.exp(-((x-hx)**2+(y-hy)**2)/radius**2) for hx, hy, radius in hills)
+            clearing = .10*math.cos(x*.32 + math.sin(y*.39))
+            cover = min(.99, max(.02, .11 + .76*woodland + clearing + rng.uniform(-.06, .06)))
+            moisture = min(.92, .34 + .30*cover + .20*math.exp(-.45*abs(math.hypot(dx, dy)-1)))
+            tiles.append(Tile(water, moisture, cover, .23+.51*cover))
+    return tiles
+
+
+def density_factor(count, capacity, power=3):
+    ratio = count / max(1., capacity)
+    crowding = ratio*ratio*ratio if power == 3 else ratio**power
+    return 1. / (1. + crowding)
+
+
+def prey_availability(count, capacity):
+    ratio = count / capacity
+    return ratio*ratio / (.38**2 + ratio*ratio)
+
+
+def renew(world):
+    weather = world.weather
+    water_delta = .18 if weather.rain else -.12 if weather.dry else -.025
+    produced = 0.
+    for tile in world.tiles:
+        if tile.water:
+            continue
+        # Deep woodland holds soil moisture between rainfall events.
+        retained = (.16 + .41*tile.cover) if not weather.dry else (.10 + .28*tile.cover)
+        tile.moisture = min(1., max(.02, tile.moisture + water_delta + .10*(retained - tile.moisture)))
+        capacity = .39 + .65*tile.cover + .40*tile.moisture
+        increment = .10*(capacity-tile.detritus)
+        tile.detritus += increment
+        produced += max(0., increment)
+    if world.flows is not None:
+        world.flows["canopy_litter"] += produced
+
+
+def plant_step(world, plant, occupied, counts):
+    species = plant.species
+    tile = world.tile(plant.x, plant.y)
+    spec = c.SPECIES[species]
+    water = tile.moisture
+    canopy = tile.cover
+    if species == "glowcap":
+        water *= .74 + .5*canopy
+    capacity = .51 + .49*min(1., water*1.36)
+    growth = .28*plant.energy*(1.-plant.energy/capacity)*plant.genes[5]
+    if species == "glowcap" and growth > 0:
+        growth = min(growth, .32*tile.detritus)
+        tile.detritus -= .28*growth
+    if world.flows is not None and growth > 0:
+        world.flows[f"growth_{species}"] += growth
+    plant.energy = min(1., plant.energy + growth - .32*spec.maintenance*plant.genes[1])
+    cell = (species, int(plant.x), int(plant.y))
+    if plant.energy <= .045 or plant.age >= spec.lifespan:
+        occupied.remove(cell)
+        counts[species] -= 1
+        world.kill(plant, "depletion" if plant.energy <= .045 else "aging")
+        return
+    plant.action = "DECOMPOSE" if species == "glowcap" else "GROW"
+    if (plant.age < spec.maturity or plant.energy < .63*spec.reproduction*plant.genes[4]
+            or world.life.random() >= .47*density_factor(counts[species], c.CARRYING_CAPACITIES[species],
+                                                        world.rules.density_power)):
+        return
+    wx, wy = world.weather.wind if species == "glowcap" else (0, 0)
+    x, y = cell[1]+wx+world.life.randint(-2, 2), cell[2]+wy+world.life.randint(-2, 2)
+    child_cell = (species, x, y)
+    if child_cell not in occupied and world.habitat(species, x, y):
+        plant.energy -= .17
+        plant.action = "RECRUIT"
+        child = world.spawn(species, x+.5, y+.5, plant)
+        child.energy = .40
+        occupied.add(child_cell)
+        counts[species] += 1
+
+
+def select_contact(world, animal, near, counts):
+    species = animal.species
+    patches, prey, threats = PATCH_DIETS[species], HUNTER_DIETS[species], DANGERS[species]
+    reach = 5.2*animal.genes[2]
+    reach_sq = reach*reach
+    seeking_prey = not animal.satiety and animal.energy < world.rules.hunt_threshold
+    food = target = danger = None
+    best_food = best_target = best_danger = math.inf
+    density = 0
+    for other in near:
+        if other is animal or other.id not in world.entities:
+            continue
+        key = other.species
+        if key != species and key not in patches and key not in threats and not (seeking_prey and key in prey):
+            continue
+        dx, dy = other.x-animal.x, other.y-animal.y
+        squared = dx*dx + dy*dy
+        if key == species:
+            density += squared < 10.24
+        elif key in patches and squared < reach_sq and other.energy > .13:
+            score = squared/(.12 + other.energy)**2
+            if score < best_food:
+                best_food, food = score, other
+        elif key in prey and seeking_prey and squared < reach_sq:
+            cover = world.tile(other.x, other.y).cover
+            visibility = c.VARIANTS[other.variant or "hold"].visibility
+            if cover > .66:
+                visibility *= world.rules.prey_shelter
+            if squared < (reach*visibility)**2:
+                availability = prey_availability(counts[key], c.CARRYING_CAPACITIES[key])
+                score = (squared+.8)/max(.01, availability)
+                if score < best_target:
+                    best_target, target = score, other
+        elif key in threats and not other.satiety and other.energy < world.rules.hunt_threshold:
+            if squared < min(1.45*animal.genes[2],1.9)**2 and squared < best_danger:
+                best_danger, danger = squared, other
+    return food, target, danger, density
+
+
+def animal_step(world, animal, near, counts, occupied):
+    species = animal.species
+    spec = c.SPECIES[species]
+    effects = c.VARIANTS[animal.variant or "hold"]
+    tile = world.tile(animal.x, animal.y)
+    weather = world.weather
+    predator = species in PREDATORS
+    upkeep = spec.maintenance*animal.genes[1]*effects.upkeep*(.54 if predator else .58)
+    thirst = c.BASE_DEHYDRATION*animal.genes[3]*effects.water*(1.06 if weather.dry else .58)
+    if weather.season == "Summer":
+        thirst *= effects.summer_water
+    animal.energy -= upkeep
+    animal.hydration = min(1., animal.hydration-thirst+(.012 if weather.rain else 0.))
+    animal.health -= animal.venom
+    animal.venom *= .43
+    animal.combat_cooldown = max(0, animal.combat_cooldown-1)
+    animal.reproductive_cooldown = max(0, animal.reproductive_cooldown-1)
+    animal.satiety = max(0, animal.satiety-1)
+    animal.target = animal.destination = None
+    if animal.danger and animal.danger[2] <= world.tick:
+        animal.danger = None
+    if animal.health <= 0 or animal.hydration <= 0 or animal.energy <= 0 or animal.age >= world.lifespan(species):
+        cause = ("injury" if animal.health <= 0 else "dehydration" if animal.hydration <= 0
+                 else "starvation" if animal.energy <= 0 else "aging")
+        counts[species] -= 1
+        world.kill(animal, cause)
+        return
+
+    food, prey, threat, density = select_contact(world, animal, near, counts)
+    if threat and animal.hydration > .30:
+        animal.action, animal.target = "FLEE", threat.id
+        world._move(animal, 2*animal.x-threat.x, 2*animal.y-threat.y)
+        return
+    if animal.hydration < .64:
+        shore = world.water_target[int(animal.x), int(animal.y)]
+        if tile.moisture > .32 or math.hypot(animal.x-shore[0], animal.y-shore[1]) <= c.WATER_RANGE:
+            animal.action = "DRINK"
+            if tile.moisture > .32:
+                tile.moisture -= .027
+                animal.hydration = min(1., animal.hydration+.32)
+            else:
+                animal.hydration = 1.
+            return
+        if animal.hydration < .37:
+            animal.action = "WATER"
+            if animal.danger and math.hypot(shore[0]-animal.danger[0], shore[1]-animal.danger[1]) < 2:
+                shore = min(world.shore, key=lambda p: math.hypot(animal.x-p[0], animal.y-p[1])
+                            + 6*(math.hypot(p[0]-animal.danger[0], p[1]-animal.danger[1]) < 2))
+                animal.action = "AVOID_SHORE"
+            world._move(animal, *shore)
+            return
+    habitat_capacity = c.CARRYING_CAPACITIES[species]*(.76+.36*tile.moisture)
+    pressure = density_factor(counts[species]+2*density, habitat_capacity, world.rules.density_power)
+    threshold = .73*spec.reproduction*animal.genes[4]
+    if (animal.age >= world.maturity(species) and not animal.reproductive_cooldown
+            and animal.energy > threshold and animal.hydration >= .50 and animal.health > .42
+            and world.life.random() < .28*pressure/world.rules.generation_scale):
+        animal.action = "REPRODUCE"
+        animal.energy -= .25
+        animal.reproductive_cooldown = round(5*world.rules.generation_scale)
+        world.spawn(species, *world.nursery(animal), animal)
+        counts[species] += 1
+        return
+    if prey and not animal.combat_cooldown:
+        availability = prey_availability(counts[prey.species], c.CARRYING_CAPACITIES[prey.species])
+        if world.life.random() < availability:
+            animal.action, animal.target = "HUNT", prey.id
+            world._move(animal, prey.x, prey.y)
+            if distance(animal, prey) <= (1.16 if species == "drake" else c.FEED_RANGE):
+                world._hit(animal, prey, [other for other in near if other.id in world.entities])
+                if prey.id not in world.entities:
+                    counts[prey.species] -= 1
+                    animal.satiety = 18
+            return
+    if food and animal.energy < .78 and distance(animal, food) < 2.8:
+        animal.action, animal.target = "FORAGE", food.id
+        world._move(animal, food.x, food.y)
+        if distance(animal, food) <= c.FEED_RANGE:
+            world._graze(animal, food)
+            if food.id not in world.entities:
+                counts[food.species] -= 1
+                occupied.discard((food.species, int(food.x), int(food.y)))
+        return
+    if animal.energy < .77 and tile.detritus > .13:
+        yield_energy, preferred_cover = HABITAT_FOOD[species]
+        if effects.detritus:
+            yield_energy *= 1.25
+        suitability = .53 + .47*(1.-abs(tile.cover-preferred_cover))
+        portion = min(.15, tile.detritus)
+        tile.detritus -= portion
+        animal.energy = min(1., animal.energy + portion/.15 * yield_energy * suitability)
+        animal.action = "SCAVENGE" if effects.detritus or species == "slime" else "GLEAN"
+        if world.flows is not None:
+            world.flows["animal_detritus"] += portion
+        if world.tick % 4 == animal.id % 4:
+            world.emit("feed", animal, food="understory")
+        return
+    if animal.health < .95 and animal.energy > .39:
+        animal.action = "HEAL" if species == "slime" else "REST"
+        animal.health = min(1., animal.health + (spec.ability*animal.genes[5] if species == "slime" else .028))
+        if species == "slime":
+            animal.energy -= .035
+    elif food and animal.energy < .83:
+        animal.action, animal.target = "FORAGE", food.id
+        world._move(animal, food.x, food.y)
+    else:
+        animal.action = "EXPLORE"
+        bearing = world.life.random()*math.tau
+        world._move(animal, animal.x+2*math.cos(bearing), animal.y+2*math.sin(bearing))
+
+
+def advance(world):
+    if (world.tick-1) % RENEWAL_SPAN == 0:
+        renew(world)
+    ordered = list(world.entities.values())
+    counts = Counter(entity.species for entity in ordered)
+    occupied = {(e.species, int(e.x), int(e.y)) for e in ordered if e.species in c.PATCHES}
+    for entity in ordered:
+        entity.age += 1
+        if entity.species in c.PATCHES:
+            plant_step(world, entity, occupied, counts)
+    grid = defaultdict(list)
+    for entity in world.entities.values():
+        grid[int(entity.x)//CELL_SIZE, int(entity.y)//CELL_SIZE].append(entity)
+    neighborhoods = {}
+    relevant = {}
+    for entity in ordered:
+        if entity.species not in c.PATCHES and entity.id in world.entities:
+            key = x, y = (int(entity.x)//CELL_SIZE, int(entity.y)//CELL_SIZE)
+            if key not in neighborhoods:
+                neighborhoods[key] = [other for dy in range(-2, 3) for dx in range(-2, 3)
+                                      for other in grid.get((x+dx, y+dy), ())]
+            group = (*key, entity.species)
+            if group not in relevant:
+                wanted = NEAR_SPECIES[entity.species]
+                relevant[group] = [other for other in neighborhoods[key] if other.species in wanted]
+            animal_step(world, entity, relevant[group], counts, occupied)

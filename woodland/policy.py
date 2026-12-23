@@ -1,7 +1,7 @@
 """The decision boundary and optional Gemini transport."""
 
 from copy import deepcopy
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -40,9 +40,14 @@ def options(world):
     founders = [entity for entity in world.entities.values() if entity.species == c.FOUNDER]
     eligible = sum(not entity.variant for entity in founders)
     return {
-        key: {**asdict(trait), "potential_parents": eligible if key != "hold" else 0,
-              "slots": c.VARIANT_SLOTS if key != "hold" else 0}
-        for key, trait in c.VARIANTS.items() if key == "hold" or eligible
+        key: {"label": trait.label,
+              "tradeoff": "More energy from understory / 10% less energy from plants and fungi"
+              if key == "scavenging" and world.rules and world.rules.feedback else trait.tradeoff,
+              "potential_parents": eligible if key != "hold" else 0,
+              "slots": world.variant_slots if key != "hold" else 0,
+              "prerequisite": "Newborn from a parent without another directed or natural variant"
+              if key != "hold" else "Always available"}
+        for key, trait in c.VARIANTS.items() if key == "hold" or (eligible and world.variant_slots)
     }
 
 
@@ -70,7 +75,7 @@ def apply(world, choice):
     if action not in options(world) or world.slots != 0:
         raise ValueError("Intervention is unavailable")
     world.pending = action
-    world.slots = c.VARIANT_SLOTS if action != "hold" else 0
+    world.slots = world.variant_slots if action != "hold" else 0
 
 
 def rule(observation):
@@ -132,9 +137,13 @@ def choose(strategy, observation, rng, adapter=None):
         elif strategy in RULES:
             raw = RULES[strategy](observation)
         elif strategy in ("python", "human"):
-            raw = adapter(deepcopy(observation))
+            try:
+                raw = adapter(deepcopy(observation))
+            except Exception as error:
+                raise ValueError(f"Local policy failed ({type(error).__name__})") from None
         else:
             payload = adapter(deepcopy(observation))
+            telemetry["served_model"] = payload.get("modelVersion")
             usage = payload.get("usageMetadata")
             telemetry["usage"] = usage if isinstance(usage, dict) else None
             telemetry["estimated_usd"] = adapter.estimate(telemetry["usage"])

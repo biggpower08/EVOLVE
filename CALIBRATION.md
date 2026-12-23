@@ -1,0 +1,137 @@
+# Native-only ecological calibration
+
+The default **Habitat** ecology sustained all nine natives through year 2,000 on seed 42. Eight met the prosperity criteria in years 1,951–2,000. The armored beetle passed the abundance, habitat spread, replacement and volatility checks and recovered from one of three drought setbacks, below the required 50%. All nine natives thrived on each of the four unseen seeds at year 500. The 2,000-year result covers one seed.
+
+## Pass 3A measurements
+
+| Ecology | Window | Seeds | All nine persisted | All nine thriving |
+| --- | ---: | --- | ---: | ---: |
+| Dispersal, 40×28 control | 10 years | 1, 2, 3, 42 | 0/4 | No complete trials |
+| Wide Control, 80×56 with old rules | 10 years | 1, 2, 3, 42 | 0/4 | 0/2 completed trials |
+| Feedback, 80×56 | 50 years | 1, 42 | 2/2 | 2/2 |
+| Habitat, 80×56 | 50 years | 1, 2, 3, 42 | 4/4 | 3/4 |
+| Habitat, 80×56 | 50 years | 101–104, unseen | 4/4 | 4/4 |
+| Habitat, 80×56 | 100 years | 1, 2, 3, 42 | 4/4 | 4/4 |
+| Habitat, 80×56 | 100 years | 1–20, development cohort | 20/20 | 20/20 |
+| Habitat, 80×56 | 100 years | 101–104, unseen | 4/4 | 4/4 |
+| Habitat, 80×56 | 500 years | 42, long pilot | 1/1 | 1/1 |
+| Habitat, 80×56 | 500 years | 101–104, unseen | 4/4 | 4/4 |
+| Habitat, 80×56 | 2,000 years | 42, long pilot | 1/1 | 0/1, eight of nine thriving |
+
+The old-rule controls stopped after two native losses or ten years. Doubling both dimensions delayed the mean first loss from tick 231 to 339. The existing 40×28 rules repeatedly lost basilisks to predation and aging faster than recruitment could replace them. Enlarging the world alone still lost natives on every trial. The ten-year Feedback comparisons all retained nine natives with wide, compact, original founder counts, and faster-generation variants. No compact replicate reached eight thriving species, versus three of four with standard Feedback on the wider world. Habitat starts with 194 native animals, up from 97 in Dispersal, spread across four times the tile area. These comparisons establish that size and life history influence short-run performance and leave their long-run effects unresolved.
+
+Habitat uses finite weather-driven forage, logistic patch growth, moisture-adjusted carrying capacity and density-dependent recruitment. Predators rest after a meal, favor locally available prey from more abundant populations, and hunt less often when that prey becomes scarce. Dense cover lowers detection. Animals can spend time drinking from wet soil, and consuming understory depletes the same resource pool from which it regenerates. Recruitment requires live, mature parents with sufficient energy and hydration. Species can still disappear permanently through resource competition, injury, predation, low reproduction or adverse weather. Generations are longer than in Dispersal. Creature artwork scales independently of movement, sense and contact distances.
+
+Habitat sharpens crowding feedback relative to Feedback. Across the 20 development trials, mean animal abundance was 333–353 and the predator-to-other-animal ratio was 0.74–0.75. At seed 42, animal medians were 47–77 individuals across 46.5–70 occupied cells over years 51–100. Replacement ratios across all nine natives were 0.99–1.02. Across the nine species, 54 of 56 observed drought setbacks recovered inside three years. The annual mean soil-moisture index ranged from 0.02 to 1.00 and the understory resource index from 0.68 to 1.01. Each development trial used about 150–194 CPU seconds on the test machine.
+
+In years 451–500 of seed 42, native replacement ratios rounded to 0.99–1.04 and the largest coefficient of variation was 0.205. Thirty-nine of 42 observed drought setbacks recovered within three years. The 500-year pilot used about 886 CPU seconds and establishes one long-run replicate.
+
+Across the four unseen seeds at year 500, all 36 seed–species pairs met the abundance, recruitment, habitat, volatility and recovery criteria. The lowest final-window replacement ratio was 0.971 and the highest coefficient of variation was 0.230. In those windows, 202 of 206 drought setbacks recovered within three years. The complete measured batches are available under `runs/pass3a-heldout`.
+
+### Species prosperity at the final checkpoints
+
+The seed 42 columns cover years 1,951–2,000. Abundance uses median biomass for plants and fungi and median individuals for animals. Habitat uses median occupied tiles. Drought recovery counts qualifying setbacks that recovered within three years. The last column counts the unseen seeds that met every criterion in years 451–500.
+
+| Native species | Median abundance | Habitat tiles | Births per death | Abundance CV | Drought recovery | Thriving on seed 42 | Unseen seeds thriving |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| Wild grass | 282.245 | 342 | 0.996 | 0.199 | 7/8 | Yes | 4/4 |
+| Thornbush | 215.268 | 249 | 0.999 | 0.188 | 9/9 | Yes | 4/4 |
+| Glowcap | 177.340 | 199 | 1.000 | 0.167 | 7/7 | Yes | 4/4 |
+| Slime | 64 | 62 | 0.989 | 0.120 | 3/3 | Yes | 4/4 |
+| Horned boar | 66.5 | 62.5 | 0.971 | 0.101 | 2/2 | Yes | 4/4 |
+| Armored beetle | 76 | 69.5 | 0.980 | 0.125 | 1/3 | Below recovery target | 4/4 |
+| Basilisk | 51.5 | 50.5 | 0.978 | 0.093 | 3/3 | Yes | 4/4 |
+| Direwolf | 52 | 51.5 | 0.983 | 0.112 | 5/5 | Yes | 4/4 |
+| Drake | 45.5 | 45 | 0.964 | 0.112 | 5/5 | Yes | 4/4 |
+
+The longer run resumed from year 545 and again from year 1,590 after interruption. Both batches ran headless with zero live API calls and completed the full horizons. The JSON reports, species CSVs and final checkpoints agree on the population totals. Seed 42 recovered from 42 of 45 measured setbacks overall in the final window. Each species qualifies on its own recovery record.
+
+A separate five-year sandbox diagnostic forked the same year-100 seed 42 checkpoint and applied a single pulse cutting soil moisture by 90% and understory by 65%. All nine natives persisted through the pulse. By year three, the least recovered species was at roughly 93% of its matched control abundance and the mean understory index was 0.84 versus 0.86 in the control. The natural drought recovery measures above come from unedited trials.
+
+### Experimental readiness
+
+The eight initial and unseen trials passed the standard 50-year native warm-up check when its abundance window was evaluated on the recorded calibration data. At year 70 of seed 42, a saved native state supplied the same initial woodland, 24 newcomer founders, and weather to three offline arms. All three met the diagnostic integration criterion by year 20 after introduction and had nine surviving natives at year 90. Passive, random and heuristic arms finished with **73, 70 and 78 newcomers**, respectively. Directed carriers made up 0%, 30% and 46% of those populations. Those are matched outcomes from one seed. They establish viable introduction and observable strategy differences for this scenario. The standard century protocol still uses its original eligibility and scoring rules. See [comparison evidence](BUILD_STATUS.md).
+
+### Design references
+
+- Regrowing forage gives consumption a local limit and a way to recover. [NetLogo Wolf Sheep Predation](https://ccl.northwestern.edu/netlogo/models/WolfSheepPredation)
+- Inheritable behavior and energy-funded reproduction carry individual choices into population outcomes. [The Bibites](https://thebibites.itch.io/the-bibites)
+- Biomass from deaths can return to a shared resource pool. [The Life Engine](https://github.com/MaxRobinsonTheGreat/LifeEngine/blob/master/README.md)
+- Predator–prey feedback and competing searches for food and water are visible in an individual-based simulation. [Sebastian Lague’s ecosystem simulation](https://www.youtube.com/watch?v=r_It_X7v-1E)
+- Logistic feedback limits growth near capacity. Lotka–Volterra models describe coupled predator and prey cycles, and prey switching can relieve pressure on rare prey. Habitat adapts those ideas to individual decisions. [Logistic growth](https://openstax.org/books/biology-2e/pages/45-3-environmental-limits-to-population-growth) · [Lotka–Volterra case study](https://mc-stan.org/learn-stan/case-studies/lotka-volterra-predator-prey.html) · [Prey switching study](https://besjournals.onlinelibrary.wiley.com/doi/10.1111/j.0021-8901.2004.00944.x)
+
+### Run or resume the staged trials
+
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+& $py -m woodland calibrate --years 2000 --seeds 42 --ecologies habitat --jobs 1 --checkpoint-years 10 --resume --out runs/pass3a-long-pilot
+& $py -m woodland calibrate --years 500 --seeds 101-104 --ecologies habitat --jobs 4 --checkpoint-years 10 --resume --out runs/pass3a-heldout
+```
+
+The headless commands advance existing checkpoints and record full-horizon results. Starting from a fresh output directory, omit `--resume`. Use `--budget-seconds` to run in CPU-bounded slices. Each slice stops at a completed simulated year. Checkpoints save the full world, random streams and cumulative diagnostics. For a new cohort, start at 50 years using the [README commands](README.md#native-only-calibration), then extend with `--resume` after each successful gate.
+
+```powershell
+& $py -m woodland compare --seeds 42 --interval 5 --decisions 4 --strategies passive,random,heuristic --native-checkpoint runs/pass3a-readiness-source.json --out runs/pass3a-readiness-repeat
+& $py -m woodland run --resume runs/pass3a-long-pilot/checkpoints/habitat-42.json --years 2 --out runs/pass3a-observe
+& $py -m woodland replay runs/pass3a-observe
+```
+
+The local results live under `runs/pass3a-dev-20`, `runs/pass3a-habitat-short`, `runs/pass3a-heldout`, `runs/pass3a-long-pilot` and `runs/pass3a-readiness`. `calibration.json` summarizes a batch, `species.csv` records replacement and causes of death, and `checkpoints/` retains complete state. The long pilot also preserves its complete 500-year report as `year-500-calibration.json`. An eligible checkpoint of year 50 or later can seed an unscored comparison. Extend the held-out cohort before judging long-run reliability and repeat the matched introduction on more seeds before ranking strategies.
+
+## How a woodland qualifies
+
+Persistence means all nine natives remained present throughout the run. The development aim is all-nine persistence on at least 80% of 20 seeds. The report also counts complete seeds with at least eight thriving species and with all nine thriving.
+
+The following prosperity criteria apply per species to the last 50 years of each completed long run.
+
+- Median late abundance must reach at least 30% of founding abundance, with a minimum of two individuals or biomass units. Patch abundance uses biomass.
+- Median occupied habitat cells must reach at least 20% of the founding footprint, with a minimum of two cells.
+- Recorded recruitment must cover at least 90% of deaths. Coefficient of variation in late annual abundance must stay at or below 0.55.
+- When a recorded dry year causes an abundance setback of more than 10%, the report checks recovery to at least 80% of the previous abundance within three years. At least half of the observed setbacks must recover. A window without a qualifying setback reports drought recovery as unavailable.
+
+These thresholds define a measurable game target. They do not alter reproduction, resources, founder counts, mortality, or the invasion score. Early termination at first loss proves an all-nine persistence failure. Its final-window prosperity stays unavailable, including any claim that the remaining eight would have thrived.
+
+## Historical Pass 3 results
+
+| Profile | Seed group | All nine persisted to 2,000 years | Median first loss | First-loss range |
+| --- | --- | ---: | ---: | ---: |
+| Legacy Pass 2 | Development 1–20 | 0/20 | 2.36 years | 1.67–2.85 years |
+| Mosaic | Development 1–20 | 0/20 | 4.55 years | 2.40–9.44 years |
+| Dispersal, selected | Development 1–20 | 0/20 | 4.83 years | 3.88–7.27 years |
+| Legacy Pass 2 | Held-out 101–110 | 0/10 | 2.48 years | 2.08–3.38 years |
+| Mosaic | Held-out 101–110 | 0/10 | 3.54 years | 2.10–5.46 years |
+| Dispersal, selected | Held-out 101–110 | 0/10 | 4.82 years | 3.94–8.46 years |
+
+All 90 trials in the table stopped after a native loss. The conclusion is failure of the all-nine persistence target, with no final-window prosperity observations. Dispersal was selected using development mean time to first loss, 241.2 ticks versus 235.85 for Mosaic. The held-out median and lower bound also improved.
+
+The eight-species screen continued each Dispersal seed until a second irreversible native loss. It ruled out eight surviving natives at year 2,000 on **20/20 development seeds and 10/10 held-out seeds**. Median time to the second loss was 8.54 years on development seeds and 6.97 years on held-out seeds. The respective ranges were 3.94–23.96 and 4.33–32.23 years. These runs establish that the near-all persistence target also failed.
+
+The first five development seeds screened attack intervals, hunting and reproductive thresholds, juvenile energy, water demand, nursery crowding, partial grazing, canopy litter, fungal dormancy, scavenging and habitat cover. All tested profiles lost a species before the screening horizon. The median first loss was tick 121 for Legacy, 161 for Balanced, 111 for Shelter, 172 for Productive, 141 for Woodland, 218 for Mosaic, 126 for Canopy, 158 for Refuge, and 159 for Guilds. The Dispersal pilot, which added shoreline detours and local juvenile settlement, reached a median of tick 211 and delayed the earliest loss across those five seeds from tick 115 to tick 186.
+
+The baseline combined combat and reproductive recovery. Current profiles track separate clocks. Slower attacks, finite litter and carrion, and partial grazing reduced immediate collapse in Mosaic. The full seed 42 diagnosis still exposed imbalances. All 141 lost glowcap patches died by aging or grazing, including 135 grazing losses. Boar lost 251 to starvation. Basilisk and drake losses were mostly aging and wolf losses were aging and injury, consistent with poor replacement in those lineages. On the year-100 census, Mosaic retained grass, thornbush, slime and beetle. The slime and beetle counts of 358 and 105 were compatible with a degraded food web.
+
+Dispersal shifted the main bottleneck. Basilisks were first to disappear in 26 of its 30 screened trials. Those trials recorded 301 basilisk births and 509 deaths, including 290 from predation and 218 from aging. This identifies survival and replacement of the basilisk lineage as a stronger calibration lead than increasing total animal abundance.
+
+An Understory pilot made basilisks harder to detect in dense cover. It raised the five-seed median first loss to tick 237. All five seeds still lost a native by tick 443. The pilot did not receive an independent validation set, so Pass 3 selected Dispersal.
+
+The full 100-year Mosaic repeat had four native species alive at the end. Only three met the diagnostic prosperity criteria during years 51–100. Thornbush, slime and beetle qualified. Wild grass was alive and had a late replacement ratio above one, but it recovered after only 40% of the recorded dry-year setbacks. The five extinct species failed the persistence requirement. This is a shorter diagnostic, and a large population on its own does not count as prosperity.
+
+## Historical performance and commands
+
+The original, populated first year of seed 42 took 2.15 seconds under `cProfile`. The fixed-step loop and sorting and filtering nearby contacts dominated that profile. Current rules look up candidates in a species-indexed spatial grid and select the nearest food and threats without sorting the entire neighborhood. The older deterministic rules remain available for existing snapshots.
+
+A post-change two-year headless seed 42 sample kept all nine species active. Legacy averaged 132 animals and took 4.06 seconds wall time, 3.47 CPU seconds. Mosaic averaged 282 animals and took 7.84 seconds wall time, 5.80 CPU seconds. Parallel screens ran concurrently, so the CPU measurements are more representative than the elapsed times. The 100-year pre-optimization runs took 49.02 seconds for Legacy and 599.55 seconds for Mosaic. Most of the Legacy time was spent after animal collapse. Mosaic averaged 421 animals and peaked at 812 organisms across both 100-year runs. Its current timed repeat took 393.16 seconds wall time and 342.48 CPU seconds. These runs do not establish a runtime for a fully populated 2,000-year trial.
+
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+& $py -m woodland calibrate --seeds 1-20 --years 2000 --ecologies legacy,mosaic --jobs 5 --stop-on-loss --out runs/native-2000-dev
+& $py -m woodland calibrate --seeds 101-110 --years 2000 --ecologies legacy,mosaic --jobs 5 --stop-on-loss --out runs/native-2000-heldout
+& $py -m woodland calibrate --seeds 1-20 --years 2000 --ecologies dispersal --jobs 5 --stop-on-loss --out runs/dispersal-2000-dev
+& $py -m woodland calibrate --seeds 101-110 --years 2000 --ecologies dispersal --jobs 3 --stop-on-loss --out runs/dispersal-2000-heldout
+& $py -m woodland calibrate --seeds 1-20 --years 2000 --ecologies dispersal --jobs 5 --stop-after-losses 2 --out runs/native-eight-dev
+& $py -m woodland calibrate --seeds 101-110 --years 2000 --ecologies dispersal --jobs 3 --stop-after-losses 2 --out runs/native-eight-heldout
+& $py -m woodland calibrate --seeds 42 --years 100 --ecologies mosaic --jobs 1 --out runs/native-late-prosperity
+& $py -m woodland calibrate --seeds 42 --years 2 --ecologies legacy,mosaic --jobs 1 --out runs/populated-speed
+```
+
+Each run writes per-profile parameters, seed results, failure and recovery measures, resource flows and wall/CPU times to `calibration.json`, plus per-species rates and census measures to `species.csv`. Omit the screening flags to run every seed to year 2,000.

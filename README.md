@@ -13,10 +13,42 @@ python -m venv .venv
 $py = ".\.venv\Scripts\python.exe"
 & $py -m pip install -e ".[test]"
 & $py -m pytest -q
-& $py -m woodland play --preset smoke --out runs/play
+& $py -m woodland menu
 ```
 
-The sandbox generates a fresh woodland each launch, simulates a short native warm-up, and introduces 24 newcomers. Use the seed displayed at the top right with `--seed` to revisit the same world. The resizable map changes color and foliage with the seasons. Click creatures and patches to inspect them, or select a census row to chart its population. Gold outlines mark selected organisms and amber outlines mark trait carriers.
+The menu opens Sandbox, Human Experiment, Automated Experiment, Strategy Comparison, Saved Replays and Settings. New runs generate a fresh 80×56 woodland by default. Use the displayed seed with `--seed` to revisit the same world. Experiments warm up the native ecosystem before introducing newcomers. In Sandbox, you choose when to introduce them and can edit the woodland at any time.
+
+## Desktop modes
+
+```powershell
+& $py -m woodland sandbox --seed 42 --interval 1 --out runs/studio
+& $py -m woodland sandbox --resume runs/studio/sandbox.json --out runs/studio-resumed
+& $py -m woodland play --seed 42 --interval 1 --out runs/human
+& $py -m woodland experiment --seed 42 --controller seasonal --interval 1 --out runs/warden
+& $py -m woodland experiment --seed 42 --controller python --policy woodland/policy_example.py --interval 1
+& $py -m woodland comparison runs/compare
+& $py -m woodland replay runs/demo
+```
+
+Before launching, the menu lets you set the seed, starting population, intervention interval, decision count and newborn budget. The duration is the interval multiplied by the decision count. Sandbox and interactive experiments are unscored. Ranked comparisons use the standard locked protocol.
+
+Scroll to zoom toward the cursor, drag to pan and press **Home** to fit the world. Click organisms to inspect them. Click again to cycle overlapping individuals. Click a census row for species statistics and press **V** to highlight that species on the map. **Tab** collapses the inspector and sidebar, and **G** toggles the population graph under the map. **F** follows the selected organism, **N** locates a newcomer, **Shift+N** toggles newcomer markers, **I** opens or closes inspection, and **O** cycles optional ecology overlays, including Sense and Targets. **Space** pauses, **Right** steps, **H** hides the interface, and **F11** toggles fullscreen.
+
+Organism details include health, energy and water bars, genetic attributes compared with founder values, inherited variant markings, reproductive state and current behavior when recorded. Select an organism or a census row to plot that species. Species details use the latest complete year at the displayed tick. In older recordings, fields such as destination, mutation provenance and age at death may be unavailable. Older 40×28 worlds retain their original dimensions and rules.
+
+### Sandbox tools
+
+Press **E** or **F2** and enter commands in the sandbox panel. Press **S** to save and **T** to advance to the next intervention. The sandbox journals edits and saves a checkpoint when closed. It can reload a checkpoint from the menu, CLI or the `load path/to/sandbox.json` command.
+
+| Example | Effect |
+| --- | --- |
+| `new 42` or `new` | Create a selected or fresh seeded world |
+| `spawn boar 12` or `spawn boar 12 4 6` | Spawn a group globally or near a cell |
+| `introduce 24` | Begin an invasion schedule |
+| `drought`, `rainfall`, `snowfall`, `wind_east`, `natural` | Override weather for one season's worth of ticks or return to natural weather |
+| `vegetation 1.4`, `detritus 0.6`, `moisture 1.2` | Scale existing resources |
+| `gene speed 1.2`, `remove` | Edit or remove the selected organism |
+| `inspect 301` | Look up an organism by its recorded ID |
 
 The **Invasion programs** sidebar lets you switch controllers during a live run. Choose **Field Ecologist** to pick a trait or Hold, type a reason, and predict the outcome. Choose any other program and click **Run program** at the intervention prompt to let it decide. A selected trait can reach up to three eligible newborns during that interval.
 
@@ -37,7 +69,7 @@ For decisions closer together, add `--interval 1` to play. Use Field Ecologist t
 & $py -m woodland compare --seeds 42 --interval 1 --strategies human,passive,heuristic,mock --human-run runs/quick-play/human --out runs/quick-compare
 ```
 
-Press **Space** to pause or resume and **Right** to step. Change speed with the bottom button. A replay also supports stepping backward and scrubbing the timeline. The live trial shows each interval's change beside the result from the matched passive population. Press **Esc** to save the current recording and close the viewer.
+Change speed from the toolbar. A replay supports stepping backward and scrubbing the timeline. A live experiment shows each interval beside the matched passive population. Press **Esc** to save the current recording and close the viewer.
 
 ## Record, replay, and compare
 
@@ -47,24 +79,36 @@ Press **Space** to pause or resume and **Right** to step. Change speed with the 
 & $py -m woodland verify runs/demo
 & $py -m woodland compare --seeds 42,43,44 --strategies passive,random,heuristic,mock --preset smoke --counterfactual 1 --out runs/compare
 & $py -m woodland compare --seeds 42 --strategies passive,heuristic --preset standard --out runs/standard
+& $py -m woodland comparison runs/compare
 ```
 
 Use a fresh path for each `--out`. Omit it for an automatically named run under `runs/`. Pass `--screenshot path.png` to `replay` to render the opening frame and exit. A native run can resume from a saved `final.json` using `run --resume runs/demo/final.json --years 5`.
 
-Each run saves `start.json`, `final.json`, `terrain.json`, `yearly.json`, `summary.json`, and compressed JSONL frames and events. The yearly ledger reconciles opening abundance, recruits, deaths, and closing abundance for every species. It reports patch biomass and separates variant frequencies at birth from those among survivors. The `verify` command reconstructs a run from its snapshot and recorded decisions and checks the final state hash. It works offline for model-directed recordings.
+Each run saves `start.json`, `final.json`, `terrain.json`, `yearly.json`, `summary.json`, and compressed JSONL frames and events. The yearly ledger reconciles opening abundance, recruits, deaths, and closing abundance for every species. It reports patch biomass and separates variant frequencies at birth from those among survivors. Unrestricted sandbox sessions keep up to 240 year summaries in memory. Their full frame and event streams remain on disk. The `verify` command reconstructs the run, including sandbox edits, and checks the final state hash. It works offline for model-directed recordings and version 1 snapshots.
 
 Comparisons write per-seed `results.csv` and `ranking.json`. The smoke preset runs three ten-year intervals and is unscored. The standard preset screens a 50-year native warm-up, then allows 20 century decisions on eligible seeds. Its score requires sustained newcomer abundance, population replacement, nine surviving natives, and native abundance within 30% of the matched native-only control. Warm-up failures and compromised controls remain in the results. `--counterfactual 1` evaluates a hold branch from the exact pre-decision state and saves its comparison alongside the intervention arm. See [build evidence](BUILD_STATUS.md) for measured runs and current limitations.
 
 ## Simulation and controllers
 
-`woodland/engine.py` advances 48 fixed steps per year without importing the viewer. Terrain, weather, life events, and strategy draws use independent random streams. Rain and drought change moisture and hydration, snow slows movement, and wind shifts fungal recruitment. Plant and fungal patches compete for suitable habitat. Animals prioritize nearby danger, water, food, and reproduction. Death adds detritus. Offspring inherit bounded numerical traits and any directed variant. Learned danger fades within a lifetime.
+`woodland/engine.py` advances 48 fixed steps per year without importing the viewer. Terrain, weather, life events, and strategy draws use independent random streams. The Habitat profile uses finite understory forage and moisture, density-dependent recruitment, cover refuges, predator satiation and prey switching. Animals compete for local water and food. Death returns some resources, and offspring inherit bounded numerical traits and directed variants. Learned danger fades within a lifetime.
 
 `woodland/runs.py` owns recording and experiment orchestration. `woodland/policy.py` validates one structured choice per decision. A custom local policy exports `decide(observation)` and can use the same structure as the built-in heuristic. Load trusted code with `--strategies python --policy woodland/policy_example.py`. Policies receive a copy of the decision observation. The engine validates the returned action before applying it.
 
 The `mock` strategy uses synthetic responses with zero API calls. Gemini is optional and explicitly enabled through `--strategies gemini --allow-live`. Create a local `.env` file with one `NAME=value` line each for `GEMINI_API_KEY` and `GEMINI_MODEL`. Git ignores `.env` and local variants. **Never commit API keys.** Replay and verification use saved data. A live run records reported token usage and leaves billed cost unknown. To calculate a separate estimate, supply `--rates path.json` with `{"date":"YYYY-MM-DD","models":{"your-model-id":{"input":0.0,"output":0.0}}}` using USD per million tokens from the applicable public rate. The zero values shown are schema examples. The adapter uses Google's [generateContent endpoint](https://aistudio.google.com/api-reference/generate-content).
 
+Gemini can also run in the desktop experiment via `experiment --controller gemini --allow-live`. The renderer continues while waiting for the selected local Python or model strategy. The comparison viewer shows newcomer history, matched snapshot previews, validation outcomes, biodiversity, prediction accuracy and recorded costs where available.
+
+## Native-only calibration
+
+```powershell
+& $py -m woodland calibrate --seeds 1,2,3,42 --years 50 --ecologies habitat --jobs 4 --stop-on-loss --out runs/native-calibration
+& $py -m woodland calibrate --seeds 1,2,3,42 --years 100 --ecologies habitat --jobs 4 --stop-on-loss --resume --out runs/native-calibration
+```
+
+The target is a native woodland that both persists and thrives across 2,000 simulated years. Use `--stop-on-loss` to disqualify all-nine persistence at the first irreversible loss, or `--stop-after-losses 2` to screen for at least eight surviving natives. Full trials evaluate up to the final 50 years for sustained abundance, recruitment, habitat spread, volatility and recovery after drought. Use `--budget-seconds` to pause trials between complete simulated years and `--resume` with the same profile and seeds to continue. See [measured results and continuation commands](CALIBRATION.md).
+
 ## License
 
-The code is [MIT licensed](LICENSE). The current pixel art is drawn from original terrain and sprite patterns in the viewer. Any third-party artwork added later retains its own license and attribution.
+The code and original Woodland Lab sprites are [MIT licensed](LICENSE). The bundled Kenney artwork is CC0. See [art sources and atlas configuration](ASSETS.md).
 
 Suggested GitHub topics · `simulation`, `evolution`, `artificial-life`, `llm-agents`, `benchmarking`, `python`, `pygame`.

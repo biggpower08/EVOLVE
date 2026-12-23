@@ -1,9 +1,11 @@
 """Versioned ecological and experiment parameters."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-VERSION = 1
+VERSION = 2
+SPATIAL_VERSION = 3
 WIDTH, HEIGHT = 40, 28
+WIDE_WORLD = (80, 56)
 STEPS_PER_SEASON = 12
 YEAR = 4 * STEPS_PER_SEASON
 SEASONS = ("Spring", "Summer", "Autumn", "Winter")
@@ -56,15 +58,128 @@ PATCH_HABITAT = {"grass": (0., .46), "thorn": (.36, .73), "glowcap": (.64, 1.)}
 class Variant:
     label: str
     tradeoff: str
+    speed: float = 1.
+    water: float = 1.
+    summer_water: float = 1.
+    upkeep: float = 1.
+    visibility: float = 1.
+    food: float = 1.5
+    snow: float = .66
+    detritus: bool = False
 
 
 VARIANTS = {
-    "water_storage": Variant("Water storage", "20% less water loss / 5% slower"),
-    "camouflage": Variant("Camouflage", "15% harder to detect in cover / 8% more upkeep"),
-    "scavenging": Variant("Scavenging", "Can eat detritus / 10% less energy from plants and fungi"),
-    "insulation": Variant("Insulation", "Half the cold slowdown / 10% more water loss in summer"),
+    "water_storage": Variant("Water storage", "20% less water loss / 5% slower", speed=.95, water=.8),
+    "camouflage": Variant("Camouflage", "15% harder to detect in cover / 8% more upkeep", upkeep=1.08, visibility=.85),
+    "scavenging": Variant("Scavenging", "Can eat detritus / 10% less energy from plants and fungi", food=1.35, detritus=True),
+    "insulation": Variant("Insulation", "Half the cold slowdown / 10% more water loss in summer", summer_water=1.1, snow=.83),
     "hold": Variant("Hold", "Let this opportunity expire"),
 }
+
+
+@dataclass(frozen=True)
+class Ecology:
+    litter: float = .030
+    attack_interval: int = 4
+    attack_energy: float = .022
+    predator_upkeep: float = .60
+    hunt_threshold: float = .65
+    predator_recruitment: float = .15
+    prey_shelter: float = .72
+    juvenile_energy: float = .58
+    graze_fraction: float = .42
+    nursery_density: int = 4
+    water_use: float = .86
+    food_gain: float = 1.5
+    predator_gain: float = 1.
+    fertile_chance: float = .24
+    fungal_dormancy: bool = False
+    carrion_gain: float = 0.
+    fungal_litter: float = 0.
+    fungal_defense: float = 0.
+    predator_threshold: float = 1.
+    strike_damage: float = .24
+    boar_defense_range: float = 2.
+    fungal_graze: float = 1.
+    fungal_recruitment: float = .13
+    carrion_threshold: float = .28
+    carrion_portion: float = .18
+    carnivore_lifespan: float = 1.
+    graze_threshold: float = .94
+    slime_detritus_gain: float = .17
+    dispersal: float = 0.
+    edge_steering: bool = False
+    basilisk_cover_visibility: float = 1.
+    size: tuple[int, int] = (WIDTH, HEIGHT)
+    feedback: bool = False
+    founder_scale: float = 1.
+    generation_scale: float = 1.
+    density_power: int = 3
+
+
+# At these abundances the per-parent density multiplier falls to one half.
+# They are neither minimum populations nor hard limits.
+CARRYING_CAPACITIES = {
+    "grass": 164, "thorn": 112, "glowcap": 102, "slime": 39, "boar": 38,
+    "beetle": 45, "basilisk": 30, "wolf": 30, "drake": 26, FOUNDER: 45,
+}
+
+
+ECOLOGIES = {
+    "legacy": None,
+    "balanced": Ecology(),
+    "shelter": Ecology(litter=.045, attack_interval=5, hunt_threshold=.60, predator_upkeep=.50,
+                       predator_recruitment=.14, prey_shelter=.62, nursery_density=5),
+    "productive": Ecology(litter=.047, attack_interval=4, hunt_threshold=.64, predator_upkeep=.52,
+                           juvenile_energy=.66, graze_fraction=.30, nursery_density=5, water_use=.72),
+    "woodland": Ecology(litter=.047, attack_interval=5, attack_energy=.016, hunt_threshold=.55,
+                         predator_upkeep=.46, predator_recruitment=.11, juvenile_energy=.63,
+                         graze_fraction=.36, water_use=.78, fungal_dormancy=True, carrion_gain=.075,
+                         fungal_litter=.015),
+    "mosaic": Ecology(litter=.052, attack_interval=5, attack_energy=.012, hunt_threshold=.62,
+                      predator_upkeep=.42, predator_recruitment=.14, juvenile_energy=.65,
+                      graze_fraction=.32, water_use=.75, fungal_dormancy=True, carrion_gain=.085,
+                      fungal_litter=.022),
+    "canopy": Ecology(litter=.052, attack_interval=6, attack_energy=.016, hunt_threshold=.79,
+                      predator_upkeep=.44, predator_recruitment=.18, juvenile_energy=.62,
+                      graze_fraction=.31, water_use=.78, fungal_dormancy=True, carrion_gain=.075,
+                      fungal_litter=.022, fungal_defense=.055, predator_threshold=.89, strike_damage=.35,
+                      boar_defense_range=.63),
+    "refuge": Ecology(litter=.053, attack_interval=5, attack_energy=.016, hunt_threshold=.75,
+                      predator_upkeep=.43, predator_recruitment=.20, juvenile_energy=.61,
+                      graze_fraction=.31, water_use=.77, fungal_dormancy=True, carrion_gain=.10,
+                      fungal_litter=.022, predator_threshold=.79, strike_damage=.28, boar_defense_range=.72,
+                      fungal_graze=.50, fungal_recruitment=.19, carrion_threshold=.43,
+                      carrion_portion=.15, carnivore_lifespan=1.26),
+    "guilds": Ecology(litter=.046, attack_interval=5, attack_energy=.017, hunt_threshold=.72,
+                      predator_upkeep=.42, predator_recruitment=.21, juvenile_energy=.62,
+                      graze_fraction=.28, water_use=.78, fungal_dormancy=True, carrion_gain=.085,
+                      fungal_litter=.021, predator_threshold=.70, strike_damage=.28, boar_defense_range=.52,
+                      fungal_graze=.74, fungal_recruitment=.19, carrion_threshold=.37, carrion_portion=.15,
+                      carnivore_lifespan=1.17, graze_threshold=.83, slime_detritus_gain=.103, predator_gain=1.15),
+}
+ECOLOGIES["dispersal"] = replace(ECOLOGIES["mosaic"], dispersal=1.25, edge_steering=True,
+                                 predator_threshold=.86, fungal_graze=.70)
+ECOLOGIES["understory"] = replace(ECOLOGIES["dispersal"], basilisk_cover_visibility=.48)
+ECOLOGIES["wide_control"] = replace(ECOLOGIES["dispersal"], size=WIDE_WORLD)
+ECOLOGIES["feedback"] = replace(
+    ECOLOGIES["dispersal"], size=WIDE_WORLD, feedback=True, founder_scale=2., generation_scale=2.,
+    hunt_threshold=.58, attack_interval=8, attack_energy=.035, strike_damage=.45,
+    predator_threshold=.82, juvenile_energy=.56, prey_shelter=.48, dispersal=1.65,
+)
+ECOLOGIES["feedback_compact"] = replace(ECOLOGIES["feedback"], size=(WIDTH, HEIGHT))
+ECOLOGIES["feedback_fast"] = replace(ECOLOGIES["feedback"], generation_scale=1.)
+ECOLOGIES["feedback_sparse"] = replace(ECOLOGIES["feedback"], founder_scale=1.)
+ECOLOGIES["habitat"] = replace(ECOLOGIES["feedback"], density_power=6)
+DEFAULT_ECOLOGY = "habitat"
+
+
+def terrain_size(tiles):
+    if len(tiles) == WIDTH * HEIGHT:
+        return WIDTH, HEIGHT
+    if len(tiles) == WIDE_WORLD[0] * WIDE_WORLD[1]:
+        return WIDE_WORLD
+    raise ValueError("Terrain must contain a supported number of tiles")
 
 
 @dataclass(frozen=True)

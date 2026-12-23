@@ -20,7 +20,7 @@ def step(world, ticks):
 
 
 def empty(seed=42):
-    world = World(seed)
+    world = World(seed, "legacy")
     world.entities.clear()
     return world
 
@@ -29,7 +29,7 @@ def test_seed_lake_bounds_and_snapshot(tmp_path):
     world = World(42)
     assert digest(world.snapshot()) == digest(World(42).snapshot())
     assert digest([asdict(t) for t in world.tiles]) != digest([asdict(t) for t in World(43).tiles])
-    lake = {(i % c.WIDTH, i // c.WIDTH) for i, t in enumerate(world.tiles) if t.water}
+    lake = {(i % world.width, i // world.width) for i, t in enumerate(world.tiles) if t.water}
     visited, frontier = set(), [next(iter(lake))]
     while frontier:
         x, y = frontier.pop()

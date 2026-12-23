@@ -1,0 +1,24 @@
+{
+  "size": 32,
+  "sheets": {"wildlife": "wildlife.png"},
+  "terrain": {
+    "grass": [["wildlife", 18], ["wildlife", 19], ["wildlife", 20]],
+    "tree": [["wildlife", 12], ["wildlife", 13], ["wildlife", 14]],
+    "autumn_tree": [["wildlife", 15], ["wildlife", 16], ["wildlife", 17]],
+    "flower": [["wildlife", 11]],
+    "fern": [["wildlife", 21]],
+    "rock": [["wildlife", 10]]
+  },
+  "creatures": {
+    "grass": {"idle": [["wildlife", 0]]},
+    "thorn": {"idle": [["wildlife", 1]]},
+    "glowcap": {"idle": [["wildlife", 2]]},
+    "slime": {"idle": [["wildlife", 3]]},
+    "boar": {"idle": [["wildlife", 4]]},
+    "beetle": {"idle": [["wildlife", 5]]},
+    "basilisk": {"idle": [["wildlife", 6]]},
+    "wolf": {"idle": [["wildlife", 7]]},
+    "drake": {"idle": [["wildlife", 8]]},
+    "forager": {"idle": [["wildlife", 9]]}
+  }
+}

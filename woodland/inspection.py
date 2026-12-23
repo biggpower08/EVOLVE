@@ -1,0 +1,154 @@
+"""Descriptions of actual organism state and recorded ancestry."""
+
+from collections import Counter
+from statistics import mean
+
+from . import config as c
+from .engine import PREDATORS
+
+BEHAVIOR = {
+    "SPAWN": "Newly introduced or recruited",
+    "GROW": "Converts sunlight and moisture into biomass",
+    "DECOMPOSE": "Consumes local detritus to grow",
+    "DORMANT": "Suppresses metabolism when moisture or substrate is scarce",
+    "RECRUIT": "A mature patch spread to a nearby habitat",
+    "FLEE": "Detected a nearby predator",
+    "DRINK": "Rehydrates at the shore",
+    "WATER": "Seeks the nearest shore as hydration falls",
+    "AVOID_SHORE": "Avoids a recently remembered danger location",
+    "REPRODUCE": "Had sufficient energy, maturity, water and space",
+    "HEAL": "Uses stored slime energy to recover health",
+    "SCAVENGE": "Consumes detritus in the current cell",
+    "GLEAN": "Feeds on the finite understory food reserve in the current cell",
+    "FORAGE": "Moves toward edible vegetation or fungi",
+    "HUNT": "Tracks prey selected by perception and appetite",
+    "STALK": "Stays near prey during combat recovery",
+    "ATTACK": "Strikes prey within feeding range",
+    "FEED": "Consumes a portion of the target patch",
+    "REST": "Restores health while food reserves are sufficient",
+    "EXPLORE": "Searches when no higher-priority action applies",
+}
+SPECIAL = dict(zip(c.SPECIES, (
+    "Rapid regrowth", "Defensive thorns", "Spore dispersal", "Energy-funded healing", "Defensive horns",
+    "Armor shell", "Ambush venom", "Pack support", "Heat attack", "Generalist",
+)))
+
+
+def family(events, identifier, tick=None):
+    birth = death = None
+    children = []
+    for event in events:
+        if tick is not None and event["tick"] > tick:
+            continue
+        if event["kind"] == "birth":
+            if event["id"] == identifier:
+                birth = event
+            if event.get("parent") == identifier:
+                children.append(event["id"])
+        elif event["kind"] == "death" and event["id"] == identifier:
+            death = event
+    return birth, death, children
+
+
+def traits_text(genes):
+    return ", ".join(f"{name} {value:.2f}" for name, value in zip(c.TRAITS, genes))
+
+
+def organism_details(row, frame, lineage):
+    spec = c.SPECIES[row["species"]]
+    rules = c.ECOLOGIES.get(frame.get("ecology", "legacy"))
+    birth, death, children = lineage
+    variant = c.VARIANTS[row.get("variant") or "hold"]
+    patch = row["species"] in c.PATCHES
+    age = row.get("age")
+    scale = rules.generation_scale if rules and not patch else 1.
+    lifespan = int(spec.lifespan*scale*(rules.carnivore_lifespan if rules and row["species"] in PREDATORS else 1.))
+    age_text = f"{age}/{lifespan} ticks" if age is not None else f"unavailable/{lifespan} ticks"
+    lines = [
+        ("Life", f"Generation {row.get('generation', '—')} · age {age_text}"),
+        ("Resources", f"Health {row.get('health', 0):.2f} · energy {row.get('energy', 0):.2f}"),
+    ]
+    if death:
+        lines.append(("Recorded death", f"{death['cause']} · tick {death['tick']}"))
+    if not patch and not death:
+        speed = spec.speed * row["genes"][0]
+        if row["species"] == "beetle":
+            speed /= 1 + spec.ability * row["genes"][5]
+        speed *= variant.speed * (variant.snow if frame["weather"]["snow"] else 1.)
+        lines.extend([
+            ("Movement", f"Speed {speed:.2f} cells/tick · senses {5.2*row['genes'][2]:.2f} cells"),
+            ("Needs", f"Hunger {1-row['energy']:.2f} · hydration {row['hydration']:.2f}"),
+        ])
+    action = row.get("action", "SPAWN")
+    lines.append(("Behavior", f"{action} · {BEHAVIOR.get(action, 'No rule explanation recorded')}"))
+    if row.get("destination"):
+        x, y = row["destination"]
+        lines.append(("Target", f"{'#'+str(row['target'])+' · ' if row.get('target') else ''}x {x:.1f}, y {y:.1f}"))
+    if age is not None and not death:
+        threshold = spec.reproduction * row["genes"][4]
+        if rules and rules.feedback:
+            threshold *= .73
+        elif rules and row["species"] in PREDATORS:
+            threshold *= rules.predator_threshold
+        cooldown = row.get("reproductive_cooldown", row.get("cooldown", 0))
+        maturity = round(spec.maturity*scale)
+        if age < maturity:
+            repro = f"Immature · matures at {maturity} ticks"
+        elif cooldown:
+            repro = f"Recovering for {cooldown} more ticks"
+        elif row["energy"] < threshold or (not patch and row["hydration"] <= (.50 if rules and rules.feedback else .67)):
+            repro = "Energy or hydration is below the recruitment threshold"
+        elif action == "DORMANT":
+            repro = "Dormant patches cannot recruit"
+        else:
+            repro = "Mature and fueled · subject to local space and chance"
+        lines.append(("Reproduction", repro))
+    lines.extend([
+        ("Special trait", f"{SPECIAL[row['species']]} · strength {spec.ability*row['genes'][5]:.2f}"),
+        ("Genetic attributes", traits_text(row["genes"])),
+        ("Founder baseline", traits_text([1.] * len(c.TRAITS))),
+        ("Lineage", f"Parent #{row['parent']}" if row.get("parent") is not None else "Founder or ancestry unavailable"),
+        ("Recorded offspring", ", ".join(f"#{child}" for child in children[-18:]) or "None in the available events"),
+    ])
+    if row.get("variant"):
+        origin = row.get("variant_origin") or row.get("origin") or (birth or {}).get("origin") or "unrecorded"
+        lines.append(("Variant", f"{variant.label} · {origin} origin"))
+    if birth and birth.get("mutations"):
+        lines.append(("Changed at birth", ", ".join(birth["mutations"])))
+    if row.get("danger"):
+        lines.append(("Learned behavior", "Remembers a recent danger spot until its memory expires"))
+    return lines
+
+
+def species_details(key, frame, yearly, extinctions):
+    members = [e for e in frame["entities"] if e["species"] == key]
+    stats = next((row for row in reversed(yearly) if row["tick"] <= frame["tick"]), {})
+    causes = stats.get("causes", {}).get(key, {})
+    variants = Counter(row.get("variant") or "base" for row in members)
+    geography = Counter()
+    width, height = frame.get("size", (c.WIDTH, c.HEIGHT))
+    for row in members:
+        horizontal = "west" if row["x"] < width / 2 else "east"
+        vertical = "north" if row["y"] < height / 2 else "south"
+        geography[vertical + horizontal] += 1
+    genetics = [mean(row["genes"][i] for row in members) for i in range(len(c.TRAITS))] if members else []
+    lifespan = stats.get("mean_lifespan", {}).get(key)
+    mutation = stats.get("mutation_frequency", {}).get(key)
+    parents = stats.get("reproductive_parents", {}).get(key)
+    loss = extinctions.get(key)
+    return [
+        ("Population", str(len(members))),
+        ("Recorded year", f"{stats.get('births', {}).get(key, 0)} births · {stats.get('deaths', {}).get(key, 0)} deaths"
+         if stats else "Complete a year to obtain rates"),
+        ("Mortality", ", ".join(f"{cause} {number}" for cause, number in causes.items()) or "No recorded deaths"),
+        ("Average lifespan", f"{lifespan:.1f} ticks across recorded deaths" if lifespan is not None else "Unavailable"),
+        ("Current mean genes", traits_text(genetics) if genetics else "Unavailable"),
+        ("Starting genes", traits_text([1.] * len(c.TRAITS))),
+        ("Variant frequencies", ", ".join(f"{name} {count/len(members):.0%}" for name, count in variants.items())
+         or "No living carriers"),
+        ("Mutation frequency", f"{mutation:.0%} of that year's births" if mutation is not None else "Unavailable"),
+        ("Reproductive success", f"{parents} distinct parents with offspring over the last recorded year"
+         if parents is not None else "Unavailable"),
+        ("Geography", ", ".join(f"{sector} {count}" for sector, count in geography.items()) or "No living population"),
+        ("Extinction", f"Tick {loss['tick']} · {loss['last_cause']}" if loss and loss["tick"] <= frame["tick"] else "None recorded"),
+    ]
