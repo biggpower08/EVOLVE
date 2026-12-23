@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Woodland evolution tournament</title>
+<style>
+  :root{color-scheme:dark;--bg:#111e18;--panel:#192920;--line:#394c3e;--ink:#f5ecd6;--muted:#abbcac;--gold:#ecc985;--green:#b4d797}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+  main{width:min(1360px,100% - 48px);margin:0 auto;padding:48px 0 70px}
+  header{padding:0 0 25px;border-bottom:1px solid var(--line)}
+  h1,h2{font-family:Georgia,serif;line-height:1.08;font-weight:700;margin:0}
+  h1{font-size:clamp(36px,6vw,70px);letter-spacing:-.04em}
+  h2{font-size:32px;margin-bottom:8px}
+  p{margin:8px 0;color:var(--muted)}
+  .eyebrow{color:var(--gold);font-size:.76rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr);gap:34px}
+  section{min-width:0;scroll-margin-top:20px}
+  .toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:14px;margin:22px 0 16px}
+  label{display:grid;gap:4px;color:var(--muted);font-size:.85rem}
+  select,button,input{font:inherit;color:var(--ink);background:#223428;border:1px solid var(--line);border-radius:6px;padding:8px 12px}
+  button{cursor:pointer}
+  button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:#343728}
+  :focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+  .metrics{display:flex;flex-wrap:wrap;gap:6px}
+  .scroll{overflow:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+  table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+  th,td{padding:10px 14px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+  th{color:var(--muted);font-size:.74rem;letter-spacing:.03em}
+  tbody tr:last-child td{border-bottom:0}
+  table button{border:0;background:none;padding:0;text-align:left;color:var(--ink);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+  .leader{color:var(--green);font-weight:700}
+  .split{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:18px;align-items:start}
+  .split>div{min-width:0}
+  .bracket{display:flex;gap:18px;padding:14px;min-height:220px}
+  .round{width:134px;flex:0 0 134px;display:flex;flex-direction:column;gap:10px}
+  .round h3{font-size:.79rem;margin:0;color:var(--muted)}
+  .matches{display:flex;flex:1;flex-direction:column;justify-content:space-around;gap:7px}
+  .match{background:#121f18;border:1px solid var(--line);border-radius:7px;padding:7px 9px;font-size:.78rem}
+  .match div+div{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
+  .champion{margin:10px 0 0;color:var(--green)}
+  .log-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));margin:14px 0}
+  article{padding:15px;background:var(--panel);border:1px solid var(--line);border-radius:9px}
+  article h3{margin:0;font-size:1rem}
+  article p{margin:7px 0}
+  .spend{color:var(--gold);font-size:.81rem}
+  .decision-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .small{font-size:.83rem}
+  .facts{display:flex;flex-wrap:wrap;gap:10px 24px;color:var(--green);margin-top:15px}
+  input{width:100%;font-family:ui-monospace,monospace;font-size:.82rem}
+  @media(max-width:950px){.split{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:540px){main{width:calc(100% - 26px);padding-top:26px}th,td{padding:9px 11px}}
+</style>
+<main>
+  <header>
+    <div class="eyebrow">Woodland Lab</div>
+    <h1>Evolution tournament</h1>
+    <p id="context"></p>
+  </header>
+  <div class="layout">
+    <section aria-labelledby="standings-title">
+      <div class="toolbar">
+        <label>Condition <select id="condition"></select></label>
+        <div class="metrics" aria-label="Ranking metric">
+          <button type="button" data-metric="growth" aria-pressed="true">Growth</button>
+          <button type="button" data-metric="survival" aria-pressed="false">Survival</button>
+          <button type="button" data-metric="native" aria-pressed="false">Native impact</button>
+        </div>
+      </div>
+      <h2 id="standings-title">Standings and bracket</h2>
+      <p id="metric-description"></p>
+      <div class="split">
+        <div class="scroll"><table>
+          <thead><tr><th scope="col">Rank</th><th scope="col">Strategy</th><th scope="col">Mean population</th><th scope="col">Survived</th><th scope="col">Native impact</th></tr></thead>
+          <tbody id="standings"></tbody>
+        </table></div>
+        <div>
+          <div class="scroll" tabindex="0" aria-label="Scrollable winner bracket"><div id="bracket" class="bracket"></div></div>
+          <p id="champion" class="champion" aria-live="polite"></p>
+          <p class="small">Bracket matches compare aggregate scores on the same seeds. Ties advance together.</p>
+        </div>
+      </div>
+    </section>
+    <section id="decision-section" aria-labelledby="decision-title">
+      <h2 id="decision-title">Decisions and justifications</h2>
+      <div class="toolbar">
+        <label>Strategy <select id="strategy"></select></label>
+        <label>Seed <select id="seed"></select></label>
+      </div>
+      <div id="outcome" class="facts" aria-live="polite"></div>
+      <div id="decisions" class="log-grid"></div>
+      <label>Desktop replay command <input id="replay" readonly></label>
+    </section>
+  </div>
+</main>
+<script type="application/json" id="tournament-data">__TOURNAMENT_DATA__</script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("tournament-data").textContent);
+const scenarios = {temperate:"Temperate", drought:"Drought", winter:"Winter", scarcity:"Food scarcity"};
+const metrics = {
+  growth:"Higher mean annual newcomer population ranks first. Every arm starts with the same founders.",
+  survival:"More seeds surviving to the end ranks first. Mean years alive breaks ties between survival totals.",
+  native:"Lower average yearly abundance deviation from the matched native-only control ranks first."
+};
+const $ = id => document.getElementById(id);
+const make = (tag, value, className) => {
+  const el = document.createElement(tag);
+  if (value !== undefined) el.textContent = value;
+  if (className) el.className = className;
+  return el;
+};
+const average = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+const number = (n, digits=1) => n.toLocaleString("en-US",{maximumFractionDigits:digits});
+const percent = n => number(n*100,2)+"%";
+const names = keys => keys.map(key => data.names[key]).join(", ");
+let metric = "growth";
+function addOptions(select, values) {
+  for (const [key,label] of values) {
+    const option = make("option",label);
+    option.value = key;
+    select.append(option);
+  }
+}
+addOptions($("condition"),Object.entries(scenarios));
+addOptions($("seed"),data.seeds.map(seed => [seed,"Seed "+seed]));
+addOptions($("strategy"),data.strategies.map(key => [key,data.names[key]]));
+$("context").textContent = `${data.rounds} decisions per run · ${data.years} simulated years · ${data.seeds.length} matched ${data.seeds.length===1?"seed":"seeds"} · ${data.arms.length} offline strategy runs`;
+function totals() {
+  const arms = data.arms.filter(arm => arm.scenario === $("condition").value);
+  return data.strategies.map(key => {
+    const rows = arms.filter(arm => arm.strategy === key);
+    return {key,growth:average(rows.map(arm=>arm.growth)),survival:rows.reduce((s,arm)=>s+arm.survived,0),
+            native:average(rows.map(arm=>arm.native)),years:average(rows.map(arm=>arm.years_alive))};
+  });
+}
+function compare(a,b) {
+  if (metric === "growth") return Math.round((b.growth-a.growth)*1e8);
+  if (metric === "native") return Math.round((a.native-b.native)*1e8);
+  return b.survival-a.survival || Math.round((b.years-a.years)*1e8);
+}
+function winning(rows) {
+  const ordered = [...rows].sort(compare);
+  return ordered.filter(row => compare(row,ordered[0]) === 0);
+}
+function score(row) {
+  if (metric === "survival") return `${row.survival}/${data.seeds.length} · ${number(row.years)} yr`;
+  return metric === "growth" ? number(row.growth,2) : percent(row.native);
+}
+function showBracket(rows) {
+  const bracket = $("bracket");
+  bracket.replaceChildren();
+  let seedOrder = [1];
+  while (seedOrder.length < rows.length) {
+    const mirror = seedOrder.length*2+1;
+    seedOrder = seedOrder.flatMap(seed => [seed,mirror-seed]);
+  }
+  let groups = seedOrder.map(rank => rows[rank-1] ? [rows[rank-1]] : []);
+  const steps = Math.log2(groups.length);
+  for (let i=0; groups.length>1; i++) {
+    const heading = steps-i===1 ? "Final" : steps-i===2 ? "Semifinals" : steps-i===3 ? "Quarterfinals" : "Round "+(i+1);
+    const col = make("div",undefined,"round");
+    col.append(make("h3",heading));
+    const matches = make("div",undefined,"matches");
+    const next = [];
+    for (let j=0; j<groups.length; j+=2) {
+      const left = groups[j], right = groups[j+1];
+      const leaders = winning([...left,...right]);
+      next.push(leaders);
+      const match = make("div",undefined,"match");
+      for (const group of [left,right]) {
+        if (!group.length) match.append(make("div","Bye","small"));
+        else for (const row of group) {
+          match.append(make("div",data.names[row.key]+" · "+score(row),leaders.includes(row) ? "leader" : ""));
+        }
+      }
+      matches.append(match);
+    }
+    col.append(matches);
+    bracket.append(col);
+    groups = next;
+  }
+  const champions = groups[0];
+  $("champion").textContent = (champions.length>1 ? "Joint winners · " : "Winner · ")+names(champions.map(row=>row.key));
+}
+function showStandings() {
+  $("metric-description").textContent = metrics[metric];
+  const rows = totals().sort(compare);
+  const body = $("standings");
+  body.replaceChildren();
+  let rank = 1;
+  rows.forEach((row,index) => {
+    if (index && compare(row,rows[index-1]) !== 0) rank=index+1;
+    const tr = make("tr");
+    tr.append(make("td",rank,rank===1?"leader":""));
+    const cell = make("td");
+    const button = make("button",data.names[row.key]);
+    button.type = "button";
+    button.onclick = () => {
+      $("strategy").value = row.key;
+      showDecisions();
+      $("decision-section").scrollIntoView();
+    };
+    cell.append(button);
+    tr.append(cell,make("td",number(row.growth,2)),make("td",`${row.survival}/${data.seeds.length}`),make("td",percent(row.native)));
+    body.append(tr);
+  });
+  showBracket(rows);
+}
+function showDecisions() {
+  const arm = data.arms.find(a=>a.scenario===$("condition").value && a.strategy===$("strategy").value && a.seed===Number($("seed").value));
+  $("outcome").replaceChildren(
+    make("span",`${arm.end} newcomers at end`),
+    make("span",`${number(arm.years_alive)} years survived`),
+    make("span",`${arm.native_alive}/9 natives at end`),
+    make("span",percent(arm.native)+" native impact"),
+    make("span",`${arm.points} points spent`)
+  );
+  $("decisions").replaceChildren(...arm.decisions.map((d,i) => {
+    const card = make("article");
+    const head = make("div",undefined,"decision-head");
+    head.append(make("h3",`Decision ${i+1}`),make("span",`${d.points}/${d.budget} points`,"spend"));
+    const action = d.purchases.length ? d.purchases.join(" · ") : d.source==="extinct" ? "Hold · population extinct" : "Hold";
+    card.append(head,make("p",action,"leader"),make("p",d.reason),
+      make("p",`World year ${d.year} · ${d.before} → ${d.after} newcomers`,"small"));
+    if (d.direction) card.append(make("p",`Predicted ${d.prediction.metric.replaceAll("_"," ")} ${d.prediction.direction} · observed ${d.direction}`,"small"));
+    const adopted = Object.entries(d.adoption);
+    if (adopted.length) card.append(make("p","Living carriers · "+adopted.map(([key,count])=>key.replaceAll("_"," ")+" "+count).join(" · "),"small"));
+    return card;
+  }));
+  $("replay").value = `.\\.venv\\Scripts\\python.exe -m woodland replay '${arm.path.replaceAll("'","''")}'`;
+}
+for (const button of document.querySelectorAll("[data-metric]")) button.onclick = () => {
+  metric = button.dataset.metric;
+  for (const item of document.querySelectorAll("[data-metric]")) item.setAttribute("aria-pressed",String(item===button));
+  showStandings();
+};
+$("condition").onchange = () => {showStandings();showDecisions();};
+$("strategy").onchange = $("seed").onchange = showDecisions;
+$("replay").onclick = () => $("replay").select();
+showStandings();
+showDecisions();
+</script>
+</html>

@@ -137,6 +137,17 @@ Behavior switches apply immediately. Paid physiology and adaptations enter an or
 
 Pass 4 comparisons are offline and unscored. The results report mean and final newcomer abundance, recruitment and deaths, inherited upgrade adoption, stacked adaptations, and native disturbance against the matched native-only reference. `--counterfactual N` forks decision N from the same pre-decision state and runs a Hold interval for comparison. Ordinary comparisons without `--scenario` keep the earlier protocol.
 
+### Open a tournament report
+
+Put completed comparisons for all four scenarios under the same results folder. Use matching seeds, strategies and decision schedules, with 20 rounds by default. Then run:
+
+```powershell
+& $py -m woodland tournament-report runs/pass4-tournament-20
+Start-Process runs/pass4-tournament-20/report.html
+```
+
+The standalone report has separate growth, survival and native-impact standings and brackets. Open a named strategy to view its exact decision justifications, investments, outcomes, and desktop replay command for a selected seed. Bracket matches compare aggregate scores on the same settings and advance tied strategies together. Use `--rounds` to open a shorter batch.
+
 ## License
 
 The code and original Woodland Lab sprites are [MIT licensed](LICENSE). The bundled Kenney artwork is CC0. See [art sources and atlas configuration](ASSETS.md).

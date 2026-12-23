@@ -73,6 +73,10 @@ def parser():
     visual_comparison.add_argument("path", type=Path)
     visual_comparison.add_argument("--screenshot", type=Path)
     visual_comparison.add_argument("--assets", type=Path)
+    report = sub.add_parser("tournament-report", help="create an offline tournament report from completed comparisons")
+    report.add_argument("path", type=Path, help="folder containing the comparison batches")
+    report.add_argument("--report", type=Path, help="HTML output path, defaults to report.html inside the batch folder")
+    report.add_argument("--rounds", type=positive, default=20)
     benchmark = sub.add_parser("compare", help="run matched headless strategy arms")
     benchmark.add_argument("--seeds", default="42")
     benchmark.add_argument("--strategies", help="comma-separated controller names")
@@ -242,6 +246,9 @@ def main(argv=None):
             comparison(args.path, args.assets, args.screenshot)
         elif args.command == "verify":
             print(f"Verified {verify_recording(args.path)}")
+        elif args.command == "tournament-report":
+            from .tournament import write_report
+            print(write_report(args.path, args.report or args.path / "report.html", args.rounds).resolve())
         elif args.command == "calibrate":
             from .calibration import calibrate
             ecologies = list(dict.fromkeys(args.ecologies.split(",")))

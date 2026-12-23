@@ -18,7 +18,7 @@ test = ["pytest>=8,<10"]
 include = ["woodland*"]
 
 [tool.setuptools.package-data]
-woodland = ["artwork/*.json", "artwork/*.png", "artwork/*-license.txt"]
+woodland = ["artwork/*.json", "artwork/*.png", "artwork/*-license.txt", "tournament.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -84,3 +84,9 @@ The table averages each program across the two matched checkpoints. Native distu
 Local evidence is under `runs/pass4-{seed}-{scenario}`. Each folder contains `results.csv`, yearly ledgers, decisions with costs and adoption, snapshots, and the decision-two Hold comparisons. The scenario path rejected the live provider, and the audit found zero API calls or invalid decisions in the matrix. Twenty-five tests passed, the wheel built, and sample Pass 3 and Pass 4 recordings reproduced their saved state hashes.
 
 **PONYTAIL RESULT.** Extended the existing observation, validator, recorder and replay path. The opt-in snapshot stores a scenario, three reversible behavior settings, the ordered purchase plan, and each newcomer's adoption count. One rules module owns the shared budget and compatibility. It adds no dependency or separate simulation runner. Ordinary comparisons and the published Pass 3 snapshots keep their existing protocol.
+
+### Tournament viewer
+
+`woodland tournament-report` checks paired seeds, starting hashes, weather hashes, and decision schedules before exporting a standalone HTML report. It displays named strategies and tie-aware brackets by mean newcomer population, survival and native impact. The decision view uses the recorded justifications, point spend, inheritance adoption, and outcomes.
+
+**PONYTAIL RESULT.** The report reads the existing comparison CSVs and replay logs. It adds a read-only CLI command and a bundled template. Twenty-six tests passed, the wheel packaged both report files, and browser checks covered metric switching, tied brackets, the decision view, and the mobile layout.
