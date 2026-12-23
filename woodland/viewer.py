@@ -553,6 +553,8 @@ class Viewer:
                 if not food and action in ("GLEAN", "SCAVENGE"):
                     rules = c.ECOLOGIES.get(sample.get("ecology"))
                     food = "understory" if action == "GLEAN" or rules and rules.feedback else "detritus"
+                if not food and action == "ROOT":
+                    food = "litter invertebrates"
                 if food in c.SPECIES:
                     food = c.species_spec(food, founder).name.lower()
                 elif food == "understory":

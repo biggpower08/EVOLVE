@@ -315,6 +315,36 @@ def test_food_web_predators_feed_on_prey_and_replace_their_populations():
             > sum(census[species] for species in PREDATORS))
 
 
+def test_tracking_wolf_keeps_its_patrol_course_and_rests_when_sated():
+    world = World(5, c.TRACKING_ECOLOGY)
+    x, y = next((x+.5, y+.5) for x, y in world.land if world.land_route(x+.5, y+.5, x+14.5, y+.5))
+    wolf = world.spawn("wolf", x, y)
+    wolf.energy = .5
+    wolf.action, wolf.destination = "PATROL", (x+14, y)
+    counts = Counter({"wolf": 1})
+    for _ in range(4):
+        animal_step(world, wolf, (), counts, set())
+        assert wolf.action == "PATROL" and wolf.destination == (x+14, y)
+    assert wolf.x > x+4 and wolf.y == y
+    wolf.satiety = 8
+    position = wolf.x, wolf.y
+    animal_step(world, wolf, (), counts, set())
+    assert wolf.action == "REST" and (wolf.x, wolf.y) == position
+
+
+def test_tracking_boar_roots_only_in_woodland_and_draws_down_litter():
+    world = World(5, c.TRACKING_ECOLOGY)
+    for woodland in (False, True):
+        x, y = next((x, y) for x, y in world.land if (world.tile(x, y).cover >= .46) == woodland)
+        tile = world.tile(x, y)
+        tile.detritus = .9
+        boar = world.spawn("boar", x+.5, y+.5)
+        boar.energy = .50
+        animal_step(world, boar, (), Counter({"boar": 1}), set())
+        assert (boar.action == "ROOT") == woodland
+        assert (tile.detritus < .9) == woodland
+
+
 def test_trail_marks_region_changes_and_feeding_without_inventing_gaps():
     points = [
         TrailPoint(3, 43, 0., 1., "Wetland", "SWIM", None),

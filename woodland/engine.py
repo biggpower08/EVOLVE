@@ -126,7 +126,7 @@ class World:
                 cells = self.life.sample([p for p in self.land if self.habitat(species, *p)], spec.initial)
             elif (self.width, self.height) == c.REGIONAL_WORLD:
                 scale = self.rules.founder_scale
-                if self.ecology == c.FOOD_WEB_ECOLOGY and species in PREDATORS:
+                if self.ecology in c.FOOD_WEB_ECOLOGIES and species in PREDATORS:
                     scale = c.ECOLOGIES[c.SWIMMING_ECOLOGY].founder_scale
                 cells = self.regional_animal_cells(species, round(spec.initial*scale), reserved)
             elif self.rules and self.rules.feedback:
@@ -161,6 +161,10 @@ class World:
 
     def walkable(self, x, y):
         return 0 <= x < self.width and 0 <= y < self.height and not self.tile(x, y).water
+
+    def land_route(self, x, y, tx, ty):
+        steps = max(1, math.ceil(math.hypot(tx-x, ty-y)*2))
+        return all(self.walkable(x+(tx-x)*step/steps, y+(ty-y)*step/steps) for step in range(1, steps+1))
 
     @property
     def version(self):
@@ -208,7 +212,7 @@ class World:
     def regional_animal_cells(self, species, count, reserved):
         habitats = {"slime": .41, "boar": .55, "beetle": .55, "basilisk": .81, "wolf": .64, "drake": .28}
         cover = habitats[species]
-        if self.ecology == c.FOOD_WEB_ECOLOGY and species == "basilisk":
+        if self.ecology in c.FOOD_WEB_ECOLOGIES and species == "basilisk":
             cover = .64  # Ambushes near the forest edge, where its prey passes.
         cells = self.land.copy()
         self.life.shuffle(cells)
@@ -484,7 +488,7 @@ class World:
         if species == "basilisk":
             prey.venom = max(prey.venom, strength)
             damage += .06 if self.tile(predator.x, predator.y).cover > .57 else 0
-            if self.ecology == c.FOOD_WEB_ECOLOGY:
+            if self.ecology in c.FOOD_WEB_ECOLOGIES:
                 damage += strength
         if species == "wolf":
             pack = sum(other.species == "wolf" and other.id != predator.id

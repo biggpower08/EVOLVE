@@ -138,7 +138,7 @@ def carrying_capacity(world, species):
     if c.is_patch(species, world.founder_species):
         return capacity
     scale = world.rules.animal_capacity_scale
-    if world.ecology == c.FOOD_WEB_ECOLOGY and species in PREDATORS:
+    if world.ecology in c.FOOD_WEB_ECOLOGIES and species in PREDATORS:
         scale = c.ECOLOGIES[c.SWIMMING_ECOLOGY].animal_capacity_scale
     return capacity*scale
 
@@ -213,13 +213,16 @@ def plant_step(world, plant, occupied, counts):
 
 
 def sense_radius(species, ecology, gene):
-    reach = FOOD_WEB_HUNT_REACH if ecology == c.FOOD_WEB_ECOLOGY and species in PREDATORS else 5.2
+    reach = FOOD_WEB_HUNT_REACH if ecology in c.FOOD_WEB_ECOLOGIES and species in PREDATORS else 5.2
+    if ecology == c.TRACKING_ECOLOGY and species == "boar":
+        reach = 8.
     return reach*gene
 
 
-def select_contact(world, animal, near, counts):
+def select_contact(world, animal, near, counts, previous_target=None):
     species = animal.species
-    food_web = world.ecology == c.FOOD_WEB_ECOLOGY
+    food_web = world.ecology in c.FOOD_WEB_ECOLOGIES
+    tracking = world.ecology == c.TRACKING_ECOLOGY
     patches, prey, threats = PATCH_DIETS[species], HUNTER_DIETS[species], DANGERS[species]
     if species == c.FOUNDER and world.founder_species:
         patches = c.FOUNDER_SPECIES[world.founder_species].spec.diet
@@ -248,7 +251,10 @@ def select_contact(world, animal, near, counts):
             density += squared < 10.24
         elif key in patches and squared < reach_sq and other.energy > .13:
             score = squared/(.12 + other.energy)**2
-            if score < best_food:
+            if tracking and species == "boar" and key == "thorn":
+                score *= 1.6
+            if score < best_food and (not tracking or species != "boar"
+                                      or world.land_route(animal.x, animal.y, other.x, other.y)):
                 best_food, food = score, other
         elif key in prey and seeking_prey and squared < reach_sq:
             cover = world.tile(other.x, other.y).cover
@@ -262,12 +268,36 @@ def select_contact(world, animal, near, counts):
                 score = (squared+.8)/max(.01, availability)
                 if food_web and key in PREDATORS:
                     score *= 2
-                if score < best_target:
+                if tracking and other.id == previous_target:
+                    score = -1
+                if score < best_target and (not tracking or world.land_route(animal.x, animal.y, other.x, other.y)):
                     best_target, target = score, other
         elif key in threats and not other.satiety and other.energy < world.rules.hunt_threshold:
             if squared < danger_range**2 and squared < best_danger:
                 best_danger, danger = squared, other
     return food, target, danger, density
+
+
+def patrol(world, animal, previous_destination):
+    if previous_destination and animal.action == "PATROL":
+        x, y = previous_destination
+        dx, dy = x-animal.x, y-animal.y
+        if math.hypot(dx, dy) > world.movement_speed(animal) and world.land_route(animal.x, animal.y, x, y):
+            world._move(animal, x, y)
+            return
+        bearing = math.atan2(dy, dx) + world.life.uniform(-.55, .55)
+    else:
+        bearing = world.life.uniform(-math.pi, math.pi)
+    animal.action = "PATROL"
+    # Carry a heading across multiple ticks. Change course before reaching water or the map edge.
+    for turn in (0, .8, -.8, 1.6, -1.6, math.pi):
+        dx, dy = math.cos(bearing+turn), math.sin(bearing+turn)
+        for stride in (14, 7):
+            x, y = animal.x+stride*dx, animal.y+stride*dy
+            if world.land_route(animal.x, animal.y, x, y):
+                world._move(animal, x, y)
+                return
+    animal.action = "REST"
 
 
 def animal_step(world, animal, near, counts, occupied):
@@ -278,7 +308,8 @@ def animal_step(world, animal, near, counts, occupied):
     tile = world.tile(animal.x, animal.y)
     weather = world.weather
     predator = species in PREDATORS
-    food_web = world.ecology == c.FOOD_WEB_ECOLOGY
+    food_web = world.ecology in c.FOOD_WEB_ECOLOGIES
+    tracking = world.ecology == c.TRACKING_ECOLOGY
     upkeep_scale = (world.rules.predator_upkeep if food_web else .54) if predator else .58
     upkeep = spec.maintenance*animal.genes[1]*effects.upkeep*upkeep_scale
     behavior = world.behavior(animal)
@@ -299,6 +330,7 @@ def animal_step(world, animal, near, counts, occupied):
     animal.reproductive_cooldown = max(0, animal.reproductive_cooldown-1)
     animal.satiety = max(0, animal.satiety-1)
     previous_target = animal.target
+    pursuit = previous_target if tracking and animal.action in ("HUNT", "STALK", "ATTACK") else None
     animal.target = animal.destination = None
     if animal.danger and animal.danger[2] <= world.tick:
         animal.danger = None
@@ -315,7 +347,7 @@ def animal_step(world, animal, near, counts, occupied):
         world._move(animal, *shore)
         return
 
-    food, prey, threat, density = select_contact(world, animal, near, counts)
+    food, prey, threat, density = select_contact(world, animal, near, counts, pursuit)
     if threat and animal.hydration > .30:
         animal.action, animal.target = "FLEE", threat.id
         world._move(animal, 2*animal.x-threat.x, 2*animal.y-threat.y)
@@ -353,7 +385,7 @@ def animal_step(world, animal, near, counts, occupied):
         return
     if prey and (food_web or not animal.combat_cooldown):
         availability = prey_availability(counts[prey.species], carrying_capacity(world, prey.species), food_web)
-        if world.life.random() < availability:
+        if prey.id == pursuit or world.life.random() < availability:
             if animal.action not in ("HUNT", "STALK", "ATTACK") or previous_target != prey.id:
                 world.emit("hunt", animal, target=prey.id, target_species=prey.species,
                            x=animal.x, y=animal.y)
@@ -366,9 +398,12 @@ def animal_step(world, animal, near, counts, occupied):
                     animal.satiety = 18
             return
     diet = behavior.get("diet")
+    rooting = tracking and species == "boar" and tile.cover >= .46 and animal.energy < .58
     can_glean = not food_web or not predator and ("detritus" in spec.diet or effects.detritus)
     glean_first = can_glean and diet == "glean" and tile.detritus > .13 and animal.energy < .77
-    if food and not glean_first and animal.energy < .78 and distance(animal, food) < (3.7 if diet == "browse" else 2.8):
+    close_food = (food and (tracking and species == "boar" or
+                            distance(animal, food) < (3.7 if diet == "browse" else 2.8)))
+    if close_food and not glean_first and animal.energy < .78:
         animal.action, animal.target = "FORAGE", food.id
         world._move(animal, food.x, food.y)
         if distance(animal, food) <= c.FEED_RANGE:
@@ -379,8 +414,10 @@ def animal_step(world, animal, near, counts, occupied):
                 counts[food.species] -= 1
                 occupied.discard((food.species, int(food.x), int(food.y)))
         return
-    if can_glean and animal.energy < .77 and tile.detritus > .13:
+    if (can_glean or rooting) and animal.energy < .77 and tile.detritus > .13:
         yield_energy, preferred_cover = HABITAT_FOOD[species]
+        if rooting:
+            yield_energy *= .45
         if profile:
             yield_energy, preferred_cover = profile.litter_yield, profile.cover
         if effects.detritus:
@@ -389,11 +426,11 @@ def animal_step(world, animal, near, counts, occupied):
         portion = min(.15, tile.detritus)
         tile.detritus -= portion
         animal.energy = min(1., animal.energy + portion/.15 * yield_energy * suitability)
-        animal.action = "SCAVENGE" if effects.detritus or species == "slime" else "GLEAN"
+        animal.action = "ROOT" if rooting else "SCAVENGE" if effects.detritus or species == "slime" else "GLEAN"
         if world.flows is not None:
             world.flows["animal_detritus"] += portion
         if world.tick % 4 == animal.id % 4:
-            world.emit("feed", animal, food="understory")
+            world.emit("feed", animal, food="litter invertebrates" if rooting else "understory")
         return
     if animal.health < .95 and animal.energy > .39:
         animal.action = "HEAL" if species == "slime" else "REST"
@@ -403,6 +440,12 @@ def animal_step(world, animal, near, counts, occupied):
     elif food and animal.energy < .83:
         animal.action, animal.target = "FORAGE", food.id
         world._move(animal, food.x, food.y)
+    elif tracking and predator:
+        if animal.satiety or animal.energy >= world.rules.hunt_threshold:
+            animal.action = "REST"
+            animal.energy += .45*upkeep
+        else:
+            patrol(world, animal, previous_destination)
     elif (profile or world.width == c.REGIONAL_WORLD[0] and species in ("beetle", "basilisk")) and (
             animal.energy >= .61 and animal.hydration >= .50):
         # Satisfied animals save energy close to their preferred cover.
@@ -420,6 +463,7 @@ def animal_step(world, animal, near, counts, occupied):
             animal.energy += .45*upkeep
     else:
         if (world.width == c.REGIONAL_WORLD[0] and species in ("boar", "wolf")
+                and not (tracking and animal.energy < .83)
                 and not (food_web and predator and animal.energy < world.rules.hunt_threshold)):
             group = [peer for peer in near if peer.species == species and peer is not animal
                      and peer.id in world.entities and 2.4 < distance(animal, peer) < 7.]
@@ -453,7 +497,7 @@ def advance(world):
         if c.is_patch(entity.species, founder):
             plant_step(world, entity, occupied, counts)
     grid = defaultdict(list)
-    cell_size = 12 if world.ecology == c.FOOD_WEB_ECOLOGY else CELL_SIZE
+    cell_size = 12 if world.ecology in c.FOOD_WEB_ECOLOGIES else CELL_SIZE
     for entity in world.entities.values():
         grid[int(entity.x)//cell_size, int(entity.y)//cell_size].append(entity)
     neighborhoods = {}

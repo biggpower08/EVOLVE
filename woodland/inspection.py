@@ -21,6 +21,7 @@ BEHAVIOR = {
     "HEAL": "Uses stored slime energy to recover health",
     "SCAVENGE": "Consumes detritus in the current cell",
     "GLEAN": "Feeds on the finite understory food reserve in the current cell",
+    "ROOT": "Roots for invertebrates in woodland litter when plants are out of reach",
     "FORAGE": "Moves toward edible vegetation or fungi",
     "HUNT": "Tracks prey selected by perception and appetite",
     "STALK": "Stays near prey during combat recovery",
@@ -34,6 +35,7 @@ BEHAVIOR = {
     "REGROUP": "Moves toward nearby members of its own species",
     "SWIM": "Crosses the river toward land and rehydrates in the water",
     "EXPLORE": "Searches when no higher-priority action applies",
+    "PATROL": "Searches a land route for prey and keeps its heading until the next turn",
 }
 SPECIAL = dict(zip(c.SPECIES, (
     "Rapid regrowth", "Defensive thorns", "Spore dispersal", "Energy-funded healing", "Defensive horns",
@@ -218,7 +220,7 @@ class TrailPoint(NamedTuple):
     hunt: str | None = None
 
 
-FEEDING_ACTIONS = frozenset(("FEED", "GRAZE", "BROWSE", "GLEAN", "SCAVENGE"))
+FEEDING_ACTIONS = frozenset(("FEED", "GRAZE", "BROWSE", "GLEAN", "SCAVENGE", "ROOT"))
 
 
 def trail_moments(points):

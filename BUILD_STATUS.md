@@ -224,3 +224,22 @@ Four native-only runs reached year 50. Producers outnumbered primary consumers, 
 & .\.venv\Scripts\python.exe -m woodland calibrate --seeds 5,18,103 --ecologies biomes_swimming,food_web --years 10 --jobs 3 --out runs/food-web-calibration
 & .\.venv\Scripts\python.exe -m woodland calibrate --seeds 5,18,103,211 --ecologies food_web --years 50 --jobs 4 --out runs/food-web-50
 ```
+
+## Tracking and boar foraging
+
+The `food_web_tracking` pilot keeps committed hunts on a reachable target, gives hungry predators multi-tick patrols, and lets sated predators rest. Boar prioritize reachable vegetation and can root for finite invertebrate food in woodland litter when hungry. Both mechanics use existing targets, destinations, and energy accounts. The older preset remains available for replay and matched controls.
+
+In the seed 5 movement trace, wolves spent 264 organism-ticks on patrol, kept one course for 12.5 tiles, and spent no ticks regrouping or exploring. The control logged 100 regroup and 549 explore ticks. The tracking run recorded 95 boar rooting ticks.
+
+| Previously unseen seed | Previous food web at year 50 | Tracking at year 50 | Boar births per death, tracking |
+| --- | ---: | ---: | ---: |
+| 269 | 7 thriving | 9 thriving | 0.94 |
+| 347 | 8 thriving | 9 thriving | 0.95 |
+| 461 | 7 thriving | 9 thriving | 0.97 |
+| 593 | 6 thriving | 8 thriving | 0.96 |
+
+All four boar populations met the prosperity criteria on the tracking preset. All four retained basilisk, direwolf, and drake. Seed 593 lost armored beetles at tick 1520. In separate diagnostic runs, seed 5 reached nine thriving species and seed 211 lost armored beetle and basilisk. These outcomes distinguish the movement and boar improvement from the remaining beetle and basilisk stability problem.
+
+```powershell
+& .\.venv\Scripts\python.exe -m woodland calibrate --seeds 269,347,461,593 --ecologies food_web,food_web_tracking --years 50 --jobs 4 --out runs/tracking-comparison
+```
