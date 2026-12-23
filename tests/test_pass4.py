@@ -166,3 +166,17 @@ def test_opening_species_choice_changes_habitat_and_behavior(tmp_path):
     assert seen[0] != seen[1] != seen[2]
     choice, telemetry = choose("mock", opening, Random(0), Gemini("synthetic", transport=mock_transport))
     assert choice["action"] in c.FOUNDER_SPECIES and telemetry["api_calls"] == 0 and telemetry["error"] is None
+
+
+def test_regional_world_retains_its_habitats_in_a_snapshot(tmp_path):
+    world = World(42, c.REGIONAL_ECOLOGY)
+    assert (world.width, world.height) == (160, 112)
+    regions = {c.region(False, tile.cover) for tile in world.tiles if not tile.water}
+    assert regions == {"Meadow", "Wetland", "Bramble Thicket", "Deep Canopy"}
+    restored = World.restore(world.snapshot())
+    assert digest(restored.snapshot()) == digest(world.snapshot())
+    path = tmp_path / "regional"
+    with Recorder(path, world, 42, "native") as recorder:
+        for _ in range(4):
+            recorder.advance()
+    assert verify_recording(path) == digest(world.snapshot())

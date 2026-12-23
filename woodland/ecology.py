@@ -25,8 +25,12 @@ NEAR_SPECIES = {key: {key, *HUNTER_DIETS[key], *PATCH_DIETS[key], *DANGERS[key]}
 
 def terrain_tiles(width, height, cx, cy, rx, ry, rng):
     phase = rng.uniform(0., math.tau)
-    hills = [(rng.uniform(0, width), rng.uniform(0, height), rng.uniform(5, 13))
-             for _ in range(round(width*height/350))]
+    regional = (width, height) == c.REGIONAL_WORLD
+    if regional:
+        rx, ry = rx*2.3, ry*2.3
+    scale = 3 if regional else 1
+    hills = [(rng.uniform(0, width), rng.uniform(0, height), rng.uniform(5, 13)*scale)
+             for _ in range(round(width*height/(350*scale*scale)))]
     tiles = []
     for y in range(height):
         for x in range(width):
@@ -35,9 +39,16 @@ def terrain_tiles(width, height, cx, cy, rx, ry, rng):
             rim = 1. + .14*math.sin(3*angle+phase) + .09*math.cos(5*angle-phase)
             water = dx*dx + dy*dy < rim*rim
             woodland = max(math.exp(-((x-hx)**2+(y-hy)**2)/radius**2) for hx, hy, radius in hills)
-            clearing = .10*math.cos(x*.32 + math.sin(y*.39))
-            cover = min(.99, max(.02, .11 + .76*woodland + clearing + rng.uniform(-.06, .06)))
-            moisture = min(.92, .34 + .30*cover + .20*math.exp(-.45*abs(math.hypot(dx, dy)-1)))
+            clearing = .10*math.cos(x*.32/scale + math.sin(y*.39/scale))
+            cover = min(.99, max(.02, .11 + .76*woodland + clearing + rng.uniform(-.06, .06)/scale))
+            shore_distance = math.hypot(dx, dy)-rim
+            if regional:
+                if 0 <= shore_distance < .22 + .08*math.sin(4*angle+phase):
+                    cover = .40 + .03*math.cos(6*angle)
+                elif .34 <= cover < .46:
+                    cover = .33 if cover < .40 else .46
+            moisture = min(.92, .34 + .30*cover + .20*math.exp(-.45*abs(math.hypot(dx, dy)-1))
+                           + (.14 if regional and c.region(water, cover) == "Wetland" else 0))
             tiles.append(Tile(water, moisture, cover, .23+.51*cover))
     return tiles
 

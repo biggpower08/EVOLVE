@@ -16,6 +16,12 @@ WORLD_SIZE = (c.WIDTH * CELL, c.HEIGHT * CELL)
 ZOOM_LEVELS = (.375, .5, .75, 1., 1.5, 2., 3., 4., 5.)
 TINTS = {"Spring": ("#729b7a", "#b2dcb1"), "Summer": ("#6e9e79", "#b8c699"),
          "Autumn": ("#9a8c5b", "#f0c583"), "Winter": ("#688599", "#b4c8e4")}
+REGION_TINTS = {
+    "Meadow": ("#78985c", "#b7cc86"),
+    "Wetland": ("#477b72", "#91b295"),
+    "Bramble Thicket": ("#766853", "#ab9d72"),
+    "Deep Canopy": ("#426a55", "#759573"),
+}
 MODE = {"FLEE": "move", "WATER": "move", "AVOID_SHORE": "move", "FORAGE": "move",
         "HUNT": "move", "STALK": "move", "EXPLORE": "move", "FEED": "feed",
         "GLEAN": "feed", "SCAVENGE": "feed", "DRINK": "feed", "ATTACK": "attack",
@@ -166,6 +172,7 @@ class Landscape:
         self.terrain = terrain
         self.assets = assets
         self.width, self.height = c.terrain_size(terrain)
+        self.regional = (self.width, self.height) == c.REGIONAL_WORLD
         self.size = (self.width*CELL, self.height*CELL)
         self.water = [(i % self.width, i // self.width) for i, tile in enumerate(terrain) if tile["water"]]
         self.canvas = pg.Surface(self.size)
@@ -175,12 +182,15 @@ class Landscape:
         key = (season, dry, snow)
         if key not in self.sheets:
             self.sheets[key] = self.build(season, dry, snow)
+            if len(self.sheets) > 3:
+                del self.sheets[next(iter(self.sheets))]
         return self.sheets[key]
 
     def build(self, season, dry, snow=False):
         canvas = pg.Surface(self.size)
         foliage = []
         dark, bright = map(pg.Color, ("#8f8651", "#d3bc7d") if dry and season != "Winter" else TINTS[season])
+        palettes = {key: tuple(map(pg.Color, colors)) for key, colors in REGION_TINTS.items()}
         for index, tile in enumerate(self.terrain):
             x, y = index % self.width, index // self.width
             left, top = x * CELL, y * CELL
@@ -206,10 +216,14 @@ class Landscape:
             variation_id = 1 if variation % 4 == 0 else 0
             average = (tile["cover"] * 2 + sum(neighbor["cover"] for _, _, neighbor in edges)) / (2+len(edges))
             dither = (math_wave(x, y) + (1-average)) / 2
-            tint = "#" + "".join(f"{int(channel):02x}" for channel in dark.lerp(bright, round(dither*7)/7)[:3])
+            region = c.region(False, tile["cover"]) if self.regional else None
+            ground_dark, ground_bright = palettes.get(region, (dark, bright))
+            tint = "#" + "".join(f"{int(channel):02x}" for channel in ground_dark.lerp(ground_bright, round(dither*7)/7)[:3])
             canvas.blit(self.assets.ground("grass", variation_id, tint), (left, top))
             if snow:
                 shade = (155+int(variation*.7), 181+int(variation*.7), 183+int(variation*.7))
+                if region:
+                    shade = pg.Color(shade).lerp(ground_bright, .36)
                 frost = pg.Rect(left, top, CELL, CELL)
                 canvas.fill(shade, frost)
                 pg.draw.line(canvas, "#b4c9c6", (left+variation%6, top+3), (left+9, top+3))
@@ -227,7 +241,8 @@ class Landscape:
                 foliage.append(("autumn_tree" if season == "Autumn" else "tree", variation,
                                 left+(CELL-width)//2+variation%3-1, top+CELL-width-2+variation%4, width))
             elif variation in (3, 5, 17, 23):
-                feature = "rock" if shore or variation == 23 else "fern" if tile["cover"] > .55 else "flower"
+                feature = ("rock" if variation == 23 or shore and region != "Wetland" else
+                           "fern" if region in ("Wetland", "Bramble Thicket") or tile["cover"] > .55 else "flower")
                 foliage.append((feature, variation, left+4, top+4, 8))
         for key, variation, x, y, width in sorted(foliage, key=lambda feature: feature[3]+feature[4]):
             tree = key in ("tree", "autumn_tree")
