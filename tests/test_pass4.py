@@ -292,11 +292,13 @@ def test_trail_marks_region_changes_and_feeding_without_inventing_gaps():
     points = [
         TrailPoint(3, 43, 0., 1., "Wetland", "SWIM", None),
         TrailPoint(4, 44, 1., 1., "Snowfield", "FORAGE", 7),
-        TrailPoint(5, 45, 2., 1., "Snowfield", "BROWSE", 7),
-        TrailPoint(6, 46, 2., 1., "Snowfield", "FEED", 7),
+        TrailPoint(5, 45, 2., 1., "Snowfield", "BROWSE", 7, "wild grass"),
+        TrailPoint(6, 46, 2., 1., "Snowfield", "FEED", 7, "wild grass"),
+        TrailPoint(7, 47, 3., 1., "Snowfield", "HUNT", 8, hunt="Hunted slime"),
         TrailPoint(9, 49, 3., 1., "Forest", "FEED", 9),
     ]
     assert trail_moments(points) == [
         (points[1], "crossing", "Entered Snowfield"),
-        (points[2], "food", "Found food"),
+        (points[2], "food", "Ate wild grass"),
+        (points[4], "hunt", "Hunted slime"),
     ]

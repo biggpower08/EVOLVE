@@ -1,6 +1,7 @@
 {
   "size": 32,
-  "sheets": {"wildlife": "wildlife.png", "founders": "founder-species.png", "amberleaf": "amberleaf.png"},
+  "sheets": {"wildlife": "wildlife.png", "founders": "founder-species.png", "amberleaf": "amberleaf.png",
+             "field_species": "field-species.png"},
   "terrain": {
     "grass": [["wildlife", 18], ["wildlife", 19], ["wildlife", 20]],
     "tree": [["wildlife", 12], ["wildlife", 13], ["wildlife", 14]],
@@ -11,14 +12,14 @@
   },
   "creatures": {
     "grass": {"idle": [["wildlife", 0]]},
-    "thorn": {"idle": [["wildlife", 1]]},
+    "thorn": {"idle": [["field_species", 1]]},
     "glowcap": {"idle": [["wildlife", 2]]},
     "slime": {"idle": [["wildlife", 3]]},
     "boar": {"idle": [["wildlife", 4]]},
     "beetle": {"idle": [["wildlife", 5]]},
     "basilisk": {"idle": [["wildlife", 6]]},
     "wolf": {"idle": [["wildlife", 7]]},
-    "drake": {"idle": [["wildlife", 8]]},
+    "drake": {"idle": [["field_species", 0]]},
     "forager": {"idle": [["wildlife", 9]]},
     "meadow_hare": {"idle": [["founders", 0]]},
     "bramble_boar": {"idle": [["founders", 1]]},

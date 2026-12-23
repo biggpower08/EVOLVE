@@ -214,6 +214,8 @@ class TrailPoint(NamedTuple):
     region: str | None
     action: str
     target: int | None
+    food: str | None = None
+    hunt: str | None = None
 
 
 FEEDING_ACTIONS = frozenset(("FEED", "GRAZE", "BROWSE", "GLEAN", "SCAVENGE"))
@@ -228,6 +230,12 @@ def trail_moments(points):
         if before.region and after.region and before.region != after.region:
             moments.append((after, "crossing", f"Entered {after.region}"))
         if after.action in FEEDING_ACTIONS and (
-                before.action not in FEEDING_ACTIONS or before.target != after.target):
-            moments.append((after, "food", "Found food"))
+                before.action not in FEEDING_ACTIONS or before.target != after.target
+                or before.food != after.food and after.food is not None):
+            moments.append((after, "food", f"Ate {after.food}" if after.food else "Found food"))
+        if after.hunt:
+            moments.append((after, "hunt", after.hunt))
+        elif after.action == "HUNT" and (
+                before.action not in ("HUNT", "ATTACK", "STALK") or before.target != after.target):
+            moments.append((after, "hunt", "Started hunting"))
     return moments
