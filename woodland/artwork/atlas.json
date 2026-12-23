@@ -1,6 +1,6 @@
 {
   "size": 32,
-  "sheets": {"wildlife": "wildlife.png"},
+  "sheets": {"wildlife": "wildlife.png", "founders": "founder-species.png"},
   "terrain": {
     "grass": [["wildlife", 18], ["wildlife", 19], ["wildlife", 20]],
     "tree": [["wildlife", 12], ["wildlife", 13], ["wildlife", 14]],
@@ -19,6 +19,9 @@
     "basilisk": {"idle": [["wildlife", 6]]},
     "wolf": {"idle": [["wildlife", 7]]},
     "drake": {"idle": [["wildlife", 8]]},
-    "forager": {"idle": [["wildlife", 9]]}
+    "forager": {"idle": [["wildlife", 9]]},
+    "meadow_hare": {"idle": [["founders", 0]]},
+    "bramble_boar": {"idle": [["founders", 1]]},
+    "lantern_slug": {"idle": [["founders", 2]]}
   }
 }

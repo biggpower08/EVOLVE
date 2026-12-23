@@ -151,14 +151,14 @@ def draw_library(view, state, message=""):
         button(("seed", seed), f"Seed {seed}", (588+i*118, 247, 112, 33), state.seed == seed)
     view.text(f"{arm['end']} newcomers at end · {arm['native_alive']}/9 natives · {arm['points']} points spent",
               589, 299, MOSS, view.small)
-    view.text("DECISION NUMBER / PLAY FROM YEAR", 589, 319, MUTED, view.small)
+    view.text("Click a decision number for details or a year to play", 589, 319, MUTED, view.small)
     visible = 20
     start = state.index//visible*visible
     for i in range(start, min(start+visible, len(arm["decisions"]))):
         offset = i-start
         x, y = 588+offset%10*70, 337+offset//10*45
         button(("decision", i), f"{i+1:02}", (x, y, 62, 21), state.index == i)
-        button(("year", i), f"{arm['decisions'][i]['year']:g} ›", (x, y+22, 62, 21))
+        button(("year", i), f"▶ {arm['decisions'][i]['year']:g}", (x, y+22, 62, 21), state.index == i)
     button(("previous", None), "Previous", (588, 432, 113, 33), state.index > 0)
     button(("next", None), "Next", (711, 432, 95, 33), state.index+1 < len(arm["decisions"]))
     view.text(f"Decision {state.index+1} · World year {decision['year']:g}", 589, 476, font=view.section)
@@ -171,7 +171,7 @@ def draw_library(view, state, message=""):
         view.lines(f"Living carriers · {adoption}", 589, 678, 91, MUTED, 2)
     button(("run", None), "Watch full run", (588, 741, 172, 41), True)
     button(("round", None), "Inspect this decision", (773, 741, 207, 41))
-    view.lines(message or "Space plays · PgUp/PgDn jump decisions · Click an animal · F follows it.",
+    view.lines(message or "Watch full run starts from the first year. Inspect starts paused.",
                589, 794, 91, GOLD if message else MUTED, 2)
     return buttons
 

@@ -70,6 +70,28 @@ def decision(action, justification, metric="population", direction="same"):
             "prediction": {"metric": metric, "direction": direction}}
 
 
+def introduction_observation(world):
+    census = world.census()
+    choices = {}
+    for key, profile in c.FOUNDER_SPECIES.items():
+        resources = {food: census["biomass"][food] for food in profile.spec.diet if food in c.PATCHES}
+        choices[key] = {
+            "label": profile.spec.name, "niche": profile.niche, "diet": profile.spec.diet,
+            "speed": profile.spec.speed, "maintenance": profile.spec.maintenance,
+            "food_biomass": resources,
+            "food_availability": round(sum(amount/c.CARRYING_CAPACITIES[food]
+                                            for food, amount in resources.items()), 3),
+        }
+    return {"phase": "choose_species", "year": world.tick//c.YEAR,
+            "season": world.weather.season, "choices": choices}
+
+
+def habitat_choice(observation):
+    action = max(observation["choices"], key=lambda key: observation["choices"][key]["food_availability"])
+    entry = observation["choices"][action]
+    return decision(action, f"{entry['label']} has the highest food biomass relative to its resource capacity.")
+
+
 def validate(raw, observation):
     fields = {"action", "justification", "prediction"}
     extended = "evolution" in observation and isinstance(raw, dict) and raw.get("action") == "invest"
@@ -221,7 +243,9 @@ def choose(strategy, observation, rng, adapter=None):
                          model=adapter.model, prompt_version=PROMPT_VERSION,
                          billed_usd=None if strategy == "gemini" else 0., estimated_usd=None)
     try:
-        if strategy == "passive":
+        if observation.get("phase") == "choose_species" and strategy not in ("random", "python", "gemini", "mock"):
+            raw = habitat_choice(observation)
+        elif strategy == "passive":
             raw = decision("hold", "PASSIVE-01 allows inherited variation and natural selection.")
         elif strategy == "random":
             pool = list(observation["choices"])
@@ -254,7 +278,10 @@ def choose(strategy, observation, rng, adapter=None):
     except (ValueError, TypeError, AttributeError, KeyError, IndexError, OSError) as error:
         # Provider errors can include request details. Record only normalized metadata.
         telemetry["error"] = f"HTTP {error.code}" if isinstance(error, HTTPError) else type(error).__name__
-        validated = decision("hold", "Fallback hold after a rejected or unavailable decision.")
+        if observation.get("phase") == "choose_species":
+            validated = habitat_choice(observation)
+        else:
+            validated = decision("hold", "Fallback hold after a rejected or unavailable decision.")
     telemetry["latency_ms"] = round((perf_counter() - started) * 1000, 2)
     return validated, telemetry
 
@@ -327,7 +354,10 @@ class Gemini:
 
 def mock_transport(prompt):
     observation = json.loads(prompt.split("\nObservation:\n", 1)[1])
-    action = "camouflage" if "camouflage" in observation["choices"] else "hold"
-    chosen = decision(action, "Synthetic response using the observed legal choices.", "carrier_share", "up")
+    if observation.get("phase") == "choose_species":
+        chosen = habitat_choice(observation)
+    else:
+        action = "camouflage" if "camouflage" in observation["choices"] else "hold"
+        chosen = decision(action, "Synthetic response using the observed legal choices.", "carrier_share", "up")
     return {"candidates": [{"content": {"parts": [{"text": json.dumps(chosen)}]}}],
             "usageMetadata": {"promptTokenCount": 120, "candidatesTokenCount": 34}}

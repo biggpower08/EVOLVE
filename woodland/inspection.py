@@ -25,7 +25,10 @@ BEHAVIOR = {
     "STALK": "Stays near prey during combat recovery",
     "ATTACK": "Strikes prey within feeding range",
     "FEED": "Consumes a portion of the target patch",
-    "REST": "Restores health while food reserves are sufficient",
+    "REST": "Rests while food reserves are sufficient",
+    "GRAZE": "Eats grass from the current patch",
+    "BROWSE": "Eats from a nearby shrub or fungus patch",
+    "SEEK_COVER": "Moves toward cover suited to its species and the weather",
     "EXPLORE": "Searches when no higher-priority action applies",
 }
 SPECIAL = dict(zip(c.SPECIES, (
@@ -55,7 +58,8 @@ def traits_text(genes):
 
 
 def organism_details(row, frame, lineage):
-    spec = c.SPECIES[row["species"]]
+    founder = frame.get("founder_species") if row["species"] == c.FOUNDER else None
+    spec = c.species_spec(row["species"], founder)
     rules = c.ECOLOGIES.get(frame.get("ecology", "legacy"))
     birth, death, children = lineage
     variant = c.VARIANTS[row.get("variant") or "hold"]
@@ -104,6 +108,7 @@ def organism_details(row, frame, lineage):
             repro = "Mature and fueled · subject to local space and chance"
         lines.append(("Reproduction", repro))
     lines.extend([
+        ("Ecological niche", c.FOUNDER_SPECIES[founder].niche) if founder else
         ("Special trait", f"{SPECIAL[row['species']]} · strength {spec.ability*row['genes'][5]:.2f}"),
         ("Genetic attributes", traits_text(row["genes"])),
         ("Founder baseline", traits_text([1.] * len(c.TRAITS))),

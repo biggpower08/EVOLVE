@@ -114,6 +114,8 @@ def plant_step(world, plant, occupied, counts):
 def select_contact(world, animal, near, counts):
     species = animal.species
     patches, prey, threats = PATCH_DIETS[species], HUNTER_DIETS[species], DANGERS[species]
+    if species == c.FOUNDER and world.founder_species:
+        patches = c.FOUNDER_SPECIES[world.founder_species].spec.diet
     reach = 5.2*animal.genes[2]
     reach_sq = reach*reach
     seeking_prey = not animal.satiety and animal.energy < world.rules.hunt_threshold
@@ -155,7 +157,8 @@ def select_contact(world, animal, near, counts):
 
 def animal_step(world, animal, near, counts, occupied):
     species = animal.species
-    spec = c.SPECIES[species]
+    profile = c.FOUNDER_SPECIES.get(world.founder_species) if species == c.FOUNDER else None
+    spec = profile.spec if profile else c.SPECIES[species]
     effects = world.effects(animal)
     tile = world.tile(animal.x, animal.y)
     weather = world.weather
@@ -237,12 +240,16 @@ def animal_step(world, animal, near, counts, occupied):
         world._move(animal, food.x, food.y)
         if distance(animal, food) <= c.FEED_RANGE:
             world._graze(animal, food)
+            if profile:
+                animal.action = "GRAZE" if food.species == "grass" else "BROWSE"
             if food.id not in world.entities:
                 counts[food.species] -= 1
                 occupied.discard((food.species, int(food.x), int(food.y)))
         return
     if animal.energy < .77 and tile.detritus > .13:
         yield_energy, preferred_cover = HABITAT_FOOD[species]
+        if profile:
+            yield_energy, preferred_cover = profile.litter_yield, profile.cover
         if effects.detritus:
             yield_energy *= 1.25
         suitability = .53 + .47*(1.-abs(tile.cover-preferred_cover))
@@ -263,6 +270,19 @@ def animal_step(world, animal, near, counts, occupied):
     elif food and animal.energy < .83:
         animal.action, animal.target = "FORAGE", food.id
         world._move(animal, food.x, food.y)
+    elif profile and animal.energy >= .61 and animal.hydration >= .50:
+        # Satisfied animals save energy close to their preferred cover.
+        cover = min(.92, profile.cover+.20) if weather.snow else profile.cover
+        x, y = int(animal.x), int(animal.y)
+        nearby = [(x+dx+.5, y+dy+.5) for dx, dy in ((0, 1), (1, 0), (0, -1), (-1, 0))
+                  if world.walkable(x+dx+.5, y+dy+.5)]
+        best = min(nearby, key=lambda p: abs(world.tile(*p).cover-cover), default=(animal.x, animal.y))
+        if abs(world.tile(*best).cover-cover)+.08 < abs(tile.cover-cover):
+            animal.action = "SEEK_COVER"
+            world._move(animal, *best)
+        else:
+            animal.action = "REST"
+            animal.energy += .45*upkeep
     else:
         animal.action = "EXPLORE"
         bearing = world.life.random()*math.tau
@@ -293,5 +313,7 @@ def advance(world):
             group = (*key, entity.species)
             if group not in relevant:
                 wanted = NEAR_SPECIES[entity.species]
+                if entity.species == c.FOUNDER and world.founder_species:
+                    wanted = {c.FOUNDER, *DANGERS[c.FOUNDER], *c.FOUNDER_SPECIES[world.founder_species].spec.diet}
                 relevant[group] = [other for other in neighborhoods[key] if other.species in wanted]
             animal_step(world, entity, relevant[group], counts, occupied)

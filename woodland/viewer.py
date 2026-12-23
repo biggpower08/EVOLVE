@@ -41,6 +41,10 @@ FIND = pg.Rect(722, 30, 120, 28)
 OVERLAY = pg.Rect(850, 30, 135, 28)
 GRAPH_TOGGLE = pg.Rect(680, 819, 140, 29)
 PANEL_TOGGLE = pg.Rect(828, 819, 156, 29)
+PREVIOUS_YEAR = pg.Rect(24, 819, 132, 29)
+NEXT_YEAR = pg.Rect(164, 819, 132, 29)
+EXIT_REPLAY = pg.Rect(304, 819, 132, 29)
+FIT_MAP = pg.Rect(444, 819, 102, 29)
 OVERLAYS = ("Off", "Sense", "Targets", "Food web", "Resources", "Moisture", "Density", "Variants", "Species")
 DETAILS = pg.Rect(1206, 117, 98, 27)
 EXTERNAL_PROGRAMS = {"python": Program("Python Strategy", "Local", "Runs the trusted strategy selected before launch."),
@@ -96,7 +100,7 @@ def replay(path, screenshot=None, assets=DEFAULT_ATLAS, *, archive=None, start_t
     summary = json.loads((path / "summary.json").read_text(encoding="utf-8"))
     event_path = path / "events.jsonl.gz"
     highlights = [event for event in read_jsonl(event_path)
-                  if event["kind"] in ("extinction", "decision", "resolution")]
+                  if event["kind"] in ("extinction", "decision", "resolution", "species_choice")]
     frames = archive if archive is not None else FrameArchive(path / "frames.jsonl.gz")
     try:
         if not frames:
@@ -106,13 +110,11 @@ def replay(path, screenshot=None, assets=DEFAULT_ATLAS, *, archive=None, start_t
         viewer.event_path = event_path
         viewer.yearly = json.loads((path / "yearly.json").read_text(encoding="utf-8"))
         viewer.extinctions = summary.get("first_extinctions", {})
-        if focus:
+        if focus or frames[0].get("founder_species"):
             first = max(0, bisect_right([row["tick"] for row in frames.history], start_tick)-1) if start_tick is not None else 0
             frame = frames[first]
             if frame["population"][c.FOUNDER]:
                 viewer.find_newcomer(frame)
-                viewer.camera.scale = 2.
-                viewer.following = True
         return viewer.run(frames=frames, highlights=highlights, screenshot=screenshot,
                           replay_strategy=summary["strategy"], start_tick=start_tick,
                           replay_delay=95 if archive is not None else 290)
@@ -122,13 +124,15 @@ def replay(path, screenshot=None, assets=DEFAULT_ATLAS, *, archive=None, start_t
 
 
 def play(session, passive, seed, assets=DEFAULT_ATLAS, controller="human", adapters=None, automatic=False,
-         screenshot=None):
+         screenshot=None, opening=None):
     terrain = [asdict(tile) for tile in session.world.tiles]
     viewer = Viewer(terrain, seed, assets)
     viewer.program = controller
     viewer.adapters.update(adapters or {})
     viewer.automatic = automatic
-    return viewer.run(session=session, passive=passive, screenshot=screenshot)
+    if opening:
+        viewer.find_newcomer(session.world.frame())
+    return viewer.run(session=session, passive=passive, screenshot=screenshot, opening=opening)
 
 
 class Viewer:
@@ -290,6 +294,9 @@ class Viewer:
         marker = pg.Rect(0, 0, round(16*scale), max(1, round(7*scale)))
         stroke = max(1, round(scale))
         snowy = frame["weather"]["snow"]
+        founder_key = frame.get("founder_species")
+        founder_art = self.assets.founder_art(founder_key) if founder_key else None
+        label = None
         for entity in entities:
             species = entity["species"]
             animal = species not in c.PATCHES
@@ -299,11 +306,16 @@ class Viewer:
             past_x = self.previous_positions.get(entity["id"], (entity["x"], entity["y"]))[0]
             dx = entity["x"] - past_x
             left = dx < 0 if abs(dx) > .03 else bool(destination and destination[0] < entity["x"])
-            sprite, bob = self.assets.creature(entity, self.animation, left, scale)
+            chosen = entity["id"] == self.selected
+            sprite_zoom = max(.80, scale*1.32) if animal else scale
+            if chosen and animal:
+                sprite_zoom = max(1.35, scale*1.60)
+            sprite, bob = self.assets.creature(entity, self.animation, left, sprite_zoom,
+                                               founder_art if species == c.FOUNDER else None)
             if animal:
                 shadow.center = (round(x), round(y+4*scale))
                 pg.draw.ellipse(self.screen, "#344740", shadow)
-            if entity["id"] == self.selected:
+            if chosen:
                 color = GOLD
             elif species == marked_species:
                 color = c.SPECIES[species].color
@@ -325,6 +337,16 @@ class Viewer:
                 accent = {"water_storage": "#8ee0ef", "camouflage": "#cce98c",
                           "scavenging": "#eabe8d", "insulation": "#e6d5ff"}[entity["variant"]]
                 pg.draw.circle(self.screen, accent, (round(x+5*scale), round(y-5*scale)), stroke)
+            if chosen and animal:
+                name = c.species_spec(species, frame.get("founder_species")).name
+                tag = self.small.render(f"{name} #{entity['id']} · {entity['action'].replace('_', ' ').title()}", True, INK)
+                bubble = tag.get_rect(midbottom=(round(x), sprite_rect.top-5)).inflate(14, 6).clamp(rect.inflate(-8, -8))
+                label = tag, bubble
+        if label:
+            tag, bubble = label
+            pg.draw.rect(self.screen, BG, bubble, border_radius=4)
+            pg.draw.rect(self.screen, GOLD, bubble, 1, border_radius=4)
+            self.screen.blit(tag, tag.get_rect(center=bubble.center))
         self.screen.set_clip(saved_clip)
         pg.draw.rect(self.screen, LINE, rect, 1)
 
@@ -397,12 +419,15 @@ class Viewer:
         pg.draw.line(self.screen, LINE, (x, 349), (SIDE.right-17, 349))
         self.text("FIELD CENSUS", x, 353, GOLD, self.small)
         self.text("ALIVE", SIDE.right - 59, 353, MUTED, self.small)
-        for row, (key, spec) in enumerate(c.SPECIES.items()):
+        founder_key = frame.get("founder_species")
+        for row, key in enumerate(c.SPECIES):
+            spec = c.species_spec(key, frame.get("founder_species"))
             y = CENSUS_TOP + 8 + row * CENSUS_HEIGHT
             count = frame["population"][key]
             if self.tracked == key:
                 pg.draw.rect(self.screen, LINE, (x-4, y-2, SIDE.w-28, 18), border_radius=3)
-            self.screen.blit(self.assets.portrait(key), (x, y - 1))
+            art = self.assets.founder_art(founder_key) if founder_key and key == c.FOUNDER else key
+            self.screen.blit(self.assets.portrait(art), (x, y - 1))
             self.text(spec.name, x + 18, y, INK if count else MUTED, self.small)
             amount = str(count) if count else "extinct" if key != c.FOUNDER or self.introduced else "—"
             number = self.small.render(amount, True, GOLD if key == c.FOUNDER else MUTED)
@@ -415,7 +440,8 @@ class Viewer:
             self.text("No living variant carriers", x, 602, MUTED, self.small)
         selected = next((entity for entity in frame["entities"] if entity["id"] == self.selected), None)
         if selected:
-            self.text(f"{c.SPECIES[selected['species']].name} #{self.selected}", x, 665, GOLD, self.small)
+            name = c.species_spec(selected["species"], frame.get("founder_species")).name
+            self.text(f"{name} #{self.selected}", x, 665, GOLD, self.small)
             self.text(f"Gen {selected['generation']}  Parent {selected['parent'] or '—'}  {selected['action']}",
                       x, 686, INK, self.small)
             self.text(f"Energy {selected['energy']:.2f}  Water {selected['hydration']:.2f}  HP {selected['health']:.2f}",
@@ -453,8 +479,9 @@ class Viewer:
             row = row or death or retained or birth
             if row and "genes" in row:
                 species = row["species"]
-                title = c.SPECIES[species].name
-                description = f"Organism #{self.selected}" + (" · deceased" if death else "")
+                title = c.species_spec(species, frame.get("founder_species")).name
+                activity = "Deceased" if death else row.get("action", "SPAWN").replace("_", " ").title()
+                description = f"#{self.selected} · {activity}"
                 lines = organism_details(row, frame, (birth, death, children))
                 if row.get("parent") is not None:
                     parent, _, _ = self.lineage(row["parent"], frame["tick"])
@@ -465,7 +492,7 @@ class Viewer:
                 title, description, lines = "Organism", f"#{self.selected}", [("Record", "No retained frame or events")]
         else:
             species = self.tracked
-            title = c.SPECIES[species].name
+            title = c.species_spec(species, frame.get("founder_species")).name
             description = "Species census"
             session = self.current_session
             yearly = session.recorder.history if session else self.yearly
@@ -473,7 +500,9 @@ class Viewer:
             lines = species_details(self.tracked, frame, yearly, extinctions)
         self.text(title, x, 117, font=self.section)
         self.text(description, x, 157, MUTED, self.small)
-        self.screen.blit(self.assets.portrait(species, 29), (SIDE.right-47, 146))
+        founder_key = frame.get("founder_species") if species == c.FOUNDER else None
+        art = self.assets.founder_art(founder_key) if founder_key else species
+        self.screen.blit(self.assets.portrait(art, 29), (SIDE.right-47, 146))
         pg.draw.line(self.screen, LINE, (x, 181), (SIDE.right - 16, 181))
         old_clip = self.screen.get_clip()
         self.screen.set_clip(pg.Rect(x, 187, SIDE.width-31, 552))
@@ -571,12 +600,18 @@ class Viewer:
         self.button(PAUSE, "Play" if self.paused else "Pause")
         self.button(STEP, "Step ›")
         self.button(SPEED, f"Speed {SPEEDS[self.speed]}×")
-        self.button(FIND, "Find newcomer", self.mark_newcomers)
+        self.button(FIND, "Next newcomer", self.mark_newcomers)
         self.button(OVERLAY, OVERLAYS[self.overlay], bool(self.overlay))
         footer = "Wheel zoom · drag pan · F follow · I inspect · V species · H HUD · F11"
         if isinstance(self.current_session, Sandbox):
             footer = "E sandbox tools · S save · T next intervention · wheel zoom · drag to pan"
-        self.text(footer, MAP.x, 828, MUTED, self.small)
+        if live:
+            self.text(footer, MAP.x, 828, MUTED, self.small)
+        else:
+            self.button(PREVIOUS_YEAR, "‹ Prev. decision")
+            self.button(NEXT_YEAR, "Next decision ›")
+            self.button(EXIT_REPLAY, "Exit replay")
+            self.button(FIT_MAP, "Fit map")
         self.button(GRAPH_TOGGLE, "Population graph", self.graph_open)
         self.button(PANEL_TOGGLE, "Inspector / Tab", self.panel_visible)
         if last and self.panel_visible:
@@ -758,13 +793,17 @@ class Viewer:
                 self.last_edit = str(error)
 
     def find_newcomer(self, frame):
-        entity = next((row for row in frame["entities"] if row["species"] == c.FOUNDER), None)
+        members = [row for row in frame["entities"] if row["species"] == c.FOUNDER]
+        entity = next((row for row in members if row["id"] > (self.selected or 0)),
+                      members[0] if members else None)
         self.tracked, self.mark_newcomers, self.detail_scroll = c.FOUNDER, True, 0
         if entity:
             self.selected, self.last_seen = entity["id"], entity
             self.last_seen_tick = frame["tick"]
             self.inspector = "organism"
             self.panel_visible = True
+            self.following = True
+            self.camera.scale = max(3., self.camera.scale)
             self.camera.center.update(entity["x"]*CELL, entity["y"]*CELL)
         else:
             self.inspector = "species"
@@ -864,7 +903,7 @@ class Viewer:
         return self.frame_cache
 
     def run(self, frames=None, highlights=(), session=None, passive=None, screenshot=None, replay_strategy=None,
-            start_tick=None, replay_delay=290):
+            start_tick=None, replay_delay=290, opening=None):
         clock = pg.time.Clock()
         self.current_session = session
         live = session is not None
@@ -877,6 +916,8 @@ class Viewer:
             self.tracked = "boar"
         decisions = [] if live else [event["tick"] for event in highlights if event["kind"] == "decision"]
         logged = [] if live else [event for event in highlights if event["kind"] == "decision"]
+        if not live:
+            opening = next((event for event in highlights if event["kind"] == "species_choice"), None)
         timeline_start, timeline_end = (session.start, session.end) if live else (ticks[0], ticks[-1])
         history = deque(maxlen=360)
         index = max(0, bisect_right(ticks, start_tick)-1) if not live and start_tick is not None else 0
@@ -914,7 +955,7 @@ class Viewer:
                             if not session.waiting:
                                 decisions.append(frame["tick"])
                                 observation = None
-                    last = describe(session.outcome)
+                    last = describe(session.outcome) or describe(opening)
                     if passive and session.outcome:
                         last += f" · matched passive {session.outcome.get('passive_after')}"
                     if not self.introduced:
@@ -935,6 +976,8 @@ class Viewer:
                 else:
                     seen = [event for event in highlights if event["tick"] <= frame["tick"]]
                     last = describe(seen[-1]) if seen else "Scrub the timeline to revisit an earlier population."
+                    if opening and frame["tick"] == opening["tick"]:
+                        last = describe(opening)
                     logged_index = bisect_right(decisions, frame["tick"]) - 1
                     strategy = logged[logged_index]["telemetry"]["strategy"] if logged_index >= 0 else replay_strategy
                     self.program = strategy if strategy in PROGRAMS else None
@@ -967,6 +1010,12 @@ class Viewer:
                         break
                     if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP, pg.MOUSEMOTION):
                         event = pg.event.Event(event.type, {**event.dict, "pos": self.logical_point(event.pos)})
+                    if self.hud and not live and event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
+                        for rect, key in ((PREVIOUS_YEAR, pg.K_PAGEUP), (NEXT_YEAR, pg.K_PAGEDOWN),
+                                          (EXIT_REPLAY, pg.K_ESCAPE), (FIT_MAP, pg.K_HOME)):
+                            if rect.collidepoint(event.pos):
+                                event = pg.event.Event(pg.KEYDOWN, key=key)
+                                break
                     if self.edit_open:
                         self.editor_event(event, session)
                         if self.frame_cache is None:
@@ -1089,6 +1138,9 @@ def describe(event):
         return ""
     if event.get("kind") == "extinction":
         return f"{c.SPECIES[event['species']].name} went extinct at tick {event['tick']} ({event['last_cause']})."
+    if event.get("kind") == "species_choice":
+        choice = event["choice"]
+        return f"Opening choice · {c.FOUNDER_SPECIES[choice['action']].spec.name} · {choice['justification']}"
     if event.get("kind") == "decision":
         choice = event["choice"]
         if choice["action"] == "invest":

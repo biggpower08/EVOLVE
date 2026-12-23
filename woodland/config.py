@@ -45,6 +45,36 @@ SPECIES = {
 }
 PATCHES = ("grass", "thorn", "glowcap")
 NATIVES = tuple(key for key in SPECIES if key != FOUNDER)
+
+
+@dataclass(frozen=True)
+class FounderSpecies:
+    spec: Species
+    sprite: str
+    cover: float
+    litter_yield: float
+    niche: str
+
+
+FOUNDER_SPECIES = {
+    "meadow_hare": FounderSpecies(
+        Species("Meadow hare", "#ffd28c", FOUNDER_COUNT, 1.25, 122, 14, .031, .77, ("grass",)),
+        "forager", .30, .05, "Fast grass grazer. Feeds in clearings and shelters at their edges."),
+    "bramble_boar": FounderSpecies(
+        Species("Bramble boar", "#f0ae82", FOUNDER_COUNT, .93, 163, 22, .028, .83, ("thorn",)),
+        "boar", .54, .08, "Slow browser with a longer life. Settles among fruiting thornbushes."),
+    "lantern_slug": FounderSpecies(
+        Species("Lantern slug", "#a8f4cc", FOUNDER_COUNT, .73, 137, 16, .025, .80, ("glowcap", "detritus")),
+        "slime", .75, .17, "Slow fungal feeder. Uses woodland litter and prefers dense cover."),
+}
+
+
+def species_spec(species, founder_species=None):
+    if species == FOUNDER and founder_species:
+        return FOUNDER_SPECIES[founder_species].spec
+    return SPECIES[species]
+
+
 TRAITS = ("speed", "maintenance", "sense", "water", "threshold", "ability")
 REPRODUCTION_COST = .38
 FEED_RANGE = .85

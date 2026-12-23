@@ -85,6 +85,37 @@ def warmup_window(seed, preset, out, assets):
         pg.display.quit()
         pg.font.quit()
 
+def species_window(observation, assets):
+    view, _ = desktop_surface(assets)
+    clock = pg.time.Clock()
+    buttons = {}
+    header(view, "Choose the introduced species", "Its diet, movement and habitat shape the experiment from the first year.")
+    for index, (key, choice) in enumerate(observation["choices"].items()):
+        x = 45+index*421
+        pg.draw.rect(view.screen, PANEL, (x, 181, 400, 300), border_radius=8)
+        view.screen.blit(view.assets.portrait(view.assets.founder_art(key), 76), (x+23, 200))
+        view.text(choice["label"], x+111, 217, font=view.section)
+        view.lines(choice["niche"], x+24, 307, 43, MUTED, 3)
+        buttons[key] = pg.Rect(x+24, 409, 351, 40)
+        view.button(buttons[key], f"Introduce {choice['label']}", True)
+    view.text("Esc returns without introducing a species", 45, 517, MUTED, view.small)
+    try:
+        while True:
+            view.present()
+            for event in pg.event.get():
+                if event.type == pg.QUIT or event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
+                    return None
+                if event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
+                    point = view.logical_point(event.pos)
+                    for key, rect in buttons.items():
+                        if rect.collidepoint(point):
+                            return key
+            clock.tick(30)
+    finally:
+        pg.display.quit()
+        pg.font.quit()
+
+
 def menu(assets=None, screenshot=None):
     from .__main__ import main
     atlas = assets or DEFAULT_ATLAS

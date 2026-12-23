@@ -290,13 +290,15 @@ class Session:
             "history": [{key: row[key] for key in ("population", "biomass", "causes", "carriers", "weather")}
                         for row in history[-20:]],
             "previous": self.outcome, "choices": options(self.world),
-            "founder_traits": list(c.TRAITS), "founder_foods": c.SPECIES[c.FOUNDER].diet,
+            "founder_traits": list(c.TRAITS), "founder_foods": c.species_spec(c.FOUNDER, self.world.founder_species).diet,
             "gene_means": genes, "mortality": dict(causes.most_common()),
             "population_delta": len(members) - history[0].get("opening", history[0]["population"]).get(c.FOUNDER, 0)
             if history else 0,
             "weather": asdict(self.world.weather), "evolutionary_budget": self.world.variant_slots,
             "world_size": [self.world.width, self.world.height],
         }
+        if self.world.founder_species:
+            result["founder_species"] = self.world.founder_species
         evolution = self.world.evolution
         if evolution:
             seasons = [event for row in history for event in row["weather"]]

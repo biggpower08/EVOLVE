@@ -18,7 +18,8 @@ TINTS = {"Spring": ("#729b7a", "#b2dcb1"), "Summer": ("#6e9e79", "#b8c699"),
          "Autumn": ("#9a8c5b", "#f0c583"), "Winter": ("#688599", "#b4c8e4")}
 MODE = {"FLEE": "move", "WATER": "move", "AVOID_SHORE": "move", "FORAGE": "move",
         "HUNT": "move", "STALK": "move", "EXPLORE": "move", "FEED": "feed",
-        "GLEAN": "feed", "SCAVENGE": "feed", "DRINK": "feed", "ATTACK": "attack"}
+        "GLEAN": "feed", "SCAVENGE": "feed", "DRINK": "feed", "ATTACK": "attack",
+        "GRAZE": "feed", "BROWSE": "feed", "SEEK_COVER": "move"}
 EDGES = ((0, -1, (0, 0, 16, 2)), (0, 1, (0, 14, 16, 2)),
          (-1, 0, (0, 0, 2, 16)), (1, 0, (14, 0, 2, 16)))
 
@@ -39,7 +40,7 @@ class Assets:
         for key in ("grass", "tree", "autumn_tree", "flower", "fern", "rock"):
             for ref in self.terrain[key]:
                 self.sprite(*ref)
-        for species in c.SPECIES:
+        for species in dict.fromkeys((*c.SPECIES, *self.creatures)):
             for action, frames in self.creatures[species].items():
                 if not frames:
                     raise ValueError(f"No frames for {species} {action}")
@@ -73,6 +74,9 @@ class Assets:
     def portrait(self, species, width=15):
         return self.styled(*self.creatures[species]["idle"][0], None, width)
 
+    def founder_art(self, key):
+        return key if key in self.creatures else c.FOUNDER_SPECIES[key].sprite
+
     @staticmethod
     @lru_cache(maxsize=512)
     def creature_outline(sprite, snowy):
@@ -82,9 +86,9 @@ class Assets:
         border.erase(mask, (1, 1))
         return border.to_surface(setcolor=color, unsetcolor=(0, 0, 0, 0))
 
-    def creature(self, row, animation, left, zoom=1.):
+    def creature(self, row, animation, left, zoom=1., sprite_species=None):
         action = MODE.get(row["action"], "idle")
-        animations = self.creatures[row["species"]]
+        animations = self.creatures[sprite_species or row["species"]]
         frames = animations.get(action, animations["idle"])
         speed_gene = row["genes"][0]
         width = 10 if speed_gene < .91 else 14 if speed_gene > 1.08 else 12

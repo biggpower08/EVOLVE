@@ -6,7 +6,8 @@ import pytest
 
 from woodland import config as c, evolution as evo
 from woodland.engine import World, digest
-from woodland.policy import EVOLUTION_STRATEGIES, apply, choose, decision, options, validate
+from woodland.policy import (EVOLUTION_STRATEGIES, Gemini, apply, choose, decision, introduction_observation,
+                             mock_transport, options, validate)
 from woodland.runs import Recorder, Session, decision_events, verify_recording
 
 
@@ -126,3 +127,42 @@ def test_offline_programs_and_replay(tmp_path):
         assert frames[len(frames)-1]["tick"] == world.tick
     finally:
         frames.close()
+
+
+def test_opening_species_choice_changes_habitat_and_behavior(tmp_path):
+    native = World(42)
+    opening = introduction_observation(native)
+    seen = []
+    for key, profile in c.FOUNDER_SPECIES.items():
+        world = World.restore(native.snapshot())
+        choice, telemetry = choose("python", opening, world.streams["strategy"],
+                                   lambda observation: decision(key, "Test the selected niche."))
+        assert choice["action"] == key and telemetry["error"] is None
+        world.introduce(species=choice["action"])
+        founders = [e for e in world.entities.values() if e.species == c.FOUNDER]
+        cells = {(int(e.x), int(e.y)) for e in founders}
+        assert len(cells) == len(founders) == c.FOUNDER_COUNT
+        assert all(world.walkable(*cell) for cell in cells)
+        cover_gap = sum(abs(world.tile(*cell).cover-profile.cover) for cell in cells)/len(cells)
+        assert cover_gap < .15
+        seen.append(cells)
+        world = World.restore(world.snapshot())
+        assert world.frame()["founder_species"] == key
+        path = tmp_path / key
+        actions = set()
+        foods = set()
+        with Recorder(path, world, 42, "passive") as recorder:
+            for _ in range(24):
+                recorder.advance()
+                for entity in world.entities.values():
+                    if entity.species == c.FOUNDER:
+                        actions.add(entity.action)
+                        target = world.entities.get(entity.target)
+                        if target and entity.action in ("FORAGE", "BROWSE", "GRAZE"):
+                            foods.add(target.species)
+        assert actions & {"REST", "SEEK_COVER"}
+        assert foods and foods <= set(profile.spec.diet)
+        assert verify_recording(path) == digest(world.snapshot())
+    assert seen[0] != seen[1] != seen[2]
+    choice, telemetry = choose("mock", opening, Random(0), Gemini("synthetic", transport=mock_transport))
+    assert choice["action"] in c.FOUNDER_SPECIES and telemetry["api_calls"] == 0 and telemetry["error"] is None

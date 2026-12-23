@@ -12,7 +12,7 @@ import sys
 
 from . import config as c, evolution as evo
 from .engine import World
-from .policy import EVOLUTION_STRATEGIES, Gemini, STRATEGIES, mock_transport
+from .policy import EVOLUTION_STRATEGIES, Gemini, STRATEGIES, choose, decision, introduction_observation, mock_transport
 from .runs import (
     Recorder, Session, compare, load_snapshot, native_start, recorded_human, simulate, verify_recording, write_json,
 )
@@ -69,6 +69,7 @@ def parser():
     experiment = sub.add_parser("experiment", help="watch a selected controller run an experiment")
     live_arguments(experiment)
     experiment.set_defaults(controller="heuristic", automatic=True)
+    experiment.add_argument("--headless", action="store_true", help="record an offline automated experiment without a window")
     sandbox = sub.add_parser("sandbox", help="edit and save an unrestricted, unscored woodland")
     live_arguments(sandbox)
     sandbox.add_argument("--introduce", action="store_true", help="introduce the population immediately")
@@ -174,11 +175,14 @@ def run_live(args, output):
     preset = c.Preset(preset.warmup, args.interval or preset.interval, args.decisions or preset.decisions, False)
     if not 0 <= args.budget <= 100:
         raise ValueError("Evolutionary budget must be between 0 and 100")
+    headless = getattr(args, "headless", False)
+    if headless and (args.controller in ("human", "gemini") or args.screenshot):
+        raise ValueError("Headless experiments require an offline automated controller and produce a recording")
     adapters = setup_adapters(args, [args.controller]) if args.controller != "human" else {}
     assets = args.assets or DEFAULT_ATLAS
     if args.command != "sandbox":
         print(f"  Native warm-up | {preset.warmup} years")
-        if args.screenshot:
+        if args.screenshot or headless:
             world, warmup, failures = native_start(args.seed, preset, output / "warmup")
         else:
             from .desktop import warmup_window
@@ -188,14 +192,41 @@ def run_live(args, output):
             world, warmup, failures = result
         write_json(output / "eligibility.json", {"scored": False, "warmup_failures": failures})
         world.variant_slots = args.budget
-        world.introduce(args.founders)
-        print(f"  Introduction | {args.founders} newcomers | {args.controller} | unscored")
+        observation = introduction_observation(world)
+        if args.controller == "human" and not args.screenshot:
+            from .desktop import species_window
+            species = species_window(observation, assets)
+            if species is None:
+                return
+            selection = decision(species, "Player selected this species for introduction.")
+            telemetry = {"strategy": "human", "source": "local", "api_calls": 0, "error": None,
+                         "billed_usd": 0., "estimated_usd": 0.}
+        else:
+            controller = "passive" if args.controller == "human" else args.controller
+            selection, telemetry = choose(controller, observation, world.streams["strategy"], adapters.get(controller))
+        species = selection["action"]
+        world.introduce(args.founders, species=species)
+        label = c.FOUNDER_SPECIES[species].spec.name
+        print(f"  Opening choice | {args.controller} chose {label} | {selection['justification']}")
         state = world.snapshot()
         arm_name = "experiment-passive" if args.controller == "passive" else args.controller
         with ExitStack() as stack:
             sessions = [Session(stack.enter_context(Recorder(output / arm, World.restore(state), args.seed, arm)),
                                 preset, warmup) for arm in (arm_name, "passive")]
-            return play(*sessions, args.seed, assets, args.controller, adapters, args.automatic, args.screenshot)
+            for session in sessions:
+                recorder = session.recorder
+                cumulative = recorder.cost(telemetry) if recorder.strategy == arm_name else None
+                recorder.event("species_choice", choice=selection, observation=observation,
+                               telemetry=telemetry, cumulative=cumulative, matched=recorder.strategy != arm_name)
+            if headless:
+                session, passive = sessions
+                while not session.finished:
+                    if session.waiting:
+                        session.auto(args.controller, adapters.get(args.controller))
+                    session.advance(passive)
+                return
+            return play(*sessions, args.seed, assets, args.controller, adapters, args.automatic, args.screenshot,
+                        opening={"kind": "species_choice", "choice": selection})
     resume, seed, path = args.resume, args.seed, output
     while True:
         checkpoint = json.loads(resume.read_text(encoding="utf-8")) if resume else None

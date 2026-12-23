@@ -32,6 +32,10 @@ The menu opens Sandbox, Human Experiment, Automated Experiment, Strategy Compari
 
 Before launching, the menu lets you set the seed, starting population, intervention interval, decision count and newborn budget. The duration is the interval multiplied by the decision count. Sandbox and interactive experiments are unscored. Ranked comparisons use the standard locked protocol.
 
+In new experiments, the opening choice selects the introduced species before it enters the woodland. **Human Experiment** offers a choice among meadow hare (grass clearings), bramble boar (thorn thickets) and lantern slug (fungi and litter under canopy). **Automated Experiment** gives the same choices and observed food availability to the selected controller. Trusted Python policies receive `phase="choose_species"` for this opening decision. The matched passive arm gets the same founders, and the recording saves the choice and its justification. Founders enter near their food and cover, seek shelter when their needs are met, and rest to conserve energy.
+
+In PowerShell, run the same experiment without a window using `& $py -m woodland experiment --headless --controller mock --interval 1`. This uses a synthetic model response. Ranked comparisons and prior tournament replays use their original fixed-founder protocol.
+
 Scroll to zoom toward the cursor, drag to pan and press **Home** to fit the world. Click organisms to inspect them. Click again to cycle overlapping individuals. Click a census row for species statistics and press **V** to highlight that species on the map. **Tab** collapses the inspector and sidebar, and **G** toggles the population graph under the map. **F** follows the selected organism, **N** locates a newcomer, **Shift+N** toggles newcomer markers, **I** opens or closes inspection, and **O** cycles optional ecology overlays, including Sense and Targets. **Space** pauses, **Right** steps, **H** hides the interface, and **F11** toggles fullscreen.
 
 Organism details include health, energy and water bars, genetic attributes compared with founder values, inherited variant markings, reproductive state and current behavior when recorded. Select an organism or a census row to plot that species. Species details use the latest complete year at the displayed tick. In older recordings, fields such as destination, mutation provenance and age at death may be unavailable. Older 40×28 worlds retain their original dimensions and rules.
@@ -155,6 +159,8 @@ In the game, choose **Strategy Library** from the main menu or open a specific t
 ```
 
 Pick a condition, strategy and seed. Click a decision number to inspect its justification. Click the **year beneath it** to start playback there. **Watch full run** plays from the beginning, and **Inspect this decision** opens paused at the selected round. A progress indicator shows the first time detailed frames are prepared. The completed 20-year tournament has a detailed replay reconstructed at every simulation tick from its saved decisions. Use **Space** to play or pause, **←/→** to step, and **PgUp/PgDn** to jump between decisions. Click an animal to see its behavior and target, then press **F** to follow it. **Esc** returns to the library. For recordings longer than 20 years, the full run uses its saved viewpoint frames and the selected-round replay reconstructs up to 1,200 frames across that interval.
+
+Replay controls below the map jump between decisions, fit the whole map, or return to the library. **Next newcomer** cycles through living newcomers and zooms in to follow each one. The selected animal has a name and an activity label directly on the map.
 
 ## License
 

@@ -5,6 +5,7 @@ The game code and original Woodland Lab sprites use the repository’s MIT licen
 | Bundled artwork | Creator | Version and license | Use |
 | --- | --- | --- | --- |
 | [Woodland wildlife](woodland/artwork/wildlife.png) | Woodland Lab | MIT | Creatures, living patches, trees, rocks and flowers |
+| [Founder species](woodland/artwork/founder-species.png) | Woodland Lab | MIT | Meadow hare, bramble boar and lantern slug |
 | [Tiny Town](https://kenney.nl/assets/tiny-town) | Kenney | 1.1, CC0 1.0 | Ground and ferns in default atlas cells 18–21, indexed from zero |
 | [Tiny Dungeon](https://kenney.nl/assets/tiny-dungeon) | Kenney | 1.0, CC0 1.0 | Earlier sprite pack retained for custom atlases |
 | [1-Bit Pack](https://kenney.nl/assets/1-bit-pack) | Kenney | CC0 1.0 | Earlier sprite pack retained for custom atlases |

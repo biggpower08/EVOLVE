@@ -86,6 +86,7 @@ class World:
         self.width, self.height = self.rules.size if self.rules else (c.WIDTH, c.HEIGHT)
         self.variant_slots = c.VARIANT_SLOTS
         self.evolution = None
+        self.founder_species = None
         self.sandbox = False
         self.weather_override = {}
         self.override_until = 0
@@ -163,17 +164,18 @@ class World:
 
     def maturity(self, species):
         scale = self.rules.generation_scale if self.rules and species not in c.PATCHES else 1.
-        return round(c.SPECIES[species].maturity * scale)
+        return round(c.species_spec(species, self.founder_species).maturity * scale)
 
     def lifespan(self, species):
         scale = self.rules.generation_scale if self.rules and species not in c.PATCHES else 1.
         if self.rules and species in PREDATORS:
             scale *= self.rules.carnivore_lifespan
-        return int(c.SPECIES[species].lifespan * scale)
+        return int(c.species_spec(species, self.founder_species).lifespan * scale)
 
-    def spaced_cells(self, count, reserved):
-        cells = self.land.copy()
-        self.life.shuffle(cells)
+    def spaced_cells(self, count, reserved, cells=None):
+        if cells is None:
+            cells = self.land.copy()
+            self.life.shuffle(cells)
         selected = []
         for x, y in cells:
             if (x, y) not in reserved:
@@ -239,12 +241,27 @@ class World:
                   variant=entity.variant, x=x, y=y, **details)
         return entity
 
-    def introduce(self, count=c.FOUNDER_COUNT):
-        if any(entity.species == c.FOUNDER for entity in self.entities.values()):
+    def introduce(self, count=c.FOUNDER_COUNT, *, species=None):
+        if self.founder_species or any(entity.species == c.FOUNDER for entity in self.entities.values()):
             raise ValueError("Founders already present")
         if type(count) is not int or not 1 <= count <= len(self.land):
             raise ValueError("Founder count must fit the walkable terrain")
-        cells = self.spaced_cells(count, set()) if self.rules and self.rules.feedback else self.life.sample(self.land, count)
+        if species is not None:
+            if species not in c.FOUNDER_SPECIES or not self.rules or not self.rules.feedback:
+                raise ValueError("Founder species requires a supported species and feedback ecology")
+            profile = c.FOUNDER_SPECIES[species]
+            food = [(e.x-.5, e.y-.5) for e in self.entities.values() if e.species in profile.spec.diet]
+            occupied = {(int(e.x), int(e.y)) for e in self.entities.values() if e.species not in c.PATCHES}
+            def suitability(cell):
+                x, y = cell
+                distance_to_food = min(((x-fx)**2+(y-fy)**2 for fx, fy in food), default=0.)
+                cover_gap = abs(self.tile(x, y).cover-profile.cover)
+                return cell in occupied, cover_gap + .035*distance_to_food
+            cells = self.spaced_cells(count, set(), sorted(self.land, key=suitability))
+            self.founder_species = species
+        else:
+            cells = (self.spaced_cells(count, set()) if self.rules and self.rules.feedback
+                     else self.life.sample(self.land, count))
         for x, y in cells:
             founder = self.spawn(c.FOUNDER, x + .5, y + .5)
             founder.age = self.maturity(c.FOUNDER)
@@ -353,7 +370,7 @@ class World:
         return self.evolution.behavior if self.evolution and animal.species == c.FOUNDER else {}
 
     def movement_speed(self, animal):
-        speed = c.SPECIES[animal.species].speed * animal.genes[0]
+        speed = c.species_spec(animal.species, self.founder_species).speed * animal.genes[0]
         if animal.species == "beetle":
             speed /= 1 + c.SPECIES["beetle"].ability * animal.genes[5]
         variant = self.effects(animal)
@@ -704,6 +721,8 @@ class World:
             state.update(width=self.width, height=self.height)
         if self.evolution:
             state["evolution"] = asdict(self.evolution)
+        if self.founder_species:
+            state["founder_species"] = self.founder_species
         return state
 
     @classmethod
@@ -720,6 +739,10 @@ class World:
         world.sandbox = state.get("sandbox", False)
         world.variant_slots = state.get("variant_slots", c.VARIANT_SLOTS)
         world.evolution = None
+        world.founder_species = state.get("founder_species")
+        if world.founder_species is not None and (
+                world.founder_species not in c.FOUNDER_SPECIES or not world.rules or not world.rules.feedback):
+            raise ValueError("Unsupported founder species or ecology")
         if state["version"] == c.EVOLUTION_VERSION:
             world.evolution = evo.Evolution(**deepcopy(state["evolution"]))
             if not world.rules or not world.rules.feedback or world.evolution.scenario not in evo.SCENARIOS:
@@ -745,6 +768,8 @@ class World:
                  "size": [self.width, self.height]}
         if self.rules:
             frame["detritus"] = round(sum(tile.detritus for tile in self.tiles if not tile.water), 2)
+        if self.founder_species:
+            frame["founder_species"] = self.founder_species
         if resources:
             frame["resources"] = [[round(tile.moisture, 3), round(tile.detritus, 3)] for tile in self.tiles]
         return frame
