@@ -379,8 +379,8 @@ class Viewer:
             size_factor = c.DISPLAY_SIZE.get(species, 1.)
             if species == c.FOUNDER and founder_key:
                 size_factor = c.DISPLAY_SIZE.get(founder_key, 1.)
-            minimum = size_factor*1.45 if self.spectator else .54
-            growth = 1.55 if self.spectator else 1.28
+            minimum = size_factor*1.55 if self.spectator else .54
+            growth = 1.65 if self.spectator else 1.28
             sprite_zoom = max(minimum, scale*growth*size_factor) if animal else scale
             if chosen and animal:
                 sprite_zoom = max(1.20*min(1., size_factor), sprite_zoom*1.10 if self.spectator else sprite_zoom)
