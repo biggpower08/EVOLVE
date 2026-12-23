@@ -18,7 +18,8 @@ import pygame as pg
 
 from . import config as c
 from .art import Assets, Camera, CELL, DEFAULT_ATLAS, Landscape, REGION_TINTS, inverse_color, status_icon, status_bars
-from .inspection import family, organism_details, regional_census, regional_events, species_details, traits_text
+from .inspection import (TrailPoint, family, organism_details, regional_census, regional_events,
+                         species_details, trail_moments, traits_text)
 from .policy import DIRECTIONS, METRICS, PROGRAMS, Gemini, Program, choose, decision, mock_transport
 from .sandbox import Sandbox, sandbox_command
 
@@ -53,6 +54,8 @@ REGION_EVENT_KINDS = (("birth", "Births"), ("hunt", "Hunts"), ("death", "Deaths"
 OVERLAYS = ("Off", "Sense", "Targets", "Food web", "Resources", "Moisture", "Density", "Variants", "Species")
 DETAILS = pg.Rect(1206, 117, 98, 27)
 FOLLOW_ANIMAL = pg.Rect(1178, 740, 126, 29)
+TRAIL_LENGTH = 48
+TRAIL_COLORS = {"crossing": "#8aced7", "food": "#f2bd72"}
 EXTERNAL_PROGRAMS = {"python": Program("Python Strategy", "Local", "Runs the trusted strategy selected before launch."),
                      "gemini": Program("Gemini", "Live", "Sends the recorded observation to the opted-in model.")}
 
@@ -127,6 +130,8 @@ def replay(path, screenshot=None, assets=DEFAULT_ATLAS, *, archive=None, start_t
                 highlights.append(event)
             elif kind in ("birth", "death", "hunt", "attack") and not c.is_patch(event["species"], founder_key):
                 viewer.life_events.setdefault(event["tick"], []).append(event)
+            elif kind == "feed" and event["food"] in c.SPECIES and not c.is_patch(event["food"], founder_key):
+                viewer.prey_meals.add((event["id"], event["tick"]))
         if viewer.landscape.regional:
             viewer.region_events = regional_events(viewer.life_events, frames, viewer.landscape.region_at)
         viewer.yearly = json.loads((path / "yearly.json").read_text(encoding="utf-8"))
@@ -193,6 +198,12 @@ class Viewer:
         self.census_species_rows = {}
         self.legend_species = None
         self.highlight_hits = {}
+        self.trail_animal = None
+        self.trail_samples = {}
+        self.trail_points = []
+        self.trail_moments = []
+        self.trail_hits = []
+        self.prey_meals = set()
         self.sorted_frame = None
         self.sorted_entities = ()
         self.entities_by_id = {}
@@ -460,6 +471,11 @@ class Viewer:
             pg.draw.circle(self.screen, BG, center, radius+1, 3)
             pg.draw.circle(self.screen, color, center, radius, 2)
         self.screen.blits(animal_bars, doreturn=False)
+        self.trail_hits.clear()
+        showing_trail = self.spectator and self.following and self.trail_points
+        if showing_trail:
+            last = self.trail_points[-1]
+            self.draw_trail(rect, self.draw_positions.get(self.selected, (last.x, last.y)))
         if scale >= .75:
             flash = min(1., (perf_counter()-self.position_since)/.16)
             for event in self.life_events.get(frame["tick"], ()):
@@ -506,8 +522,85 @@ class Viewer:
         self.species_key_rows.clear()
         if self.hud and self.show_species_key:
             self.draw_species_key(frame, rect)
+        if self.hud and showing_trail:
+            self.draw_trail_key(rect)
         self.screen.set_clip(saved_clip)
         pg.draw.rect(self.screen, LINE, rect, 1)
+
+    def update_trail(self, frames, index):
+        if self.trail_animal != self.selected:
+            self.trail_animal = self.selected
+            self.trail_samples.clear()
+        start = max(0, index-TRAIL_LENGTH+1)
+        for old in tuple(self.trail_samples):
+            if old < start or old > index:
+                del self.trail_samples[old]
+        missing = [i for i in range(index, start-1, -1) if i not in self.trail_samples]
+        # Backfill a few frames at a time so choosing an animal or seeking does not block playback.
+        for i in missing[:4]:
+            sample = frames[i]
+            row = next((row for row in sample["entities"] if row["id"] == self.selected), None)
+            if row and not c.is_patch(row["species"], sample.get("founder_species")):
+                x, y = row["x"], row["y"]
+                action = "FEED" if (row["id"], sample["tick"]) in self.prey_meals else row["action"]
+                self.trail_samples[i] = TrailPoint(i, sample["tick"], x, y, self.landscape.region_at(x, y),
+                                                   action, row.get("target"))
+            else:
+                self.trail_samples[i] = None
+        self.trail_points = [self.trail_samples[i] for i in range(start, index+1)
+                             if self.trail_samples.get(i) is not None]
+        self.trail_moments = trail_moments(self.trail_points)
+
+    def draw_trail(self, rect, position):
+        old = None
+        end = None
+        for point in self.trail_points:
+            screen = self.camera.screen((point.x*CELL, point.y*CELL), rect)
+            if old is not None and point.index == old.index+1:
+                pg.draw.line(self.screen, "#223e37", end, screen, 4)
+                pg.draw.line(self.screen, "#96cbb5", end, screen, 2)
+            old, end = point, screen
+        if end is not None:
+            pg.draw.line(self.screen, "#96cbb5", end, self.camera.screen(
+                (position[0]*CELL, position[1]*CELL), rect), 2)
+        if not self.hud:
+            return
+        for moment in self.trail_moments[-12:]:
+            point, kind, _ = moment
+            x, y = self.camera.screen((point.x*CELL, point.y*CELL), rect)
+            offset = -7 if kind == "crossing" else 7
+            center = (round(x+offset), round(y-12))
+            if not rect.collidepoint(center):
+                continue
+            pg.draw.line(self.screen, TRAIL_COLORS[kind], (x, y), center, 1)
+            pg.draw.circle(self.screen, BG, center, 7)
+            if kind == "crossing":
+                cx, cy = center
+                pg.draw.polygon(self.screen, TRAIL_COLORS[kind], ((cx,cy-5),(cx+5,cy),(cx,cy+5),(cx-5,cy)))
+            else:
+                pg.draw.circle(self.screen, TRAIL_COLORS[kind], center, 4)
+            hit = pg.Rect(0, 0, 15, 15)
+            hit.center = center
+            self.trail_hits.insert(0, (hit, moment))
+
+    def draw_trail_key(self, rect):
+        moments = self.trail_moments[-3:]
+        if not moments:
+            return
+        if all(kind != "food" for _, kind, _ in moments):
+            meal = next((moment for moment in reversed(self.trail_moments) if moment[1] == "food"), None)
+            if meal:
+                moments = [meal, *moments[-2:]]
+        panel = pg.Rect(rect.x+13, rect.bottom-43-24*len(moments), 233, 30+24*len(moments))
+        pg.draw.rect(self.screen, BG, panel, border_radius=6)
+        pg.draw.rect(self.screen, LINE, panel, 1, border_radius=6)
+        self.text("Recent trail · click to replay", panel.x+8, panel.y+8, MUTED, self.small)
+        for i, moment in enumerate(moments):
+            point, kind, label = moment
+            row = pg.Rect(panel.x+6, panel.y+25+i*24, panel.w-12, 22)
+            pg.draw.rect(self.screen, PANEL, row, border_radius=4)
+            self.text(f"{label} · {point.tick:,}", row.x+6, row.y+3, TRAIL_COLORS[kind], self.small)
+            self.trail_hits.insert(0, (row, moment))
 
     def draw_map_key(self, rect):
         labels = (*self.landscape.region_labels, "Water")
@@ -1308,6 +1401,8 @@ class Viewer:
             while self.running:
                 self.animation += 1
                 frame = self.live_frame(session) if live else frames[index]
+                if not live and self.spectator and self.following and self.selected is not None:
+                    self.update_trail(frames, index)
                 motion = None
                 if not live and not self.paused:
                     target = index+self.playback_direction
@@ -1428,6 +1523,16 @@ class Viewer:
                         if species:
                             self.legend_species = None if self.legend_species == species else species
                             self.tracked = species
+                            continue
+                        moment = next((moment for hit, moment in self.trail_hits if hit.collidepoint(event.pos)), None)
+                        if self.following and moment:
+                            point = moment[0]
+                            index = max(0, point.index-2)
+                            while index < point.index and self.trail_samples.get(index) is None:
+                                index += 1
+                            self.paused, self.playback_direction, self.speed = False, 1, 0
+                            self.focused_event = None
+                            elapsed, step = 0, 0
                             continue
                         for rect, key in ((REWIND, pg.K_j), (FAST_FORWARD, pg.K_l),
                                           (EXIT_REPLAY, pg.K_ESCAPE), (FIT_MAP, pg.K_HOME),

@@ -8,7 +8,7 @@ import pytest
 from woodland import config as c, evolution as evo
 from woodland.ecology import animal_step, biome_tiles
 from woodland.engine import World, digest
-from woodland.inspection import regional_census, regional_events
+from woodland.inspection import TrailPoint, regional_census, regional_events, trail_moments
 from woodland.policy import (EVOLUTION_STRATEGIES, Gemini, apply, choose, decision, introduction_observation,
                              mock_transport, options, validate)
 from woodland.runs import Recorder, Session, decision_events, verify_recording
@@ -286,3 +286,17 @@ def test_amphibious_species_swim_between_banks_and_other_animals_stay_on_land():
             animal_step(world, creature, (), Counter({species: 1}), set())
         assert world.walkable(creature.x, creature.y) and creature.hydration == 1.
         assert (creature.x-bank[0])**2+(creature.y-bank[1])**2 < 1.
+
+
+def test_trail_marks_region_changes_and_feeding_without_inventing_gaps():
+    points = [
+        TrailPoint(3, 43, 0., 1., "Wetland", "SWIM", None),
+        TrailPoint(4, 44, 1., 1., "Snowfield", "FORAGE", 7),
+        TrailPoint(5, 45, 2., 1., "Snowfield", "BROWSE", 7),
+        TrailPoint(6, 46, 2., 1., "Snowfield", "FEED", 7),
+        TrailPoint(9, 49, 3., 1., "Forest", "FEED", 9),
+    ]
+    assert trail_moments(points) == [
+        (points[1], "crossing", "Entered Snowfield"),
+        (points[2], "food", "Found food"),
+    ]

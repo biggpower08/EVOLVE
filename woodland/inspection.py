@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 from statistics import mean
+from typing import NamedTuple
 
 from . import config as c
 from .engine import PREDATORS
@@ -203,3 +204,30 @@ def regional_events(life_events, frames, region_at):
                 kind = "hunt" if event["kind"] == "attack" else event["kind"]
                 indexed[name, kind].append(event)
     return indexed
+
+
+class TrailPoint(NamedTuple):
+    index: int
+    tick: int
+    x: float
+    y: float
+    region: str | None
+    action: str
+    target: int | None
+
+
+FEEDING_ACTIONS = frozenset(("FEED", "GRAZE", "BROWSE", "GLEAN", "SCAVENGE"))
+
+
+def trail_moments(points):
+    """Identify changes between adjacent saved samples of one animal."""
+    moments = []
+    for before, after in zip(points, points[1:]):
+        if after.index != before.index + 1:
+            continue
+        if before.region and after.region and before.region != after.region:
+            moments.append((after, "crossing", f"Entered {after.region}"))
+        if after.action in FEEDING_ACTIONS and (
+                before.action not in FEEDING_ACTIONS or before.target != after.target):
+            moments.append((after, "food", "Found food"))
+    return moments

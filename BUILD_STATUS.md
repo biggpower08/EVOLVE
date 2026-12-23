@@ -179,3 +179,9 @@ Species rows in the regional and field censuses share the Species key highlight.
 Slime and Lantern slug can swim in new spectator runs. They slow down and rehydrate in water, carry their destination across the channel, and return to land before breeding. Boars and other land species still require dry terrain. The crossing test exercised both swimmers and a boar. The seed 5 sample recorded Slime swimming, retained all nine natives, and reproduced its final hash. The earlier seed 5 recording also reproduced.
 
 **PONYTAIL RESULT.** Swimming reuses the current movement, destination, and action fields with a versioned ecology preset. Census rows reuse the viewer's existing species filter.
+
+### Followed-animal trails
+
+The spectator draws a trail from the animal's last 48 saved samples. Recorded biome changes and feeding starts are clickable on the map and in the recent trail. A jump replays from two samples before the marked moment at normal speed with the same animal selected. Desktop input testing replayed Slime 243 crossing into the Snowfield and finding food, and the recording still reproduced its final hash.
+
+**PONYTAIL RESULT.** A bounded, in-memory trail derives from the existing frame archive. Marker playback uses the existing frame index and follow camera. The log and simulation stay unchanged.
