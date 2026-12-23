@@ -25,8 +25,9 @@ REGION_TINTS = {
     "Snowfield": ("#a0b9c8", "#dde8eb"),
     "Forest": ("#315d43", "#709269"),
 }
-MODE = {"FLEE": "move", "WATER": "move", "AVOID_SHORE": "move", "FORAGE": "move",
-        "HUNT": "move", "STALK": "move", "EXPLORE": "move", "PATROL": "move", "FEED": "feed",
+MODE = {"FLEE": "move", "BOLT": "move", "WATER": "move", "AVOID_SHORE": "move", "FORAGE": "move",
+        "HUNT": "move", "STALK": "move", "LUNGE": "attack", "INTERCEPT": "move", "TERRITORY": "move",
+        "EXPLORE": "move", "PATROL": "move", "FEED": "feed",
         "GLEAN": "feed", "SCAVENGE": "feed", "ROOT": "feed", "DRINK": "feed", "ATTACK": "attack",
         "GRAZE": "feed", "BROWSE": "feed", "SEEK_COVER": "move", "REGROUP": "move", "SWIM": "move"}
 EDGES = ((0, -1, (0, 0, 16, 2)), (0, 1, (0, 14, 16, 2)),

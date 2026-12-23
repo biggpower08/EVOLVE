@@ -386,6 +386,38 @@ def test_drake_saves_its_costly_heat_until_it_can_finish_a_hunt():
     assert strikes == [.45, .74]
 
 
+def test_drake_seeks_breeding_space_from_an_adult_rival():
+    world = World(5, c.HUNTING_ECOLOGY)
+    x, y = next((x+.5, y+.5) for x, y in world.land
+                if world.land_route(x+.5, y+.5, x+4.5, y+.5))
+    drake = world.spawn("drake", x+2, y)
+    rival = world.spawn("drake", x+4, y)
+    world.tile(drake.x, drake.y).moisture = .7
+    world.tile(x+1, y).moisture = .7
+    drake.age = rival.age = world.maturity("drake")
+    drake.energy, drake.satiety = .95, 12
+    counts = Counter({"drake": 2})
+    world.life.random = lambda: 0.
+    animal_step(world, drake, (rival,), counts, set())
+    assert drake.action == "TERRITORY" and drake.x < x+2 and counts["drake"] == 2
+    animal_step(world, drake, (), counts, set())
+    assert drake.action == "REPRODUCE" and counts["drake"] == 3
+
+
+def test_basilisk_ambushes_from_cover_before_lunging():
+    world = World(5, c.HUNTING_ECOLOGY)
+    x, y = next((x+.5, y+.5) for x, y in world.land
+                if world.tile(x, y).cover > .66 and world.land_route(x+.5, y+.5, x+3.5, y+.5))
+    basilisk = world.spawn("basilisk", x, y)
+    beetle = world.spawn("beetle", x+3, y)
+    counts = Counter({"basilisk": 1, "beetle": 25})
+    world.life.random = lambda: 0.
+    animal_step(world, basilisk, (beetle,), counts, set())
+    assert basilisk.action == "AMBUSH" and basilisk.x == x and basilisk.target == beetle.id
+    animal_step(world, basilisk, (beetle,), counts, set())
+    assert basilisk.action == "LUNGE" and basilisk.x > x+1 and basilisk.target == beetle.id
+
+
 def test_trail_marks_region_changes_and_feeding_without_inventing_gaps():
     points = [
         TrailPoint(3, 43, 0., 1., "Wetland", "SWIM", None),

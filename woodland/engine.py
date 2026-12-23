@@ -214,6 +214,8 @@ class World:
         cover = habitats[species]
         if self.ecology in c.FOOD_WEB_ECOLOGIES and species == "basilisk":
             cover = .64  # Ambushes near the forest edge, where its prey passes.
+        if self.ecology == c.HUNTING_ECOLOGY and species == "drake":
+            cover = .42  # Open hunting grounds near the river rather than the dry interior.
         cells = self.land.copy()
         self.life.shuffle(cells)
         cells.sort(key=lambda p: abs(self.tile(*p).cover-cover) > .14)
@@ -405,6 +407,13 @@ class World:
         speed = c.species_spec(animal.species, self.founder_species).speed * animal.genes[0]
         if animal.species == "beetle":
             speed /= 1 + c.SPECIES["beetle"].ability * animal.genes[5]
+        if self.ecology == c.HUNTING_ECOLOGY:
+            if animal.action == "BOLT":
+                speed *= 1.28
+            if animal.action == "INTERCEPT":
+                speed *= 1.18
+            if animal.action == "LUNGE":
+                speed *= 1.65 if animal.species == "drake" else 1.30
         variant = self.effects(animal)
         speed *= variant.speed
         if self.evolution and animal.species == c.FOUNDER:
@@ -495,7 +504,7 @@ class World:
                        and distance(predator, other) < 3 for other in neighbors)
             damage += strength * pack / (pack + 2)
         use_heat = species == "drake" and (rules or predator.cooldown == 0) and predator.energy > .13
-        if use_heat and self.ecology == c.REFUGE_ECOLOGY:
+        if use_heat and self.ecology in c.REFUGE_ECOLOGIES:
             armor = 1 + c.SPECIES["beetle"].ability * prey.genes[5] if prey.species == "beetle" else 1.
             defense = self.effects(prey).damage if prey.invested else 1.
             # Use heat when it can shorten a hunt. Normal strikes build toward that opening.

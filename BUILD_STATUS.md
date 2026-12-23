@@ -293,3 +293,13 @@ Copy-Item runs/refuge-heat-challenge-50 runs/refuge-100-challenge -Recurse
 & .\.venv\Scripts\python.exe -m woodland calibrate --seeds 1601,1723,1847,1973 --ecologies food_web_refuges --years 100 --jobs 4 --resume --out runs/refuge-100-heldout
 & .\.venv\Scripts\python.exe -m woodland calibrate --seeds 211,1301,593,947 --ecologies food_web_refuges --years 100 --jobs 4 --resume --out runs/refuge-100-challenge
 ```
+
+## Active hunts and breeding territories
+
+The `food_web_hunting` pilot gives basilisks a pause in cover before a lunge, wolves an interception move toward a fleeing animal's destination, and drakes a stalk and short, costly burst. Adult drakes move away from nearby rivals before breeding. Drake hunting grounds start near open river terrain, and hungry drakes can hunt exposed slime there. Dense forest blocks drakes from pursuing beetles and basilisks. Beetles can locate food farther away and draw down finite litter fungi in suitable cover. Boar react to targeted pursuits with an initial escape burst.
+
+A two-year seed 211 recording logged 119 wolf interception ticks, four basilisk ambush ticks, 188 drake stalking ticks, 47 drake lunge ticks, and 21 drake territory ticks. Those are individual animal-ticks. The viewer shows the action and named target, with an optional target overlay. The recording reproduced its final hash `dd42d00f56f4`.
+
+Starting the new rules at seed 211's original year-50 checkpoint left two boar already near the end of their lives. Both aged out at the original ticks. Fresh runs on the same terrain seeds are necessary to test whether the behavior prevents that bottleneck earlier in the run.
+
+Fresh headless runs on the same eight terrain seeds reached year 100. Six retained nine thriving species, compared with four with `food_web_refuges`. Seed 211's boar grew from 22 at year 50 to 34 at year 100 with 1.023 births per death in the final window. The mean drake population across the eight runs during years 51–100 fell from 16.675 to 12.355. Armored beetle and basilisk still disappeared on seeds 593 and 1847, so this pilot fell short of the 500-year gate.

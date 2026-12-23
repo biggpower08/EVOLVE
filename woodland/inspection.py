@@ -5,7 +5,7 @@ from statistics import mean
 from typing import NamedTuple
 
 from . import config as c
-from .ecology import sense_radius
+from .ecology import PURSUIT_ACTIONS, sense_radius
 from .engine import PREDATORS
 
 BEHAVIOR = {
@@ -15,6 +15,7 @@ BEHAVIOR = {
     "DORMANT": "Suppresses metabolism when moisture or substrate is scarce",
     "RECRUIT": "A mature patch spread to a nearby habitat",
     "FLEE": "Detected a nearby predator",
+    "BOLT": "Makes an initial escape burst at an energy cost",
     "DRINK": "Rehydrates at the shore",
     "WATER": "Seeks the nearest shore as hydration falls",
     "AVOID_SHORE": "Avoids a recently remembered danger location",
@@ -25,7 +26,11 @@ BEHAVIOR = {
     "ROOT": "Roots for invertebrates in woodland litter when plants are out of reach",
     "FORAGE": "Moves toward edible vegetation or fungi",
     "HUNT": "Tracks prey selected by perception and appetite",
-    "STALK": "Stays near prey during combat recovery",
+    "STALK": "Tracks prey while closing in or waiting to strike again",
+    "AMBUSH": "Waits in cover for a chance to strike the tracked prey",
+    "LUNGE": "Spends energy to close the final gap to prey",
+    "INTERCEPT": "Cuts toward the direction a fleeing animal is headed",
+    "TERRITORY": "Moves away from another adult drake before breeding",
     "ATTACK": "Strikes prey within feeding range",
     "FEED": "Consumes a portion of the target patch",
     "REST": "Rests while food reserves are sufficient",
@@ -93,9 +98,15 @@ def organism_details(row, frame, lineage, *, snowfield=False):
         ])
     action = row.get("action", "SPAWN")
     lines.append(("Behavior", f"{action} · {BEHAVIOR.get(action, 'No rule explanation recorded')}"))
+    target_id = row.get("target")
+    target = next((candidate for candidate in frame["entities"] if candidate["id"] == target_id), None) if target_id else None
+    target_name = (f"{c.species_spec(target['species'], frame.get('founder_species')).name} #{target_id}"
+                   if target else f"#{target_id}" if target_id else "")
     if row.get("destination"):
         x, y = row["destination"]
-        lines.append(("Target", f"{'#'+str(row['target'])+' · ' if row.get('target') else ''}x {x:.1f}, y {y:.1f}"))
+        lines.append(("Target", f"{target_name+' · ' if target_name else ''}x {x:.1f}, y {y:.1f}"))
+    elif target_name:
+        lines.append(("Target", target_name))
     if age is not None and not death:
         threshold = spec.reproduction * row["genes"][4]
         if rules and rules.feedback:
@@ -242,6 +253,6 @@ def trail_moments(points):
         if after.hunt:
             moments.append((after, "hunt", after.hunt))
         elif after.action == "HUNT" and (
-                before.action not in ("HUNT", "ATTACK", "STALK") or before.target != after.target):
+                before.action not in PURSUIT_ACTIONS or before.target != after.target):
             moments.append((after, "hunt", "Started hunting"))
     return moments

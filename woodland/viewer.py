@@ -798,10 +798,13 @@ class Viewer:
         if mode == "Sense" and not c.is_patch(selected["species"], founder):
             radius = sense_radius(selected["species"], self.ecology, selected["genes"][2])
             pg.draw.circle(canvas, "#ffe294", point, round(radius*CELL), 1)
-        elif mode == "Targets" and selected.get("destination"):
-            target = tuple(round(value * CELL) for value in selected["destination"])
-            pg.draw.line(canvas, "#ffe294", point, target, 2)
-            pg.draw.circle(canvas, "#ffe294", target, 3, 1)
+        elif mode == "Targets":
+            target = self.entities_by_id.get(selected.get("target"))
+            destination = selected.get("destination") or ((target["x"], target["y"]) if target else None)
+            if destination:
+                end = tuple(round(value * CELL) for value in destination)
+                pg.draw.line(canvas, "#ffe294", point, end, 2)
+                pg.draw.circle(canvas, "#ffe294", end, 3, 1)
         elif mode == "Food web":
             spec = c.SPECIES[selected["species"]]
             nearby = sorted(rows, key=lambda row: (row["x"]-selected["x"])**2+(row["y"]-selected["y"])**2)
