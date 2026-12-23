@@ -16,12 +16,13 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m woodland menu
 ```
 
-Choose **Watch a new woodland** to record and replay an offline experiment on a fresh **160×112** map. **Saved observations** reopens completed regional recordings. The seed changes where forest, desert, and snowfield appear, and a meandering river connects different map edges. Wetlands follow the banks, with shallow crossings for animals. There is no seasonal cycle in new spectator experiments. Travelers slow in the snowfield and dry terrain retains less moisture. Weather can still vary.
+Choose **Watch a new woodland** to record and replay an offline experiment on a fresh **160×112** map. **Saved observations** reopens completed regional recordings. The seed changes where forest, desert, and snowfield appear, and a meandering river connects different map edges. Wetlands follow the banks, with shallow crossings for animals. New spectator runs have fixed weather. Travelers slow in the snowfield and the desert stays drier than the riverbanks.
 
 ### Watch a recording
 
 - **Rewind / J** and **Fast forward / L** play the recorded frames in either direction. Press again for higher speed. **K** pauses, **Space** plays forward or pauses, and **←/→** step one frame. Click or drag on the timeline to seek.
 - Scroll to zoom, drag to pan, and use **Fit map / Home** for the overview. **Map key / M** toggles the terrain legend. Click an animal to inspect it, press **F** to follow it, or use **N** to find a newcomer. **Tab** toggles the inspector.
+- The **Species key** shows each species with its sprite and identifying color. Click a row to highlight and enlarge that species at map-fit zoom. Click again to clear the highlight. **Status bars** toggles the markers above organisms when you want a clear view of the sprites.
 - The heart marks animal health or plant vitality in the species color. The meat icon marks animal hunger in the exact inverse RGB color. Watch for feeding poses, birth pulses, brief red hit particles and falling death sprites. Boar and wolf gather into small groups, beetles and basilisks seek cover, and other animals can roam without a group.
 - The controller opens by choosing a newcomer class and species. Meadow hares and lantern slugs are small animals, bramble boar are large animals, and Amberleaf is a rooted wetland producer. It grows and recruits in suitable soil and is food for boar and beetles.
 - The viewer shows the introduced species and ecological outcomes. Controller identity, exact decisions and justifications are in the run logs and tournament report outside the viewer.

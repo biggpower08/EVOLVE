@@ -99,7 +99,7 @@ class World:
         rx, ry = terrain.uniform(4.2, 6.4), terrain.uniform(3.5, 5.9)
         if (self.width, self.height) != (c.WIDTH, c.HEIGHT):
             cx, cy = cx * self.width / c.WIDTH, cy * self.height / c.HEIGHT
-        if self.ecology == c.BIOME_ECOLOGY:
+        if self.ecology in c.BIOME_ECOLOGIES:
             from .ecology import biome_tiles
             self.tiles = biome_tiles(self.width, self.height, terrain)
         elif self.rules and self.rules.feedback:
@@ -111,7 +111,7 @@ class World:
                      terrain.uniform(.38, .78), terrain.random(), terrain.uniform(.2, .7))
                 for y in range(self.height) for x in range(self.width)
             ]
-        self.weather = Weather(season=None) if self.ecology == c.BIOME_ECOLOGY else Weather()
+        self.weather = Weather(season=None) if self.ecology in c.BIOME_ECOLOGIES else Weather()
         self.natural_weather = self.weather
         self.entities = {}
         self.next_id = 1
@@ -295,6 +295,10 @@ class World:
 
     def _weather_step(self):
         weather_update = (self.tick - 1) % c.STEPS_PER_SEASON == 0
+        if self.ecology == c.FIXED_BIOME_ECOLOGY:
+            if weather_update:
+                self.emit("weather", **asdict(self.weather))
+            return
         if weather_update:
             rng = self.streams["weather"]
             season = None if self.ecology == c.BIOME_ECOLOGY else c.SEASONS[((self.tick - 1) // c.STEPS_PER_SEASON) % 4]
@@ -402,7 +406,7 @@ class World:
         return speed
 
     def snow_at(self, x, y):
-        return self.weather.snow or (self.ecology == c.BIOME_ECOLOGY and .46 <= self.tile(x, y).cover < .67)
+        return self.weather.snow or (self.ecology in c.BIOME_ECOLOGIES and .46 <= self.tile(x, y).cover < .67)
 
     def _move(self, animal, x, y):
         if self.rules:

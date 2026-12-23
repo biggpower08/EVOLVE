@@ -205,7 +205,7 @@ class Landscape:
         self.assets = assets
         self.width, self.height = c.terrain_size(terrain)
         self.regional = (self.width, self.height) == c.REGIONAL_WORLD
-        self.biomes = ecology == c.BIOME_ECOLOGY
+        self.biomes = ecology in c.BIOME_ECOLOGIES
         self.size = (self.width*CELL, self.height*CELL)
         self.water = [(i % self.width, i // self.width) for i, tile in enumerate(terrain) if tile["water"]]
         self.canvas = pg.Surface(self.size)
@@ -312,8 +312,8 @@ class Landscape:
                 canvas.fill("#c5d8d7", (x+6, y+2+variation%3, 5, 2))
         return canvas
 
-    def start(self, frame, animation):
-        if self.regional:
+    def start(self, frame, animation, *, static=False):
+        if self.regional or static:
             if "regions" not in self.sheets:
                 self.sheets["regions"] = self.build()
             return self.sheets["regions"]

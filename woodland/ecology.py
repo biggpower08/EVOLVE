@@ -133,6 +133,9 @@ def prey_availability(count, capacity):
 def renew(world):
     weather = world.weather
     water_delta = .18 if weather.rain else -.12 if weather.dry else -.025
+    fixed = world.ecology == c.FIXED_BIOME_ECOLOGY
+    if fixed:
+        water_delta = 0.
     produced = 0.
     forage = forage_capacity(world.evolution, world.tick)
     for tile in world.tiles:
@@ -140,7 +143,9 @@ def renew(world):
             continue
         # Deep woodland holds soil moisture between rainfall events.
         retained = (.16 + .41*tile.cover) if not weather.dry else (.10 + .28*tile.cover)
-        if world.ecology == c.BIOME_ECOLOGY and tile.cover < .34:
+        if fixed:
+            retained = .22 if tile.cover < .34 else .78 if tile.cover < .46 else .51 if tile.cover < .67 else .67
+        elif world.ecology == c.BIOME_ECOLOGY and tile.cover < .34:
             retained *= .62
         tile.moisture = min(1., max(.02, tile.moisture + water_delta + .10*(retained - tile.moisture)))
         capacity = (.39 + .65*tile.cover + .40*tile.moisture)*forage
@@ -257,7 +262,7 @@ def animal_step(world, animal, near, counts, occupied):
     movement = behavior.get("range")
     upkeep *= 1.16 if movement == "roam" else .88 if movement == "shelter" else 1.
     thirst = c.BASE_DEHYDRATION*animal.genes[3]*effects.water*(1.06 if weather.dry else .58)
-    if weather.season == "Summer" or world.ecology == c.BIOME_ECOLOGY and tile.cover < .34:
+    if weather.season == "Summer" or world.ecology in c.BIOME_ECOLOGIES and tile.cover < .34:
         thirst *= effects.summer_water
     animal.energy -= upkeep
     animal.hydration = min(1., animal.hydration-thirst+(.012 if weather.rain else 0.))

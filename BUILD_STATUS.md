@@ -145,3 +145,11 @@ On the same 49-frame 160×112 recording, median Pygame map drawing fell from 44.
 **PONYTAIL RESULT.** The viewer caches backdrop pixels and bar sprites and interpolates recorded positions on one playback clock. The new ecology reuses the existing snapshot and weather shapes with an empty season field. Health and plant vitality reuse each species color, and the hunger bar uses its RGB complement. No report storage or dependency was added.
 
 Fresh maps use seeded biome centers and a meandering river between two map edges. Floodplains and two shallow crossings follow the river. Six terrain previews showed different routes and snowfield placements. A new seed 18 run and a recording from the earlier lake layout both matched their final snapshot hashes.
+
+### Spectator readability and replay pacing
+
+New spectator runs keep weather fixed and use the biome to determine moisture and snow slowdown. The spectator uses a static backdrop for older recordings too. The reusable species key shows portraits and colors, and clicking an entry highlights and enlarges matching organisms in the overview. Status bars remain on by default and can be toggled for an unobstructed view.
+
+The seed 5 run preserved all nine native species across two observed years, kept a single weather state across 97 frames, and reproduced its final hash. A Pygame input check verified play, rewind, fast-forward, timeline seek, the species key and highlighting, the status bar toggle, and animal focus. Over 98 warmed overview presentation intervals, the median was 16.8 ms, the 95th percentile was 23.0 ms, and the longest was 25.4 ms on the local SDL dummy display. Frame decoding measured separately fell from 7.54 ms to 2.11 ms at the median.
+
+**PONYTAIL RESULT.** Stationary weather is a separate preset so historical simulation rules remain available. The display caches its sorted frame rows and draws vegetation beneath animals. The replay archive converts decoded frames to a private temporary format during loading. Saved files and deterministic verification still use the existing recording format. The species key and bar toggle are viewer-local controls.
