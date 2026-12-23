@@ -9,6 +9,7 @@ WIDTH, HEIGHT = 40, 28
 WIDE_WORLD = (80, 56)
 REGIONAL_WORLD = (160, 112)
 REGIONAL_ECOLOGY = "regional"
+BIOME_ECOLOGY = "biomes"
 STEPS_PER_SEASON = 12
 YEAR = 4 * STEPS_PER_SEASON
 SEASONS = ("Spring", "Summer", "Autumn", "Winter")
@@ -217,6 +218,7 @@ ECOLOGIES["feedback_fast"] = replace(ECOLOGIES["feedback"], generation_scale=1.)
 ECOLOGIES["feedback_sparse"] = replace(ECOLOGIES["feedback"], founder_scale=1.)
 ECOLOGIES["habitat"] = replace(ECOLOGIES["feedback"], density_power=6)
 ECOLOGIES[REGIONAL_ECOLOGY] = replace(ECOLOGIES["habitat"], size=REGIONAL_WORLD)
+ECOLOGIES[BIOME_ECOLOGY] = ECOLOGIES[REGIONAL_ECOLOGY]
 DEFAULT_ECOLOGY = "habitat"
 
 
@@ -230,15 +232,15 @@ def terrain_size(tiles):
     raise ValueError("Terrain must contain a supported number of tiles")
 
 
-def region(water, cover):
+def region(water, cover, biomes=False):
     """Read a regional tile's habitat from its immutable terrain."""
     if water or .34 <= cover < .46:
         return "Wetland"
     if cover < .34:
-        return "Meadow"
+        return "Desert" if biomes else "Meadow"
     if cover < .67:
-        return "Bramble Thicket"
-    return "Deep Canopy"
+        return "Snowfield" if biomes else "Bramble Thicket"
+    return "Forest" if biomes else "Deep Canopy"
 
 
 @dataclass(frozen=True)

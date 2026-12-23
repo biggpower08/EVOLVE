@@ -23,7 +23,7 @@ DANGERS = {key: frozenset(hunter for hunter in PREDATORS if key in HUNTER_DIETS[
 NEAR_SPECIES = {key: {key, *HUNTER_DIETS[key], *PATCH_DIETS[key], *DANGERS[key]} for key in c.SPECIES}
 
 
-def terrain_tiles(width, height, cx, cy, rx, ry, rng):
+def terrain_tiles(width, height, cx, cy, rx, ry, rng, *, biomes=False):
     phase = rng.uniform(0., math.tau)
     regional = (width, height) == c.REGIONAL_WORLD
     if regional:
@@ -31,6 +31,11 @@ def terrain_tiles(width, height, cx, cy, rx, ry, rng):
     scale = 3 if regional else 1
     hills = [(rng.uniform(0, width), rng.uniform(0, height), rng.uniform(5, 13)*scale)
              for _ in range(round(width*height/(350*scale*scale)))]
+    channel = {
+        x: (cy + (1-x/cx)*(10*math.sin(x*.071+phase) + 6*math.cos(x*.12-phase)),
+            1.9+.65*math.cos(x*.094+phase))
+        for x in range(math.ceil(cx))
+    } if biomes else {}
     tiles = []
     for y in range(height):
         for x in range(width):
@@ -38,17 +43,34 @@ def terrain_tiles(width, height, cx, cy, rx, ry, rng):
             angle = math.atan2(dy, dx)
             rim = 1. + .14*math.sin(3*angle+phase) + .09*math.cos(5*angle-phase)
             water = dx*dx + dy*dy < rim*rim
+            river_bank = False
+            if x in channel:
+                course, radius = channel[x]
+                gap = abs(y-course)
+                water = water or gap < radius
+                river_bank = gap < radius+2.6
             woodland = max(math.exp(-((x-hx)**2+(y-hy)**2)/radius**2) for hx, hy, radius in hills)
             clearing = .10*math.cos(x*.32/scale + math.sin(y*.39/scale))
             cover = min(.99, max(.02, .11 + .76*woodland + clearing + rng.uniform(-.06, .06)/scale))
             shore_distance = math.hypot(dx, dy)-rim
             if regional:
-                if 0 <= shore_distance < .22 + .08*math.sin(4*angle+phase):
+                if river_bank or 0 <= shore_distance < .22 + .08*math.sin(4*angle+phase):
                     cover = .40 + .03*math.cos(6*angle)
+                elif biomes:
+                    # A high, winding stretch of terrain holds snow throughout the year.
+                    highland = .25 + .09*math.sin(x*.042+phase) + .055*math.cos(x*.083+phase)
+                    if y/height < highland:
+                        cover = .48+.17*woodland
+                    elif woodland >= .34 + .09*math.sin(y*.091-phase):
+                        cover = .68+.30*woodland
+                    else:
+                        cover = min(.33, cover*.63)
                 elif .34 <= cover < .46:
                     cover = .33 if cover < .40 else .46
             moisture = min(.92, .34 + .30*cover + .20*math.exp(-.45*abs(math.hypot(dx, dy)-1))
                            + (.14 if regional and c.region(water, cover) == "Wetland" else 0))
+            if biomes and cover < .34 and not water:
+                moisture *= .56
             tiles.append(Tile(water, moisture, cover, .23+.51*cover))
     return tiles
 
@@ -74,6 +96,8 @@ def renew(world):
             continue
         # Deep woodland holds soil moisture between rainfall events.
         retained = (.16 + .41*tile.cover) if not weather.dry else (.10 + .28*tile.cover)
+        if world.ecology == c.BIOME_ECOLOGY and tile.cover < .34:
+            retained *= .62
         tile.moisture = min(1., max(.02, tile.moisture + water_delta + .10*(retained - tile.moisture)))
         capacity = (.39 + .65*tile.cover + .40*tile.moisture)*forage
         increment = .10*(capacity-tile.detritus)
@@ -95,7 +119,7 @@ def plant_step(world, plant, occupied, counts):
         water = min(1., water*1.24)
     capacity = .51 + .49*min(1., water*1.36)
     growth = .28*plant.energy*(1.-plant.energy/capacity)*plant.genes[5]
-    if species == c.FOUNDER and world.weather.snow:
+    if species == c.FOUNDER and world.snow_at(plant.x, plant.y):
         growth *= .84 if plant.variant == "insulation" else .64
     if species == "glowcap" and growth > 0:
         growth = min(growth, .32*tile.detritus)
@@ -189,7 +213,7 @@ def animal_step(world, animal, near, counts, occupied):
     movement = behavior.get("range")
     upkeep *= 1.16 if movement == "roam" else .88 if movement == "shelter" else 1.
     thirst = c.BASE_DEHYDRATION*animal.genes[3]*effects.water*(1.06 if weather.dry else .58)
-    if weather.season == "Summer":
+    if weather.season == "Summer" or world.ecology == c.BIOME_ECOLOGY and tile.cover < .34:
         thirst *= effects.summer_water
     animal.energy -= upkeep
     animal.hydration = min(1., animal.hydration-thirst+(.012 if weather.rain else 0.))
@@ -291,11 +315,11 @@ def animal_step(world, animal, near, counts, occupied):
     elif food and animal.energy < .83:
         animal.action, animal.target = "FORAGE", food.id
         world._move(animal, food.x, food.y)
-    elif (profile or world.ecology == c.REGIONAL_ECOLOGY and species in ("beetle", "basilisk")) and (
+    elif (profile or world.width == c.REGIONAL_WORLD[0] and species in ("beetle", "basilisk")) and (
             animal.energy >= .61 and animal.hydration >= .50):
         # Satisfied animals save energy close to their preferred cover.
         preferred = profile.cover if profile else .70 if species == "beetle" else .84
-        cover = min(.92, preferred+.20) if weather.snow else preferred
+        cover = min(.92, preferred+.20) if world.snow_at(animal.x, animal.y) else preferred
         x, y = int(animal.x), int(animal.y)
         nearby = [(x+dx+.5, y+dy+.5) for dx, dy in ((0, 1), (1, 0), (0, -1), (-1, 0))
                   if world.walkable(x+dx+.5, y+dy+.5)]
@@ -307,7 +331,7 @@ def animal_step(world, animal, near, counts, occupied):
             animal.action = "HIDE" if not profile and tile.cover > .66 else "REST"
             animal.energy += .45*upkeep
     else:
-        if world.ecology == c.REGIONAL_ECOLOGY and species in ("boar", "wolf"):
+        if world.width == c.REGIONAL_WORLD[0] and species in ("boar", "wolf"):
             group = [peer for peer in near if peer.species == species and peer is not animal
                      and peer.id in world.entities and 2.4 < distance(animal, peer) < 7.]
             if group:

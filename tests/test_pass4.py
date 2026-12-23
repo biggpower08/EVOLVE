@@ -174,15 +174,24 @@ def test_opening_species_choice_changes_habitat_and_behavior(tmp_path):
     assert choice["action"] in c.FOUNDER_SPECIES and telemetry["api_calls"] == 0 and telemetry["error"] is None
 
 
-def test_regional_world_retains_its_habitats_in_a_snapshot(tmp_path):
-    world = World(42, c.REGIONAL_ECOLOGY)
+@pytest.mark.parametrize(("ecology", "biomes"), ((c.REGIONAL_ECOLOGY, False), (c.BIOME_ECOLOGY, True)))
+def test_regional_world_retains_its_habitats_in_a_snapshot(tmp_path, ecology, biomes):
+    world = World(42, ecology)
     assert (world.width, world.height) == (160, 112)
-    regions = {c.region(False, tile.cover) for tile in world.tiles if not tile.water}
-    assert regions == {"Meadow", "Wetland", "Bramble Thicket", "Deep Canopy"}
+    regions = {c.region(False, tile.cover, biomes) for tile in world.tiles if not tile.water}
+    expected = {"Forest", "Desert", "Wetland", "Snowfield"} if biomes else {"Meadow", "Wetland", "Bramble Thicket", "Deep Canopy"}
+    assert regions == expected
     restored = World.restore(world.snapshot())
     assert digest(restored.snapshot()) == digest(world.snapshot())
     path = tmp_path / "regional"
     with Recorder(path, world, 42, "native") as recorder:
         for _ in range(4):
             recorder.advance()
+            if biomes:
+                assert world.weather.season is None and not world.weather.snow
+    if biomes:
+        assert any(world.tiles[y*world.width].water for y in range(world.height))
+        snowy = next((i % world.width, i // world.width) for i, tile in enumerate(world.tiles)
+                     if c.region(tile.water, tile.cover, True) == "Snowfield")
+        assert world.snow_at(*snowy)
     assert verify_recording(path) == digest(world.snapshot())

@@ -16,7 +16,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame as pg
 
 from . import config as c
-from .art import Assets, Camera, CELL, DEFAULT_ATLAS, Landscape
+from .art import Assets, Camera, CELL, DEFAULT_ATLAS, Landscape, REGION_TINTS, inverse_color, status_icon, status_bars
 from .inspection import family, organism_details, species_details, traits_text
 from .policy import DIRECTIONS, METRICS, PROGRAMS, Gemini, Program, choose, decision, mock_transport
 from .sandbox import Sandbox, sandbox_command
@@ -45,6 +45,7 @@ REWIND = pg.Rect(24, 819, 132, 29)
 FAST_FORWARD = pg.Rect(164, 819, 132, 29)
 EXIT_REPLAY = pg.Rect(304, 819, 132, 29)
 FIT_MAP = pg.Rect(444, 819, 102, 29)
+MAP_KEY = pg.Rect(554, 819, 108, 29)
 OVERLAYS = ("Off", "Sense", "Targets", "Food web", "Resources", "Moisture", "Density", "Variants", "Species")
 DETAILS = pg.Rect(1206, 117, 98, 27)
 EXTERNAL_PROGRAMS = {"python": Program("Python Strategy", "Local", "Runs the trusted strategy selected before launch."),
@@ -103,7 +104,7 @@ def replay(path, screenshot=None, assets=DEFAULT_ATLAS, *, archive=None, start_t
     try:
         if not frames:
             raise ValueError("The recording has no frames")
-        viewer = Viewer(terrain, summary["seed"], assets)
+        viewer = Viewer(terrain, summary["seed"], assets, ecology=summary.get("ecology"))
         viewer.spectator = True
         viewer.panel_visible = False
         viewer.mark_newcomers = False
@@ -127,7 +128,7 @@ def replay(path, screenshot=None, assets=DEFAULT_ATLAS, *, archive=None, start_t
                 viewer.find_newcomer(frame)
         return viewer.run(frames=frames, highlights=highlights, screenshot=screenshot,
                           start_tick=start_tick,
-                          replay_delay=120 if archive is not None or summary.get("ecology") == c.REGIONAL_ECOLOGY else 290)
+                          replay_delay=120 if archive is not None or viewer.landscape.regional else 290)
     finally:
         if archive is None:
             frames.close()
@@ -146,7 +147,7 @@ def play(session, passive, seed, assets=DEFAULT_ATLAS, controller="human", adapt
 
 
 class Viewer:
-    def __init__(self, terrain, seed, assets=DEFAULT_ATLAS):
+    def __init__(self, terrain, seed, assets=DEFAULT_ATLAS, *, ecology=None):
         pg.display.init()
         pg.font.init()
         desktop_width, desktop_height = pg.display.get_desktop_sizes()[0]
@@ -163,7 +164,9 @@ class Viewer:
         self.seed = seed
         self.terrain = terrain
         self.assets = Assets(assets)
-        self.landscape = Landscape(terrain, self.assets)
+        self.landscape = Landscape(terrain, self.assets, ecology)
+        self.background = None
+        self.show_map_key = self.landscape.regional
         self.camera = Camera(self.landscape.size)
         self.animation = 0
         self.overlay = 0
@@ -171,6 +174,9 @@ class Viewer:
         self.following = False
         self.mark_newcomers = True
         self.draw_positions = {}
+        self.target_positions = {}
+        self.motion_frame = None
+        self.motion_positions = {}
         self.previous_positions = {}
         self.position_tick = None
         self.position_since = perf_counter()
@@ -260,30 +266,47 @@ class Viewer:
         return pg.Rect(TRACK.x, TRACK.y, self.map_rect().width, TRACK.height)
 
     def positions(self, frame):
-        if self.position_tick != frame["tick"]:
-            self.previous_positions = self.draw_positions
-            self.position_tick = frame["tick"]
+        tick = frame["tick"]
+        if self.position_tick != tick:
+            adjacent = self.position_tick is not None and abs(tick-self.position_tick) == 1
+            self.previous_positions = self.target_positions if adjacent else {}
+            self.target_positions = {row["id"]: (row["x"], row["y"]) for row in frame["entities"]}
+            self.position_tick = tick
             self.position_since = perf_counter()
-        fraction = min(1., (perf_counter()-self.position_since) / max(.035, .09/SPEEDS[self.speed]))
-        positions = {}
-        for row in frame["entities"]:
-            x, y = row["x"], row["y"]
-            px, py = self.previous_positions.get(row["id"], (x, y))
-            if abs(px-x)+abs(py-y) < 2.8 and row["species"] not in c.PATCHES:
-                x, y = px+(x-px)*fraction, py+(y-py)*fraction
-            positions[row["id"]] = (x, y)
-        self.draw_positions = positions
+        return min(1., (perf_counter()-self.position_since) / (.12/SPEEDS[self.speed]))
 
-    def draw_map(self, frame):
+    def draw_map(self, frame, motion=None):
         rect = self.map_rect()
         canvas = self.landscape.start(frame, self.animation)
         rows = frame["entities"]
-        self.positions(frame)
-        by_id = {entity["id"]: entity for entity in rows}
-        selected = by_id.get(self.selected)
+        fraction = self.positions(frame)
+        if motion:
+            next_frame, fraction = motion
+            if self.motion_frame is not next_frame:
+                self.motion_frame = next_frame
+                self.motion_positions = {row["id"]: (row["x"], row["y"]) for row in next_frame["entities"]}
+        selected = next((row for row in rows if row["id"] == self.selected), None) if self.selected is not None else None
+        founder_key = frame.get("founder_species")
+        def position(row):
+            x, y = row["x"], row["y"]
+            if c.is_patch(row["species"], founder_key):
+                return x, y
+            if motion:
+                nx, ny = self.motion_positions.get(row["id"], (x, y))
+                if abs(nx-x)+abs(ny-y) < 2.8:
+                    return x+(nx-x)*fraction, y+(ny-y)*fraction
+            elif not self.spectator and fraction < 1.:
+                px, py = self.previous_positions.get(row["id"], (x, y))
+                if abs(px-x)+abs(py-y) < 2.8:
+                    return px+(x-px)*fraction, py+(y-py)*fraction
+            return x, y
+
         if selected and self.following:
-            self.camera.center.update(*(coordinate*CELL for coordinate in self.draw_positions[selected["id"]]))
+            self.camera.center.update(*(coordinate*CELL for coordinate in position(selected)))
         self.camera.constrain(rect)
+        if self.landscape.regional and self.overlay:
+            self.landscape.canvas.blit(canvas, (0, 0))
+            canvas = self.landscape.canvas
         self.paint_overlay(canvas, frame, selected)
         start = self.camera.world(rect.topleft, rect)
         end = self.camera.world(rect.bottomright, rect)
@@ -295,12 +318,18 @@ class Viewer:
         saved_clip = self.screen.get_clip()
         self.screen.set_clip(rect)
         if source.width and source.height:
-            self.landscape.paint_weather(frame["weather"], self.animation)
-            crop = canvas.subsurface(source)
-            size = (max(1, round(crop.get_width()*scale)), max(1, round(crop.get_height()*scale)))
-            graphic = crop if scale == 1 else pg.transform.scale(crop, size)
+            cache_key = (tuple(source), scale) if self.landscape.regional and not self.overlay else None
+            if cache_key is not None and self.background and self.background[0] == cache_key:
+                graphic = self.background[1]
+            else:
+                if not self.landscape.regional:
+                    self.landscape.paint_weather(frame["weather"], self.animation)
+                crop = canvas.subsurface(source)
+                size = (max(1, round(source.w*scale)), max(1, round(source.h*scale)))
+                graphic = crop if scale == 1 else pg.transform.scale(crop, size)
+                if cache_key is not None:
+                    self.background = cache_key, graphic
             self.screen.blit(graphic, self.camera.screen(source.topleft, rect))
-        founder_key = frame.get("founder_species")
         entities = sorted((row for row in rows if visible.collidepoint(row["x"]*CELL, row["y"]*CELL)),
                           key=lambda row: (not c.is_patch(row["species"], founder_key), row["y"]))
         marked_species = self.tracked if OVERLAYS[self.overlay] == "Species" else None
@@ -310,15 +339,21 @@ class Viewer:
         founder_art = self.assets.founder_art(founder_key) if founder_key else None
         label = None
         bars = []
+        self.draw_positions = {}
         colors = {key: c.species_spec(key, founder_key).color for key in c.SPECIES}
+        origin = pg.Vector2(rect.center) - self.camera.center*scale
+        unit = CELL*scale
         for entity in entities:
             species = entity["species"]
             animal = not c.is_patch(species, founder_key)
-            px, py = self.draw_positions[entity["id"]]
-            x, y = self.camera.screen((px*CELL, py*CELL), rect)
+            px, py = self.draw_positions[entity["id"]] = position(entity)
+            x, y = origin.x+px*unit, origin.y+py*unit
             destination = entity.get("destination")
-            past_x = self.previous_positions.get(entity["id"], (entity["x"], entity["y"]))[0]
-            dx = entity["x"] - past_x
+            past_x, past_y = self.previous_positions.get(entity["id"], (entity["x"], entity["y"]))
+            dx, dy = entity["x"]-past_x, entity["y"]-past_y
+            if motion:
+                nx, ny = self.motion_positions.get(entity["id"], (entity["x"], entity["y"]))
+                dx, dy = nx-entity["x"], ny-entity["y"]
             left = dx < 0 if abs(dx) > .03 else bool(destination and destination[0] < entity["x"])
             chosen = entity["id"] == self.selected
             size_factor = c.DISPLAY_SIZE.get(species, 1.)
@@ -328,7 +363,8 @@ class Viewer:
             if chosen and animal:
                 sprite_zoom = max(1.20, sprite_zoom)
             sprite, bob = self.assets.creature(entity, self.animation, left, sprite_zoom,
-                                               founder_art if species == c.FOUNDER else None)
+                                               founder_art if species == c.FOUNDER else None,
+                                               moving=abs(dx)+abs(dy) > .03)
             if animal:
                 shadow.center = (round(x), round(y+4*scale))
                 pg.draw.ellipse(self.screen, "#344740", shadow)
@@ -348,29 +384,27 @@ class Viewer:
             self.screen.blit(sprite, sprite_rect)
             vitality = entity["health"] if animal else entity["energy"]
             hunger = 1.-entity["energy"] if animal else None
-            bars.append((sprite_rect.centerx, sprite_rect.top, sprite_rect.width, colors[species], vitality, hunger))
+            bars.append((sprite_rect.centerx, sprite_rect.top, sprite_rect.width, species, vitality, hunger))
             if chosen and animal:
                 name = c.species_spec(species, frame.get("founder_species")).name
                 tag = self.small.render(f"{name} #{entity['id']} · {entity['action'].replace('_', ' ').title()}", True, INK)
                 bubble = tag.get_rect(midbottom=(round(x), sprite_rect.top-11)).inflate(14, 6).clamp(rect.inflate(-8, -8))
                 label = tag, bubble
         height = 2 if scale >= 1.5 else 1
-        for x, y, width, color, vitality, hunger in bars:
+        icon_size = 7 if scale >= 1.5 else 3 if scale < .75 else 5
+        stamps = []
+        for x, y, width, species, vitality, hunger in bars:
             width = max(5, min(32, width))
-            rows = ((vitality, color), (hunger, "#ffae5f")) if hunger is not None else ((vitality, color),)
-            bar_height = len(rows)*(height+1)-1
-            x -= width//2
-            y -= bar_height+2
-            pg.draw.rect(self.screen, "#142321", (x-1, y-1, width+2, bar_height+2))
-            for i, (value, fill_color) in enumerate(rows):
-                fill = min(width, max(0, round(width*value)))
-                if fill:
-                    pg.draw.rect(self.screen, fill_color, (x, y+i*(height+1), fill, height))
+            fill = min(width, max(0, round(width*vitality)))
+            food = min(width, max(0, round(width*hunger))) if hunger is not None else None
+            graphic = status_bars(width, height, icon_size, colors[species], fill, food)
+            stamps.append((graphic, (x-graphic.get_width()//2, y-graphic.get_height()+icon_size-2)))
+        self.screen.blits(stamps, doreturn=False)
         if scale >= .75:
             flash = min(1., (perf_counter()-self.position_since)/.16)
             for event in self.life_events.get(frame["tick"], ()):
                 kind = event["kind"]
-                entity = by_id.get(event.get("target")) if kind == "attack" else event
+                entity = next((row for row in rows if row["id"] == event["target"]), None) if kind == "attack" else event
                 if entity is None or "x" not in entity:
                     continue
                 x, y = self.camera.screen((entity["x"]*CELL, entity["y"]*CELL), rect)
@@ -400,6 +434,16 @@ class Viewer:
             pg.draw.rect(self.screen, BG, bubble, border_radius=4)
             pg.draw.rect(self.screen, GOLD, bubble, 1, border_radius=4)
             self.screen.blit(tag, tag.get_rect(center=bubble.center))
+        if self.hud and self.landscape.regional and self.show_map_key:
+            labels = (*self.landscape.region_labels, "Water")
+            legend = pg.Rect(rect.x+13, rect.y+13, 144, 24+19*len(labels))
+            pg.draw.rect(self.screen, BG, legend, border_radius=5)
+            pg.draw.rect(self.screen, LINE, legend, 1, border_radius=5)
+            for i, name in enumerate(labels):
+                y = legend.y+10+i*19
+                color = "#32677e" if name == "Water" else REGION_TINTS[name][1]
+                pg.draw.rect(self.screen, color, (legend.x+9, y+2, 10, 10), border_radius=2)
+                self.text(name, legend.x+27, y, INK, self.small)
         self.screen.set_clip(saved_clip)
         pg.draw.rect(self.screen, LINE, rect, 1)
 
@@ -458,8 +502,10 @@ class Viewer:
         x = SIDE.x + 18
         if self.spectator:
             self.text("Field notes", x, 116, font=self.section)
-            self.text("Species color · health or growth", x, 169, INK, self.small)
-            self.text("Amber · hunger", x, 193, "#ffae5f", self.small)
+            self.screen.blit(status_icon("heart", 7), (x, 171))
+            self.text("Health or plant vitality", x+15, 169, INK, self.small)
+            self.screen.blit(status_icon("meat", 7), (x, 195))
+            self.text("Hunger · inverse species color", x+15, 193, INK, self.small)
             self.lines("Click an animal to inspect it. Press F to follow it through the woodland.",
                        x, 236, 36, MUTED, 3)
         else:
@@ -539,7 +585,11 @@ class Viewer:
                 title = c.species_spec(species, frame.get("founder_species")).name
                 activity = "Deceased" if death else row.get("action", "SPAWN").replace("_", " ").title()
                 description = f"#{self.selected} · {activity}"
-                lines = organism_details(row, frame, (birth, death, children))
+                snowfield = False
+                if self.landscape.biomes and "x" in row:
+                    tile = self.terrain[int(row["y"])*self.landscape.width+int(row["x"])]
+                    snowfield = c.region(tile["water"], tile["cover"], True) == "Snowfield"
+                lines = organism_details(row, frame, (birth, death, children), snowfield=snowfield)
                 if row.get("parent") is not None:
                     parent, _, _ = self.lineage(row["parent"], frame["tick"])
                     if parent:
@@ -568,10 +618,13 @@ class Viewer:
             plant = c.is_patch(row["species"], frame.get("founder_species"))
             color = c.species_spec(row["species"], frame.get("founder_species")).color
             conditions = (("Vitality", row["energy"], color),) if plant else (
-                ("Health", row["health"], color), ("Hunger", 1.-row["energy"], "#ffae5f"),
+                ("Health", row["health"], color), ("Hunger", 1.-row["energy"], inverse_color(color)),
                 ("Water", row["hydration"], "#8cd3df"))
             for label, value, color in conditions:
                 self.attribute_bar(x, y, label, value, color)
+                if label in ("Health", "Vitality", "Hunger"):
+                    art = "meat" if label == "Hunger" else "heart"
+                    self.screen.blit(status_icon(art, 7), (x+66, y+3))
                 y += 23
             y += 8
             self.text("GENETIC COMPARISON · FOUNDER MARK", x, y, GOLD, self.small)
@@ -624,7 +677,7 @@ class Viewer:
                   for i, value in enumerate(values)]
         pg.draw.lines(self.screen, c.SPECIES[species].color, False, points, 2)
 
-    def draw_chrome(self, frame, history, progress, mode, highlights, last, live):
+    def draw_chrome(self, frame, history, progress, mode, highlights, last, live, motion=None):
         self.screen.fill(BG)
         self.text("Woodland Lab", 22, 14, font=self.title)
         self.text(mode, 27, 69, MOSS, self.small)
@@ -632,8 +685,10 @@ class Viewer:
         resources = frame.get("detritus")
         resource_label = f" · detritus {resources:,.0f}" if resources is not None else ""
         if self.spectator:
-            self.text("Species color  Health / growth", 412, 69, INK, self.small)
-            self.text("Amber  Hunger", 660, 69, "#ffae5f", self.small)
+            self.screen.blit(status_icon("heart", 7), (412, 72))
+            self.text("Health / vitality", 425, 69, INK, self.small)
+            self.screen.blit(status_icon("meat", 7), (580, 72))
+            self.text("Hunger", 593, 69, INK, self.small)
             self.text(f"{native_alive}/9 natives", 800, 69, MOSS, self.small)
         else:
             self.text(f"Native census {native_alive}/9 · vegetation {sum(frame['biomass'].values()):.0f}{resource_label}",
@@ -644,13 +699,13 @@ class Viewer:
         calendar = pg.Rect(1000, 24, 320, 57)
         pg.draw.rect(self.screen, PANEL, calendar, border_radius=6)
         pg.draw.rect(self.screen, LINE, calendar, 1, border_radius=6)
-        location = weather["season"].upper()
+        location = (weather["season"] or "WOODLAND").upper()
         if self.landscape.regional:
             cx, cy = self.camera.center / CELL
             x = min(self.landscape.width-1, max(0, int(cx)))
             y = min(self.landscape.height-1, max(0, int(cy)))
             tile = self.terrain[y*self.landscape.width+x]
-            location = c.region(tile["water"], tile["cover"]).upper()
+            location = c.region(tile["water"], tile["cover"], self.landscape.biomes).upper()
         self.text(f"YEAR {frame['tick']//c.YEAR:02}  /  {location}",
                   calendar.x + 13, 34, GOLD, self.small)
         conditions = "  ·  ".join(filter(None, (
@@ -659,7 +714,7 @@ class Viewer:
         )))
         self.text(conditions, calendar.x + 13, 55, MUTED, self.small)
         pg.draw.line(self.screen, LINE, (MAP.x, 92), (SIDE.right, 92))
-        self.draw_map(frame)
+        self.draw_map(frame, motion)
         if self.panel_visible:
             self.draw_sidebar(frame, live)
         if self.graph_open:
@@ -685,7 +740,8 @@ class Viewer:
             self.button(FAST_FORWARD, "Fast forward ››", self.playback_direction > 0 and self.speed > 0 and not self.paused)
             self.button(EXIT_REPLAY, "Exit replay")
             self.button(FIT_MAP, "Fit map")
-            self.text("J / K / L", 563, 828, MUTED, self.small)
+            if self.landscape.regional:
+                self.button(MAP_KEY, "Map key  M", self.show_map_key)
         self.button(GRAPH_TOGGLE, "Population graph", self.graph_open)
         self.button(PANEL_TOGGLE, "Inspector / Tab", self.panel_visible)
         if last and self.panel_visible:
@@ -954,6 +1010,8 @@ class Viewer:
             self.find_newcomer(frame)
         elif key == pg.K_o:
             self.overlay = (self.overlay + 1) % len(OVERLAYS)
+        elif key == pg.K_m and self.landscape.regional:
+            self.show_map_key = not self.show_map_key
         elif key == pg.K_v:
             self.overlay = 0 if OVERLAYS[self.overlay] == "Species" else OVERLAYS.index("Species")
         elif key == pg.K_TAB:
@@ -1005,6 +1063,12 @@ class Viewer:
             while self.running:
                 self.animation += 1
                 frame = self.live_frame(session) if live else frames[index]
+                motion = None
+                if not live and not self.paused:
+                    target = index+self.playback_direction
+                    if 0 <= target < len(ticks):
+                        fraction = min(1., elapsed*SPEEDS[self.speed]/replay_delay)
+                        motion = frames[target], fraction
                 if self.selected:
                     selected = next((row for row in frame["entities"] if row["id"] == self.selected), None)
                     if selected:
@@ -1067,10 +1131,10 @@ class Viewer:
                     self.draw_chrome(frame, history if live else recorded[max(0, index-359):index+1],
                                      max(0, (frame["tick"]-timeline_start)/duration), phase,
                                      [(tick-timeline_start)/duration for tick in (decisions if live else event_marks)
-                                      if tick >= timeline_start], last, live)
+                                      if tick >= timeline_start], last, live, motion)
                 else:
                     self.screen.fill(BG)
-                    self.draw_map(frame)
+                    self.draw_map(frame, motion)
                 if observation and not self.edit_open:
                     self.draw_decision(observation)
                 if self.edit_open:
@@ -1088,7 +1152,8 @@ class Viewer:
                         event = pg.event.Event(event.type, {**event.dict, "pos": self.logical_point(event.pos)})
                     if self.hud and not live and event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
                         for rect, key in ((REWIND, pg.K_j), (FAST_FORWARD, pg.K_l),
-                                          (EXIT_REPLAY, pg.K_ESCAPE), (FIT_MAP, pg.K_HOME)):
+                                          (EXIT_REPLAY, pg.K_ESCAPE), (FIT_MAP, pg.K_HOME),
+                                          (MAP_KEY, pg.K_m)):
                             if rect.collidepoint(event.pos):
                                 event = pg.event.Event(pg.KEYDOWN, key=key)
                                 break
@@ -1124,7 +1189,6 @@ class Viewer:
                                               if self.playback_direction == direction and not self.paused and self.speed >= 2 else 2)
                                 self.playback_direction, self.paused = direction, False
                                 elapsed = 0
-                                step = direction
                         elif event.key == pg.K_SPACE:
                             self.paused = not self.paused
                             self.playback_direction = 1
@@ -1187,7 +1251,8 @@ class Viewer:
                         index = max(0, bisect_right(ticks, ticks[0]+ratio*duration)-1)
                         self.paused = True
                         self.draw_positions = {}
-                elapsed += clock.tick(30)
+                frame_ms = clock.tick(30 if live else 60)
+                elapsed = elapsed + (frame_ms if live else min(frame_ms, 64)) if not self.paused else 0
                 if self.fast_forward and sandbox and (not session.introduced or session.world.tick >= session.end):
                     self.fast_forward = False
                     self.last_edit = "Introduce newcomers to start a decision schedule."

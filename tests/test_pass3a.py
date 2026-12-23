@@ -96,7 +96,7 @@ def test_native_checkpoint_comparisons_require_unedited_year_fifty(tmp_path):
 def test_render_scale_and_panels_do_not_edit_the_world(monkeypatch):
     monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
     from woodland import viewer
-    from woodland.art import CELL
+    from woodland.art import CELL, inverse_color, status_icon
     pg = viewer.pg
     world = World(42, "feedback_sparse")
     frame = world.frame()
@@ -122,9 +122,16 @@ def test_render_scale_and_panels_do_not_edit_the_world(monkeypatch):
         rect = panel.map_rect()
         assert panel.camera.scale == min(rect.w / (80*CELL), rect.h / (56*CELL))
         panel.draw_chrome(frame, [], 0., "test", [], "", False)
-        for color in (c.SPECIES["boar"].color, c.SPECIES["grass"].color, "#ffae5f"):
+        assert inverse_color(c.SPECIES["boar"].color) == (18, 94, 149)
+        assert status_icon("heart", 7).get_at((3, 3)) != status_icon("meat", 7).get_at((3, 3))
+        for color in (c.SPECIES["boar"].color, c.SPECIES["grass"].color, (18, 94, 149)):
             mask = pg.mask.from_threshold(panel.screen.subsurface(rect), pg.Color(color), (1, 1, 1, 255))
             assert mask.count() > 5
+        following = {**frame, "tick": frame["tick"]+1,
+                     "entities": [{**row, "x": row["x"]+.5} if row["id"] == boar["id"] else row
+                                  for row in frame["entities"]]}
+        panel.draw_map(frame, (following, .5))
+        assert panel.draw_positions[boar["id"]] == (boar["x"]+.25, boar["y"])
         assert digest(world.snapshot()) == before
     finally:
         pg.display.quit()

@@ -16,13 +16,13 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m woodland menu
 ```
 
-Choose **Watch a new woodland** to record and replay an offline experiment on a fresh **160×112** map. **Saved observations** reopens completed regional recordings. The map fills the viewing area until you open the inspector. Meadow, Wetland, Bramble Thicket and Deep Canopy are distinct terrain regions. Weather continues to affect ecology.
+Choose **Watch a new woodland** to record and replay an offline experiment on a fresh **160×112** map. **Saved observations** reopens completed regional recordings. A winding river feeds the lake through permanent forest, desert, snowfield, and wetland biomes. There is no seasonal cycle in new spectator experiments. Travelers slow in the snowfield and dry terrain retains less moisture. Weather can still vary.
 
 ### Watch a recording
 
 - **Rewind / J** and **Fast forward / L** play the recorded frames in either direction. Press again for higher speed. **K** pauses, **Space** plays forward or pauses, and **←/→** step one frame. Click or drag on the timeline to seek.
-- Scroll to zoom, drag to pan, and use **Fit map / Home** for the regional overview. Click an animal to inspect it, press **F** to follow it, or use **N** to find a newcomer. **Tab** toggles the inspector.
-- From overview to close-up, every visible animal has a health bar in its species color and an amber hunger bar. Living vegetation has a species-colored vitality bar that tracks its remaining biomass. Watch for feeding poses, birth pulses, brief red hit particles and falling death sprites. Boar and wolf gather into small groups, beetles and basilisks seek cover, and other animals can roam without a group.
+- Scroll to zoom, drag to pan, and use **Fit map / Home** for the overview. **Map key / M** toggles the terrain legend. Click an animal to inspect it, press **F** to follow it, or use **N** to find a newcomer. **Tab** toggles the inspector.
+- The heart marks animal health or plant vitality in the species color. The meat icon marks animal hunger in the exact inverse RGB color. Watch for feeding poses, birth pulses, brief red hit particles and falling death sprites. Boar and wolf gather into small groups, beetles and basilisks seek cover, and other animals can roam without a group.
 - The controller opens by choosing a newcomer class and species. Meadow hares and lantern slugs are small animals, bramble boar are large animals, and Amberleaf is a rooted wetland producer. It grows and recruits in suitable soil and is food for boar and beetles.
 - The viewer shows the introduced species and ecological outcomes. Controller identity, exact decisions and justifications are in the run logs and tournament report outside the viewer.
 
@@ -33,7 +33,7 @@ Run a selected controller offline for a reproducible regional recording:
 & $py -m woodland replay runs/observation-demo/observation
 ```
 
-Regional recordings store every simulation tick for playback. Older recordings play at their saved sampling interval. Ranked comparisons and prior tournament recordings retain their original terrain and protocol. Development modes remain available through the CLI:
+Regional recordings store every simulation tick. Playback interpolates animal positions between the current and next samples in either direction. The regional backdrop and zoomed view are cached to reduce rendering hitches. Older recordings play at their saved sampling interval. Ranked comparisons and prior tournament recordings retain their original terrain and protocol. Development modes remain available through the CLI:
 
 ```powershell
 & $py -m woodland sandbox --seed 42 --interval 1 --out runs/studio

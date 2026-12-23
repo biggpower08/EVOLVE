@@ -26,7 +26,7 @@ class Tile:
 
 @dataclass(frozen=True)
 class Weather:
-    season: str = "Spring"
+    season: str | None = "Spring"
     dry: bool = False
     rain: bool = False
     snow: bool = False
@@ -101,14 +101,15 @@ class World:
             cx, cy = cx * self.width / c.WIDTH, cy * self.height / c.HEIGHT
         if self.rules and self.rules.feedback:
             from .ecology import terrain_tiles
-            self.tiles = terrain_tiles(self.width, self.height, cx, cy, rx, ry, terrain)
+            self.tiles = terrain_tiles(self.width, self.height, cx, cy, rx, ry, terrain,
+                                       biomes=self.ecology == c.BIOME_ECOLOGY)
         else:
             self.tiles = [
                 Tile(((x-cx)/rx)**2 + ((y-cy)/ry)**2 < 1,
                      terrain.uniform(.38, .78), terrain.random(), terrain.uniform(.2, .7))
                 for y in range(self.height) for x in range(self.width)
             ]
-        self.weather = Weather()
+        self.weather = Weather(season=None) if self.ecology == c.BIOME_ECOLOGY else Weather()
         self.natural_weather = self.weather
         self.entities = {}
         self.next_id = 1
@@ -121,7 +122,7 @@ class World:
             spec = c.SPECIES[species]
             if species in c.PATCHES:
                 cells = self.life.sample([p for p in self.land if self.habitat(species, *p)], spec.initial)
-            elif self.ecology == c.REGIONAL_ECOLOGY:
+            elif (self.width, self.height) == c.REGIONAL_WORLD:
                 cells = self.regional_animal_cells(species, round(spec.initial*self.rules.founder_scale), reserved)
             elif self.rules and self.rules.feedback:
                 cells = self.spaced_cells(round(spec.initial*self.rules.founder_scale), reserved)
@@ -291,10 +292,10 @@ class World:
         self.emit("death", entity, cause=cause, variant=entity.variant, **details)
 
     def _weather_step(self):
-        new_season = (self.tick - 1) % c.STEPS_PER_SEASON == 0
-        if new_season:
+        weather_update = (self.tick - 1) % c.STEPS_PER_SEASON == 0
+        if weather_update:
             rng = self.streams["weather"]
-            season = c.SEASONS[((self.tick - 1) // c.STEPS_PER_SEASON) % 4]
+            season = None if self.ecology == c.BIOME_ECOLOGY else c.SEASONS[((self.tick - 1) // c.STEPS_PER_SEASON) % 4]
             dry = rng.random() < (.65 if season == "Summer" else .23)
             rain = rng.random() < (.17 if dry else .55)
             snow = season == "Winter" and rng.random() < .85
@@ -308,7 +309,7 @@ class World:
             self.weather_override.clear()
         if self.evolution:
             self.weather = evo.scenario_weather(self.evolution, self.tick, self.weather)
-        if new_season:
+        if weather_update:
             self.emit("weather", **asdict(self.weather))
         if self.rules and self.rules.feedback:
             return
@@ -394,9 +395,12 @@ class World:
         if self.evolution and animal.species == c.FOUNDER:
             setting = self.evolution.behavior.get("range")
             speed *= 1.16 if setting == "roam" else .86 if setting == "shelter" else 1.
-        if self.weather.snow:
+        if self.snow_at(animal.x, animal.y):
             speed *= variant.snow
         return speed
+
+    def snow_at(self, x, y):
+        return self.weather.snow or (self.ecology == c.BIOME_ECOLOGY and .46 <= self.tile(x, y).cover < .67)
 
     def _move(self, animal, x, y):
         if self.rules:

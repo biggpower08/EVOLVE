@@ -21,6 +21,9 @@ REGION_TINTS = {
     "Wetland": ("#477b72", "#91b295"),
     "Bramble Thicket": ("#766853", "#ab9d72"),
     "Deep Canopy": ("#426a55", "#759573"),
+    "Desert": ("#9b7148", "#d7b274"),
+    "Snowfield": ("#a0b9c8", "#dde8eb"),
+    "Forest": ("#315d43", "#709269"),
 }
 MODE = {"FLEE": "move", "WATER": "move", "AVOID_SHORE": "move", "FORAGE": "move",
         "HUNT": "move", "STALK": "move", "EXPLORE": "move", "FEED": "feed",
@@ -28,6 +31,41 @@ MODE = {"FLEE": "move", "WATER": "move", "AVOID_SHORE": "move", "FORAGE": "move"
         "GRAZE": "feed", "BROWSE": "feed", "SEEK_COVER": "move", "REGROUP": "move"}
 EDGES = ((0, -1, (0, 0, 16, 2)), (0, 1, (0, 14, 16, 2)),
          (-1, 0, (0, 0, 2, 16)), (1, 0, (14, 0, 2, 16)))
+
+STATUS_PIXELS = {
+    "heart": (".rr.rr.", "rrrrrrr", "rrrrrrr", ".rrrrr.", "..rrr..", "...r...", "......."),
+    "meat": ("...mmm.", "..mmmmm", "..mmmmm", "..mmmm.", ".bbb...", "bbb....", ".b....."),
+}
+
+
+def inverse_color(color):
+    return tuple(255-channel for channel in pg.Color(color)[:3])
+
+
+@lru_cache(maxsize=6)
+def status_icon(name, size):
+    image = pg.Surface((7, 7), pg.SRCALPHA)
+    palette = {"r": "#fac0c6", "m": "#e88f80", "b": "#fff0d4"}
+    for y, row in enumerate(STATUS_PIXELS[name]):
+        for x, pixel in enumerate(row):
+            if pixel in palette:
+                image.set_at((x, y), palette[pixel])
+    return pg.transform.scale(image, (size, size))
+
+
+@lru_cache(maxsize=4096)
+def status_bars(width, height, icon_size, color, vitality, hunger):
+    bar_height = height if hunger is None else 2*height+1
+    inset = icon_size+2
+    image = pg.Surface((width+2*inset, bar_height+2*icon_size), pg.SRCALPHA)
+    y = icon_size
+    image.fill("#142321", (inset-1, y-1, width+2, bar_height+2))
+    image.fill(color, (inset, y, vitality, height))
+    image.blit(status_icon("heart", icon_size), (0, y+(height-icon_size)//2))
+    if hunger is not None:
+        image.fill(inverse_color(color), (inset, y+height+1, hunger, height))
+        image.blit(status_icon("meat", icon_size), (inset+width+2, y+height+1+(height-icon_size)//2))
+    return image
 
 
 class Assets:
@@ -83,8 +121,10 @@ class Assets:
     def founder_art(self, key):
         return key if key in self.creatures else c.FOUNDER_SPECIES[key].sprite
 
-    def creature(self, row, animation, left, zoom=1., sprite_species=None):
+    def creature(self, row, animation, left, zoom=1., sprite_species=None, moving=None):
         action = MODE.get(row["action"], "idle")
+        if action == "move" and (moving is False or zoom < .8):
+            action = "idle"
         animations = self.creatures[sprite_species or row["species"]]
         frames = animations.get(action, animations["idle"])
         speed_gene = row["genes"][0]
@@ -100,7 +140,7 @@ class Assets:
         else:
             image = self.styled(*source, None, width, left)
         bob = 0 if patch or len(frames) > 1 else (
-            (-1, 0, -2, 0)[(animation // 3 + row["id"]) % 4] if action == "move"
+            (-1, 0, -1, 0)[(animation // 3 + row["id"]) % 4] if action == "move"
             else 1 if action == "feed" and animation % 14 < 3
             else -2 if action == "attack" and animation % 10 < 4
             else -1 if animation % 39 == row["id"] % 39 else 0
@@ -160,21 +200,23 @@ class Camera:
 
 
 class Landscape:
-    def __init__(self, terrain, assets):
+    def __init__(self, terrain, assets, ecology=None):
         self.terrain = terrain
         self.assets = assets
         self.width, self.height = c.terrain_size(terrain)
         self.regional = (self.width, self.height) == c.REGIONAL_WORLD
+        self.biomes = ecology == c.BIOME_ECOLOGY
         self.size = (self.width*CELL, self.height*CELL)
         self.water = [(i % self.width, i // self.width) for i, tile in enumerate(terrain) if tile["water"]]
         self.canvas = pg.Surface(self.size)
         self.sheets = {}
         self.region_labels = {}
         if self.regional:
-            regions = {key: [] for key in REGION_TINTS}
+            regions = {}
             for index, tile in enumerate(terrain):
                 if not tile["water"]:
-                    regions[c.region(False, tile["cover"])].append((index % self.width, index // self.width))
+                    name = c.region(False, tile["cover"], self.biomes)
+                    regions.setdefault(name, []).append((index % self.width, index // self.width))
             for key, cells in regions.items():
                 if cells:
                     center = pg.Vector2(sum(x for x, _ in cells), sum(y for _, y in cells))/len(cells)
@@ -189,7 +231,7 @@ class Landscape:
                 del self.sheets[next(iter(self.sheets))]
         return self.sheets[key]
 
-    def build(self, season, dry, snow=False):
+    def build(self, season="Spring", dry=False, snow=False):
         canvas = pg.Surface(self.size)
         foliage = []
         dark, bright = map(pg.Color, ("#8f8651", "#d3bc7d") if dry and season != "Winter" else TINTS[season])
@@ -219,10 +261,19 @@ class Landscape:
             variation_id = 1 if variation % 4 == 0 else 0
             average = (tile["cover"] * 2 + sum(neighbor["cover"] for _, _, neighbor in edges)) / (2+len(edges))
             dither = (math_wave(x, y) + (1-average)) / 2
-            region = c.region(False, tile["cover"]) if self.regional else None
+            region = c.region(False, tile["cover"], self.biomes) if self.regional else None
             ground_dark, ground_bright = palettes.get(region, (dark, bright))
             tint = "#" + "".join(f"{int(channel):02x}" for channel in ground_dark.lerp(ground_bright, round(dither*7)/7)[:3])
-            canvas.blit(self.assets.ground("grass", variation_id, tint), (left, top))
+            if region == "Snowfield":
+                canvas.fill(tint, (left, top, CELL, CELL))
+                if variation % 3 == 0:
+                    canvas.fill("#c0d2db", (left+2+variation%4, top+6, 5, 1))
+            elif region == "Desert":
+                canvas.fill(tint, (left, top, CELL, CELL))
+                if variation % 3 == 0:
+                    canvas.fill("#9b754d", (left+2+variation%4, top+8, 7, 1))
+            else:
+                canvas.blit(self.assets.ground("grass", variation_id, tint), (left, top))
             if snow:
                 shade = (155+int(variation*.7), 181+int(variation*.7), 183+int(variation*.7))
                 if region:
@@ -239,12 +290,13 @@ class Landscape:
                     canvas.fill("#9c906c", (left+max(0, rx-1), top+max(0, ry-1), min(rw, 3), min(rh, 3)))
             if season == "Winter" and variation % 8 == 1:
                 canvas.fill("#aeccd0", (left+4, top+4, 6, 1))
-            if not shore and tile["cover"] > .62 and (variation % 3 == 0 or tile["cover"] > .83 and variation % 2 == 0):
+            if not shore and region not in ("Desert", "Snowfield") and tile["cover"] > .62 and (
+                    variation % 3 == 0 or tile["cover"] > .83 and variation % 2 == 0):
                 width = 14 + variation % 5
                 foliage.append(("autumn_tree" if season == "Autumn" else "tree", variation,
                                 left+(CELL-width)//2+variation%3-1, top+CELL-width-2+variation%4, width))
             elif variation in (3, 5, 17, 23):
-                feature = ("rock" if variation == 23 or shore and region != "Wetland" else
+                feature = ("rock" if region in ("Desert", "Snowfield") or variation == 23 or shore and region != "Wetland" else
                            "fern" if region in ("Wetland", "Bramble Thicket") or tile["cover"] > .55 else "flower")
                 foliage.append((feature, variation, left+4, top+4, 8))
         for key, variation, x, y, width in sorted(foliage, key=lambda feature: feature[3]+feature[4]):
@@ -258,6 +310,10 @@ class Landscape:
         return canvas
 
     def start(self, frame, animation):
+        if self.regional:
+            if "regions" not in self.sheets:
+                self.sheets["regions"] = self.build()
+            return self.sheets["regions"]
         weather = frame["weather"]
         self.canvas.blit(self.seasonal(weather["season"], weather["dry"], weather["snow"]), (0, 0))
         for x, y in self.water:

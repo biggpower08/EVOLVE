@@ -135,3 +135,11 @@ The menu now opens anonymous observations and saved recordings. Regional experim
 In the seed 5 regional smoke run, Amberleaf grew from 24 founders to 86 patches in one simulated year. All nine natives were present at the end. Replay reproduced the final snapshot hash. The recorded frames include boar and wolf regrouping, beetle and basilisk hiding, and Amberleaf recruitment. A rendering check sampled the species colors for boar, grass, and Amberleaf along with the shared hunger color.
 
 **PONYTAIL RESULT.** The regional preset owns the new dimensions and habitat rules. The producer uses the existing founder lineage, plant step, and inheritance. The spectator removes the configuration pages from the main menu and reuses the recording archive for playback. No new dependency or report storage was added. The new ecology has short-run checks, and long-term prosperity remains unmeasured.
+
+### Permanent biomes and smoother playback
+
+New spectator worlds use a seasonless 160×112 preset with permanent forest, desert, snowfield and wetland. A winding river connects the western edge to the lake. The map key shows the terrain palette. Snowfield travel slows locally and desert soil retains less moisture. Older records retain their original ecological rules.
+
+On the same 49-frame 160×112 recording, median Pygame map drawing fell from 44.6 ms to 12.4 ms and the 95th percentile fell from 758 ms to 47 ms. This was a local rendering check, with the initial terrain raster included. A spectator input check verified that the map key toggles, movement reaches intermediate positions, and fast-forward and rewind visit the saved ticks. A new seed 2 run exercised the river and four biomes, retained all nine native species through its short run, and reproduced its final hash. The older regional recording and the Wild Card tournament replay also reproduced their final hashes.
+
+**PONYTAIL RESULT.** The viewer caches backdrop pixels and bar sprites and interpolates recorded positions on one playback clock. The new ecology reuses the existing snapshot and weather shapes with an empty season field. Health and plant vitality reuse each species color, and the hunger bar uses its RGB complement. No report storage or dependency was added.

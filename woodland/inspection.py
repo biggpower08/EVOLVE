@@ -59,7 +59,7 @@ def traits_text(genes):
     return ", ".join(f"{name} {value:.2f}" for name, value in zip(c.TRAITS, genes))
 
 
-def organism_details(row, frame, lineage):
+def organism_details(row, frame, lineage, *, snowfield=False):
     founder = frame.get("founder_species") if row["species"] == c.FOUNDER else None
     spec = c.species_spec(row["species"], founder)
     rules = c.ECOLOGIES.get(frame.get("ecology", "legacy"))
@@ -80,7 +80,7 @@ def organism_details(row, frame, lineage):
         speed = spec.speed * row["genes"][0]
         if row["species"] == "beetle":
             speed /= 1 + spec.ability * row["genes"][5]
-        speed *= variant.speed * (variant.snow if frame["weather"]["snow"] else 1.)
+        speed *= variant.speed * (variant.snow if frame["weather"]["snow"] or snowfield else 1.)
         lines.extend([
             ("Movement", f"Speed {speed:.2f} cells/tick · senses {5.2*row['genes'][2]:.2f} cells"),
             ("Needs", f"Hunger {1-row['energy']:.2f} · hydration {row['hydration']:.2f}"),
