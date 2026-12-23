@@ -214,7 +214,7 @@ class World:
         cover = habitats[species]
         if self.ecology in c.FOOD_WEB_ECOLOGIES and species == "basilisk":
             cover = .64  # Ambushes near the forest edge, where its prey passes.
-        if self.ecology == c.HUNTING_ECOLOGY and species == "drake":
+        if self.ecology in c.HUNTING_ECOLOGIES and species == "drake":
             cover = .42  # Open hunting grounds near the river rather than the dry interior.
         cells = self.land.copy()
         self.life.shuffle(cells)
@@ -407,7 +407,7 @@ class World:
         speed = c.species_spec(animal.species, self.founder_species).speed * animal.genes[0]
         if animal.species == "beetle":
             speed /= 1 + c.SPECIES["beetle"].ability * animal.genes[5]
-        if self.ecology == c.HUNTING_ECOLOGY:
+        if self.ecology in c.HUNTING_ECOLOGIES:
             if animal.action == "BOLT":
                 speed *= 1.28
             if animal.action == "INTERCEPT":

@@ -38,6 +38,7 @@ BEHAVIOR = {
     "BROWSE": "Eats from a nearby shrub or fungus patch",
     "SEEK_COVER": "Moves toward cover suited to its species and the weather",
     "HIDE": "Stays in dense cover to reduce detection by predators",
+    "BURROW": "Shelters below dense litter and can feed on its fungi while hidden",
     "REGROUP": "Moves toward nearby members of its own species",
     "SWIM": "Crosses the river toward land and rehydrates in the water",
     "EXPLORE": "Searches when no higher-priority action applies",

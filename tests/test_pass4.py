@@ -418,6 +418,22 @@ def test_basilisk_ambushes_from_cover_before_lunging():
     assert basilisk.action == "LUNGE" and basilisk.x > x+1 and basilisk.target == beetle.id
 
 
+def test_beetle_burrow_breaks_a_pursuit_and_draws_down_finite_litter():
+    world = World(5, c.BURROW_ECOLOGY)
+    x, y = next((x+.5, y+.5) for x, y in world.land
+                if world.tile(x, y).cover > .66 and world.land_route(x+.5, y+.5, x+1.5, y+.5))
+    beetle = world.spawn("beetle", x, y)
+    basilisk = world.spawn("basilisk", x+1, y)
+    tile = world.tile(x, y)
+    tile.detritus = .9
+    beetle.energy = .5
+    counts = Counter({"beetle": 20, "basilisk": 1})
+    assert select_contact(world, basilisk, (beetle,), counts)[1] is beetle
+    animal_step(world, beetle, (basilisk,), counts, set())
+    assert beetle.action == "BURROW" and beetle.energy > .5 and tile.detritus < .9
+    assert select_contact(world, basilisk, (beetle,), counts, beetle.id)[1] is None
+
+
 def test_trail_marks_region_changes_and_feeding_without_inventing_gaps():
     points = [
         TrailPoint(3, 43, 0., 1., "Wetland", "SWIM", None),

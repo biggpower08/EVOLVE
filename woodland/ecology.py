@@ -222,7 +222,7 @@ def sense_radius(species, ecology, gene):
     if (ecology in c.TRACKING_ECOLOGIES and species == "boar"
             or ecology in c.REFUGE_ECOLOGIES and species == "beetle"):
         reach = 8.
-    if ecology == c.HUNTING_ECOLOGY and species == "beetle":
+    if ecology in c.HUNTING_ECOLOGIES and species == "beetle":
         reach = 11.
     return reach*gene
 
@@ -232,7 +232,8 @@ def select_contact(world, animal, near, counts, previous_target=None):
     food_web = world.ecology in c.FOOD_WEB_ECOLOGIES
     tracking = world.ecology in c.TRACKING_ECOLOGIES
     refuges = world.ecology in c.REFUGE_ECOLOGIES
-    hunting = world.ecology == c.HUNTING_ECOLOGY
+    hunting = world.ecology in c.HUNTING_ECOLOGIES
+    burrows = world.ecology == c.BURROW_ECOLOGY
     choose_land_food = tracking and species == "boar" or refuges and species == "beetle"
     patches, prey, threats = PATCH_DIETS[species], HUNTER_DIETS[species], DANGERS[species]
     if hunting and species == "drake" and animal.energy < .52:
@@ -276,8 +277,13 @@ def select_contact(world, animal, near, counts, previous_target=None):
             cover = world.tile(other.x, other.y).cover
             if hunting and species == "drake" and key == "slime" and cover >= .46:
                 continue
+            if (burrows and species == "drake" and key == "basilisk"
+                    and other.health > .62 and animal.energy > .30):
+                continue
             visibility = world.effects(other).visibility
             if cover > .66:
+                if burrows and other.action == "BURROW":
+                    continue
                 visibility *= world.rules.prey_shelter
                 if refuges and species == "drake" and key in ("beetle", "basilisk"):
                     if hunting:
@@ -327,6 +333,15 @@ def patrol(world, animal, previous_destination):
 PURSUIT_ACTIONS = ("HUNT", "STALK", "ATTACK", "AMBUSH", "LUNGE", "INTERCEPT")
 
 
+def consume_litter(world, animal, tile, yield_energy, preferred_cover):
+    suitability = .53 + .47*(1.-abs(tile.cover-preferred_cover))
+    portion = min(.15, tile.detritus)
+    tile.detritus -= portion
+    animal.energy = min(1., animal.energy + portion/.15 * yield_energy * suitability)
+    if world.flows is not None:
+        world.flows["animal_detritus"] += portion
+
+
 def animal_step(world, animal, near, counts, occupied):
     species = animal.species
     profile = c.FOUNDER_SPECIES.get(world.founder_species) if species == c.FOUNDER else None
@@ -338,7 +353,8 @@ def animal_step(world, animal, near, counts, occupied):
     food_web = world.ecology in c.FOOD_WEB_ECOLOGIES
     tracking = world.ecology in c.TRACKING_ECOLOGIES
     refuges = world.ecology in c.REFUGE_ECOLOGIES
-    hunting = world.ecology == c.HUNTING_ECOLOGY
+    hunting = world.ecology in c.HUNTING_ECOLOGIES
+    burrows = world.ecology == c.BURROW_ECOLOGY
     shelter_forager = refuges and species == "beetle"
     upkeep_scale = (world.rules.predator_upkeep if food_web else .54) if predator else .58
     upkeep = spec.maintenance*animal.genes[1]*effects.upkeep*upkeep_scale
@@ -380,6 +396,13 @@ def animal_step(world, animal, near, counts, occupied):
 
     food, prey, threat, density = select_contact(world, animal, near, counts, pursuit)
     if threat and animal.hydration > .30:
+        if burrows and shelter_forager and tile.cover > .66 and animal.energy > .25:
+            animal.action = "BURROW"
+            if animal.energy < .60 and tile.detritus > .13:
+                yield_energy, preferred_cover = HABITAT_FOOD[species]
+                consume_litter(world, animal, tile, yield_energy*.38, preferred_cover)
+                world.emit("feed", animal, food="litter fungi")
+            return
         if hunting and shelter_forager and tile.cover > .66 and animal.energy > .35:
             animal.action = "HIDE"
             return
@@ -501,13 +524,8 @@ def animal_step(world, animal, near, counts, occupied):
             yield_energy, preferred_cover = profile.litter_yield, profile.cover
         if effects.detritus:
             yield_energy *= 1.25
-        suitability = .53 + .47*(1.-abs(tile.cover-preferred_cover))
-        portion = min(.15, tile.detritus)
-        tile.detritus -= portion
-        animal.energy = min(1., animal.energy + portion/.15 * yield_energy * suitability)
+        consume_litter(world, animal, tile, yield_energy, preferred_cover)
         animal.action = "ROOT" if rooting else "SCAVENGE" if litter_fungi or effects.detritus or species == "slime" else "GLEAN"
-        if world.flows is not None:
-            world.flows["animal_detritus"] += portion
         if litter_fungi:
             world.emit("feed", animal, food="litter fungi")
         elif world.tick % 4 == animal.id % 4:
@@ -595,7 +613,7 @@ def advance(world):
                                       for other in grid.get((x+dx, y+dy), ())]
             group = (*key, entity.species)
             if group not in relevant:
-                contacts = HUNTING_CONTACTS if world.ecology == c.HUNTING_ECOLOGY else NEAR_SPECIES
+                contacts = HUNTING_CONTACTS if world.ecology in c.HUNTING_ECOLOGIES else NEAR_SPECIES
                 wanted = contacts[entity.species]
                 if entity.species == c.FOUNDER and world.founder_species:
                     wanted = {c.FOUNDER, *DANGERS[c.FOUNDER], *c.FOUNDER_SPECIES[world.founder_species].spec.diet}

@@ -303,3 +303,29 @@ A two-year seed 211 recording logged 119 wolf interception ticks, four basilisk 
 Starting the new rules at seed 211's original year-50 checkpoint left two boar already near the end of their lives. Both aged out at the original ticks. Fresh runs on the same terrain seeds are necessary to test whether the behavior prevents that bottleneck earlier in the run.
 
 Fresh headless runs on the same eight terrain seeds reached year 100. Six retained nine thriving species, compared with four with `food_web_refuges`. Seed 211's boar grew from 22 at year 50 to 34 at year 100 with 1.023 births per death in the final window. The mean drake population across the eight runs during years 51–100 fell from 16.675 to 12.355. Armored beetle and basilisk still disappeared on seeds 593 and 1847, so this pilot fell short of the 500-year gate.
+
+## Burrow refuges and year-100 results
+
+The `food_web_burrows` preset lets a threatened beetle sheltered by dense litter break a pursuit and feed from the finite fungal reserve beneath it. Drakes generally pass over healthy basilisks unless short of energy. Open terrain still exposes small prey, and predators track and kill living prey. The preset reuses existing health, terrain, food, and movement state. Recruitment, mortality, and migration still determine population sizes.
+
+Fresh simulations used the same eight terrain seeds as the previous year-100 continuation, with the hunting preset's river-edge drake placement. Prosperity uses the unchanged years-51-to-100 criteria.
+
+| Seed | Natives alive / thriving at year 100 | Boar | Armored beetle | Basilisk | Other result |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 1601 | 9 / 9 | 29 | 12 | 21 | |
+| 1723 | 9 / 9 | 38 | 38 | 18 | |
+| 1847 | 9 / 9 | 8 | 61 | 20 | |
+| 1973 | 9 / 9 | 19 | 53 | 4 | |
+| 211 | 9 / 9 | 35 | 13 | 17 | |
+| 593 | 7 / 7 | 20 | 38 | 22 | Drake and direwolf disappeared in year 54 |
+| 947 | 9 / 8 | 32 | 49 | 22 | Drake volatile at 0.603 against the 0.55 threshold |
+| 1301 | 9 / 9 | 31 | 14 | 11 | |
+
+Horned boar, armored beetle, and basilisk met the prosperity criteria on all eight seeds. Seed 211 boar went from 27 at year 50 to 35 at year 100, with 1.018 births per death over the final 50 years. On seed 593, drakes and wolves disappeared at ticks 2564 and 2577 after a period with few boar. Across the whole run, starvation accounted for 40 of 73 drake deaths and 81 of 141 wolf deaths.
+
+Across years 51–100 of the eight runs, mean drake abundance fell from 16.675 with `food_web_refuges` to 10.633, about 36%. Mean total predators fell from 49.670 to 45.995. Producers outnumbered primary consumers, which outnumbered predators, at all 400 annual samples in that window. Seven seeds retained all nine natives, and six met the nine-species prosperity gate. The 500-year extension was deferred.
+
+```powershell
+& .\.venv\Scripts\python.exe -m woodland calibrate --seeds 1601,1723,1847,1973 --ecologies food_web_burrows --years 100 --jobs 4 --out runs/burrows-heldout-100
+& .\.venv\Scripts\python.exe -m woodland calibrate --seeds 211,1301,593,947 --ecologies food_web_burrows --years 100 --jobs 4 --out runs/burrows-challenge-100
+```

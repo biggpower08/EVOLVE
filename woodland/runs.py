@@ -550,7 +550,7 @@ def compare(seeds, strategies, preset, out, adapters, counterfactual=0, native_c
             world, warmup, failures = checkpoint_world, [], []
             root.mkdir()
         else:
-            ecology = c.REFUGE_ECOLOGY if regional else c.DEFAULT_ECOLOGY
+            ecology = c.BURROW_ECOLOGY if regional else c.DEFAULT_ECOLOGY
             world, warmup, failures = native_start(seed, preset, root / "warmup", ecology=ecology)
         write_json(root / "eligibility.json", {"scored": preset.scored, "failures": failures,
                                               "warmup_ticks": world.tick, "required_ticks": preset.warmup*c.YEAR,
