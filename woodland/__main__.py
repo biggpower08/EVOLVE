@@ -31,7 +31,7 @@ def live_arguments(command):
     command.add_argument("--out", type=Path)
     command.add_argument("--interval", type=positive, help="years between interventions")
     command.add_argument("--decisions", type=positive, help="number of interventions")
-    command.add_argument("--founders", type=positive, default=c.FOUNDER_COUNT)
+    command.add_argument("--founders", type=positive)
     command.add_argument("--budget", type=int, default=c.VARIANT_SLOTS, help="newborn slots per intervention")
     command.add_argument("--assets", type=Path, help="local sprite manifest")
     command.add_argument("--screenshot", type=Path, help="capture the opening frame and exit")
@@ -173,6 +173,7 @@ def run_live(args, output, progress=None):
     if not 0 <= args.budget <= 100:
         raise ValueError("Evolutionary budget must be between 0 and 100")
     regional = getattr(args, "regional", False)
+    founders = args.founders or (c.SPECTATOR_FOUNDER_COUNT if regional else c.FOUNDER_COUNT)
     headless = getattr(args, "headless", False)
     if (headless or regional) and (args.controller in ("human", "gemini") or args.screenshot):
         raise ValueError("Recorded experiments require an offline automated controller")
@@ -182,7 +183,7 @@ def run_live(args, output, progress=None):
         print(f"  Native warm-up | {preset.warmup} years")
         if args.screenshot or headless or regional:
             total = c.YEAR*(preset.warmup+preset.interval*preset.decisions)
-            ecology = c.FIXED_BIOME_ECOLOGY if regional else c.DEFAULT_ECOLOGY
+            ecology = c.SPARSE_BIOME_ECOLOGY if regional else c.DEFAULT_ECOLOGY
             warmup_progress = (lambda tick, _: progress(tick, total)) if progress else None
             world, warmup, failures = native_start(args.seed, preset, output / "warmup", warmup_progress, ecology)
         else:
@@ -206,7 +207,7 @@ def run_live(args, output, progress=None):
             controller = "passive" if args.controller == "human" else args.controller
             selection, telemetry = choose(controller, observation, world.streams["strategy"], adapters.get(controller))
         species = selection["action"]
-        world.introduce(args.founders, species=species)
+        world.introduce(founders, species=species)
         label = c.FOUNDER_SPECIES[species].spec.name
         print(f"  Opening choice | {args.controller} chose {label} | {selection['justification']}")
         state = world.snapshot()
@@ -254,7 +255,7 @@ def run_live(args, output, progress=None):
         with Recorder(path, world, seed, "sandbox") as recorder:
             session = Sandbox(recorder, schedule, checkpoint)
             if args.introduce and not checkpoint:
-                session.edit("introduce", count=args.founders)
+                session.edit("introduce", count=founders)
             action = play(session, None, seed, assets, args.controller, adapters, args.automatic, args.screenshot)
             print(f"  Sandbox checkpoint {session.save()}")
         if not action:

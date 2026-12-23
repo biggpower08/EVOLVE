@@ -130,10 +130,15 @@ def prey_availability(count, capacity):
     return ratio*ratio / (.38**2 + ratio*ratio)
 
 
+def carrying_capacity(world, species):
+    capacity = c.CARRYING_CAPACITIES[species]
+    return capacity if c.is_patch(species, world.founder_species) else capacity*world.rules.animal_capacity_scale
+
+
 def renew(world):
     weather = world.weather
     water_delta = .18 if weather.rain else -.12 if weather.dry else -.025
-    fixed = world.ecology == c.FIXED_BIOME_ECOLOGY
+    fixed = world.ecology in c.FIXED_BIOME_ECOLOGIES
     if fixed:
         water_delta = 0.
     produced = 0.
@@ -239,7 +244,7 @@ def select_contact(world, animal, near, counts):
             if other.action == "HIDE":
                 visibility *= .76
             if squared < (reach*visibility)**2:
-                availability = prey_availability(counts[key], c.CARRYING_CAPACITIES[key])
+                availability = prey_availability(counts[key], carrying_capacity(world, key))
                 score = (squared+.8)/max(.01, availability)
                 if score < best_target:
                     best_target, target = score, other
@@ -304,7 +309,7 @@ def animal_step(world, animal, near, counts, occupied):
                 animal.action = "AVOID_SHORE"
             world._move(animal, *shore)
             return
-    habitat_capacity = c.CARRYING_CAPACITIES[species]*(.76+.36*tile.moisture)
+    habitat_capacity = carrying_capacity(world, species)*(.76+.36*tile.moisture)
     pressure = density_factor(counts[species]+2*density, habitat_capacity, world.rules.density_power)
     threshold = .73*spec.reproduction*animal.genes[4]
     if (animal.age >= world.maturity(species) and not animal.reproductive_cooldown
@@ -317,7 +322,7 @@ def animal_step(world, animal, near, counts, occupied):
         counts[species] += 1
         return
     if prey and not animal.combat_cooldown:
-        availability = prey_availability(counts[prey.species], c.CARRYING_CAPACITIES[prey.species])
+        availability = prey_availability(counts[prey.species], carrying_capacity(world, prey.species))
         if world.life.random() < availability:
             animal.action, animal.target = "HUNT", prey.id
             world._move(animal, prey.x, prey.y)

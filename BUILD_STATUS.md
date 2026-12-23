@@ -153,3 +153,11 @@ New spectator runs keep weather fixed and use the biome to determine moisture an
 The seed 5 run preserved all nine native species across two observed years, kept a single weather state across 97 frames, and reproduced its final hash. A Pygame input check verified play, rewind, fast-forward, timeline seek, the species key and highlighting, the status bar toggle, and animal focus. Over 98 warmed overview presentation intervals, the median was 16.8 ms, the 95th percentile was 23.0 ms, and the longest was 25.4 ms on the local SDL dummy display. Frame decoding measured separately fell from 7.54 ms to 2.11 ms at the median.
 
 **PONYTAIL RESULT.** Stationary weather is a separate preset so historical simulation rules remain available. The display caches its sorted frame rows and draws vegetation beneath animals. The replay archive converts decoded frames to a private temporary format during loading. Saved files and deterministic verification still use the existing recording format. The species key and bar toggle are viewer-local controls.
+
+### Lighter spectator populations
+
+New spectator runs use 25% lower initial native animal counts and animal carrying capacities, with 18 introduced founders by default. Plant capacity is unchanged. At map-fit zoom, the seed 5 replay displayed 8-pixel beetle and lantern slug sprites alongside 16-pixel boars.
+
+At the same horizon on seed 5, animal abundance fell from 422 to 316 with all nine native species still present. Native-only checks on seeds 2 and 18 showed 230 and 229 animals at year 2, compared with 297 and 325 under the preceding preset. Each retained all nine natives. These short checks do not establish long-term balance. The new recording and the preceding seed 5 recording both reproduced their final hashes.
+
+**PONYTAIL RESULT.** A versioned ecology preset sets animal density for fresh runs. Existing population feedback and replay schemas are reused. The viewer uses species body sizes when applying a minimum sprite scale.

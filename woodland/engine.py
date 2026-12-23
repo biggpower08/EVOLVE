@@ -295,7 +295,7 @@ class World:
 
     def _weather_step(self):
         weather_update = (self.tick - 1) % c.STEPS_PER_SEASON == 0
-        if self.ecology == c.FIXED_BIOME_ECOLOGY:
+        if self.ecology in c.FIXED_BIOME_ECOLOGIES:
             if weather_update:
                 self.emit("weather", **asdict(self.weather))
             return

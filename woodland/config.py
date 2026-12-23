@@ -11,12 +11,15 @@ REGIONAL_WORLD = (160, 112)
 REGIONAL_ECOLOGY = "regional"
 BIOME_ECOLOGY = "biomes"
 FIXED_BIOME_ECOLOGY = "biomes_fixed"
-BIOME_ECOLOGIES = (BIOME_ECOLOGY, FIXED_BIOME_ECOLOGY)
+SPARSE_BIOME_ECOLOGY = "biomes_sparse"
+FIXED_BIOME_ECOLOGIES = (FIXED_BIOME_ECOLOGY, SPARSE_BIOME_ECOLOGY)
+BIOME_ECOLOGIES = (BIOME_ECOLOGY, *FIXED_BIOME_ECOLOGIES)
 STEPS_PER_SEASON = 12
 YEAR = 4 * STEPS_PER_SEASON
 SEASONS = ("Spring", "Summer", "Autumn", "Winter")
 FOUNDER = "forager"
 FOUNDER_COUNT = 24
+SPECTATOR_FOUNDER_COUNT = 18
 MUTATION_CHANCE = 0.35
 NATURAL_VARIANT_CHANCE = 0.015
 VARIANT_SLOTS = 3
@@ -163,6 +166,7 @@ class Ecology:
     founder_scale: float = 1.
     generation_scale: float = 1.
     density_power: int = 3
+    animal_capacity_scale: float = 1.
 
 
 # At these abundances the per-parent density multiplier falls to one half.
@@ -222,6 +226,8 @@ ECOLOGIES["habitat"] = replace(ECOLOGIES["feedback"], density_power=6)
 ECOLOGIES[REGIONAL_ECOLOGY] = replace(ECOLOGIES["habitat"], size=REGIONAL_WORLD)
 ECOLOGIES[BIOME_ECOLOGY] = ECOLOGIES[REGIONAL_ECOLOGY]
 ECOLOGIES[FIXED_BIOME_ECOLOGY] = ECOLOGIES[BIOME_ECOLOGY]
+ECOLOGIES[SPARSE_BIOME_ECOLOGY] = replace(ECOLOGIES[FIXED_BIOME_ECOLOGY], founder_scale=1.5,
+                                       animal_capacity_scale=.75)
 DEFAULT_ECOLOGY = "habitat"
 
 
