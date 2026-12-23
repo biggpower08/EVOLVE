@@ -61,6 +61,7 @@
     <section aria-labelledby="standings-title">
       <div class="toolbar">
         <label>Condition <select id="condition"></select></label>
+        <label>Standings seeds <select id="cohort"></select></label>
         <div class="metrics" aria-label="Ranking metric">
           <button type="button" data-metric="growth" aria-pressed="true">Growth</button>
           <button type="button" data-metric="survival" aria-pressed="false">Survival</button>
@@ -123,11 +124,19 @@ function addOptions(select, values) {
   }
 }
 addOptions($("condition"),Object.entries(scenarios));
-addOptions($("seed"),data.seeds.map(seed => [seed,"Seed "+seed]));
+const seedOptions = data.seeds.map(seed => [seed,"Seed "+seed+(data.held_out.includes(seed)?" · held-out":"")]);
+addOptions($("seed"),seedOptions);
+addOptions($("cohort"),[["all","All seeds"],...(data.held_out.length?[["held","Held-out seeds"]]:[]),...seedOptions]);
 addOptions($("strategy"),data.strategies.map(key => [key,data.names[key]]));
 $("context").textContent = `${data.rounds} decisions per run · ${data.years} simulated years · ${data.seeds.length} matched ${data.seeds.length===1?"seed":"seeds"} · ${data.arms.length} offline strategy runs`;
+function standingsSeeds() {
+  const selected = $("cohort").value;
+  if (selected === "all") return data.seeds;
+  return selected === "held" ? data.held_out : [Number(selected)];
+}
 function totals() {
-  const arms = data.arms.filter(arm => arm.scenario === $("condition").value);
+  const seeds = standingsSeeds();
+  const arms = data.arms.filter(arm => arm.scenario === $("condition").value && seeds.includes(arm.seed));
   return data.strategies.map(key => {
     const rows = arms.filter(arm => arm.strategy === key);
     return {key,growth:average(rows.map(arm=>arm.growth)),survival:rows.reduce((s,arm)=>s+arm.survived,0),
@@ -144,7 +153,7 @@ function winning(rows) {
   return ordered.filter(row => compare(row,ordered[0]) === 0);
 }
 function score(row) {
-  if (metric === "survival") return `${row.survival}/${data.seeds.length} · ${number(row.years)} yr`;
+  if (metric === "survival") return `${row.survival}/${standingsSeeds().length} · ${number(row.years)} yr`;
   return metric === "growth" ? number(row.growth,2) : percent(row.native);
 }
 function showBracket(rows) {
@@ -198,11 +207,12 @@ function showStandings() {
     button.type = "button";
     button.onclick = () => {
       $("strategy").value = row.key;
+      if (!standingsSeeds().includes(Number($("seed").value))) $("seed").value = standingsSeeds()[0];
       showDecisions();
       $("decision-section").scrollIntoView();
     };
     cell.append(button);
-    tr.append(cell,make("td",number(row.growth,2)),make("td",`${row.survival}/${data.seeds.length}`),make("td",percent(row.native)));
+    tr.append(cell,make("td",number(row.growth,2)),make("td",`${row.survival}/${standingsSeeds().length}`),make("td",percent(row.native)));
     body.append(tr);
   });
   showBracket(rows);
@@ -236,6 +246,7 @@ for (const button of document.querySelectorAll("[data-metric]")) button.onclick 
   showStandings();
 };
 $("condition").onchange = () => {showStandings();showDecisions();};
+$("cohort").onchange = showStandings;
 $("strategy").onchange = $("seed").onchange = showDecisions;
 $("replay").onclick = () => $("replay").select();
 showStandings();

@@ -142,11 +142,11 @@ Pass 4 comparisons are offline and unscored. The results report mean and final n
 Put completed comparisons for all four scenarios under the same results folder. Use matching seeds, strategies and decision schedules, with 20 rounds by default. Then run:
 
 ```powershell
-& $py -m woodland tournament-report runs/pass4-tournament-20
+& $py -m woodland tournament-report runs/pass4-tournament-20 --held-out 103,104
 Start-Process runs/pass4-tournament-20/report.html
 ```
 
-The standalone report has separate growth, survival and native-impact standings and brackets. Open a named strategy to view its exact decision justifications, investments, outcomes, and desktop replay command for a selected seed. Bracket matches compare aggregate scores on the same settings and advance tied strategies together. Use `--rounds` to open a shorter batch.
+The standalone report has separate growth, survival and native-impact standings and brackets. Filter the standings by all seeds, an individual seed, or the held-out seeds designated at export. Open a named strategy to view its exact decision justifications, investments, outcomes, and desktop replay command for a selected seed. Bracket matches compare aggregate scores on the same settings and advance tied strategies together. Use `--rounds` to open a shorter batch.
 
 ## License
 

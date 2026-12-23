@@ -37,9 +37,12 @@ def test_tournament_report_preserves_decisions_and_validates_matching(tmp_path):
                 }
                 outcome = {"kind": "resolution", "decision": i, "population": 25, "actual_direction": "up"}
                 stream.write(json.dumps(decision)+"\n"+json.dumps(outcome)+"\n")
-    report = write_report(tmp_path, tmp_path / "report.html", 2).read_text(encoding="utf-8")
+    report = write_report(tmp_path, tmp_path / "report.html", 2, [42]).read_text(encoding="utf-8")
     assert "Natural Selection" in report and "Literal \\u003c/script> text." in report
+    assert '"held_out":[42]' in report
     assert len(collect(tmp_path, 2)["arms"]) == 4
+    with pytest.raises(ValueError, match="Held-out seeds"):
+        write_report(tmp_path, tmp_path / "report.html", 2, [999])
     with pytest.raises(ValueError, match="complete decisions"):
         collect(tmp_path, 3)
     with (folder / "results.csv").open("a", newline="", encoding="utf-8") as stream:

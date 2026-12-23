@@ -73,7 +73,8 @@ def collect(root, rounds):
             rows = list(csv.DictReader(stream))
         for row in rows:
             if (row.get("scenario") not in SCENARIOS or row["strategy"] not in EVOLUTION_STRATEGIES
-                    or not row["seed"].isdigit() or row["api_calls"] != "0" or row["status"] != "unscored"):
+                    or not row["seed"].removeprefix("-").isdigit() or row["api_calls"] != "0"
+                    or row["status"] != "unscored"):
                 raise ValueError(f"Expected an offline evolution comparison in {file}")
             key = (row["scenario"], row["seed"], row["strategy"])
             if key in seen:
@@ -97,8 +98,11 @@ def collect(root, rounds):
             "years": arms[0]["years"], "arms": arms}
 
 
-def write_report(root, output, rounds):
+def write_report(root, output, rounds, held_out=()):
     data = collect(root, rounds)
+    data["held_out"] = sorted(set(held_out))
+    if not set(data["held_out"]) <= set(data["seeds"]):
+        raise ValueError("Held-out seeds must be present in the tournament")
     # Escape angle brackets in JSON so a policy justification cannot close the script tag.
     payload = json.dumps(data, ensure_ascii=True, separators=(",", ":")).replace("<", "\\u003c")
     template = Path(__file__).with_name("tournament.html").read_text(encoding="utf-8")
