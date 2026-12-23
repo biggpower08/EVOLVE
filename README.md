@@ -16,7 +16,7 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m woodland menu
 ```
 
-Choose **Watch a new woodland** to record and replay an offline experiment on a fresh **160×112** map. **Saved observations** reopens completed regional recordings. A winding river feeds the lake through permanent forest, desert, snowfield, and wetland biomes. There is no seasonal cycle in new spectator experiments. Travelers slow in the snowfield and dry terrain retains less moisture. Weather can still vary.
+Choose **Watch a new woodland** to record and replay an offline experiment on a fresh **160×112** map. **Saved observations** reopens completed regional recordings. The seed changes where forest, desert, and snowfield appear, and a meandering river connects different map edges. Wetlands follow the banks, with shallow crossings for animals. There is no seasonal cycle in new spectator experiments. Travelers slow in the snowfield and dry terrain retains less moisture. Weather can still vary.
 
 ### Watch a recording
 

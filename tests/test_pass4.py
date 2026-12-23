@@ -5,6 +5,7 @@ from queue import SimpleQueue
 import pytest
 
 from woodland import config as c, evolution as evo
+from woodland.ecology import biome_tiles
 from woodland.engine import World, digest
 from woodland.policy import (EVOLUTION_STRATEGIES, Gemini, apply, choose, decision, introduction_observation,
                              mock_transport, options, validate)
@@ -190,8 +191,32 @@ def test_regional_world_retains_its_habitats_in_a_snapshot(tmp_path, ecology, bi
             if biomes:
                 assert world.weather.season is None and not world.weather.snow
     if biomes:
-        assert any(world.tiles[y*world.width].water for y in range(world.height))
+        assert any(tile.cover == .45 and not tile.water for tile in world.tiles)
         snowy = next((i % world.width, i // world.width) for i, tile in enumerate(world.tiles)
                      if c.region(tile.water, tile.cover, True) == "Snowfield")
         assert world.snow_at(*snowy)
     assert verify_recording(path) == digest(world.snapshot())
+
+
+def test_seeded_biome_layouts_vary_river_edges_and_snow_position():
+    width, height = c.REGIONAL_WORLD
+    routes = set()
+    snow_centers = []
+    for seed in range(6):
+        tiles = biome_tiles(width, height, Random(seed))
+        if seed == 0:
+            assert tiles == biome_tiles(width, height, Random(seed))
+        edges = (tiles[:width], tiles[-width:], tiles[::width], tiles[width-1::width])
+        route = tuple(i for i, edge in enumerate(edges) if any(tile.water for tile in edge))
+        assert len(route) >= 2
+        routes.add(route)
+        fords = [tile for tile in tiles if tile.cover == .45 and not tile.water]
+        assert fords
+        regions = [c.region(tile.water, tile.cover, True) for tile in tiles]
+        assert all(regions.count(name) >= width*height//20 for name in ("Forest", "Desert", "Snowfield"))
+        snow = [divmod(i, width) for i, name in enumerate(regions) if name == "Snowfield"]
+        snow_centers.append((sum(x for y, x in snow)/len(snow), sum(y for y, x in snow)/len(snow)))
+    assert len(routes) >= 3
+    for axis, size in enumerate((width, height)):
+        positions = [center[axis] for center in snow_centers]
+        assert max(positions)-min(positions) > size*.30

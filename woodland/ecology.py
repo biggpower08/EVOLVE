@@ -23,7 +23,7 @@ DANGERS = {key: frozenset(hunter for hunter in PREDATORS if key in HUNTER_DIETS[
 NEAR_SPECIES = {key: {key, *HUNTER_DIETS[key], *PATCH_DIETS[key], *DANGERS[key]} for key in c.SPECIES}
 
 
-def terrain_tiles(width, height, cx, cy, rx, ry, rng, *, biomes=False):
+def terrain_tiles(width, height, cx, cy, rx, ry, rng):
     phase = rng.uniform(0., math.tau)
     regional = (width, height) == c.REGIONAL_WORLD
     if regional:
@@ -31,11 +31,6 @@ def terrain_tiles(width, height, cx, cy, rx, ry, rng, *, biomes=False):
     scale = 3 if regional else 1
     hills = [(rng.uniform(0, width), rng.uniform(0, height), rng.uniform(5, 13)*scale)
              for _ in range(round(width*height/(350*scale*scale)))]
-    channel = {
-        x: (cy + (1-x/cx)*(10*math.sin(x*.071+phase) + 6*math.cos(x*.12-phase)),
-            1.9+.65*math.cos(x*.094+phase))
-        for x in range(math.ceil(cx))
-    } if biomes else {}
     tiles = []
     for y in range(height):
         for x in range(width):
@@ -43,35 +38,84 @@ def terrain_tiles(width, height, cx, cy, rx, ry, rng, *, biomes=False):
             angle = math.atan2(dy, dx)
             rim = 1. + .14*math.sin(3*angle+phase) + .09*math.cos(5*angle-phase)
             water = dx*dx + dy*dy < rim*rim
-            river_bank = False
-            if x in channel:
-                course, radius = channel[x]
-                gap = abs(y-course)
-                water = water or gap < radius
-                river_bank = gap < radius+2.6
             woodland = max(math.exp(-((x-hx)**2+(y-hy)**2)/radius**2) for hx, hy, radius in hills)
             clearing = .10*math.cos(x*.32/scale + math.sin(y*.39/scale))
             cover = min(.99, max(.02, .11 + .76*woodland + clearing + rng.uniform(-.06, .06)/scale))
             shore_distance = math.hypot(dx, dy)-rim
             if regional:
-                if river_bank or 0 <= shore_distance < .22 + .08*math.sin(4*angle+phase):
+                if 0 <= shore_distance < .22 + .08*math.sin(4*angle+phase):
                     cover = .40 + .03*math.cos(6*angle)
-                elif biomes:
-                    # A high, winding stretch of terrain holds snow throughout the year.
-                    highland = .25 + .09*math.sin(x*.042+phase) + .055*math.cos(x*.083+phase)
-                    if y/height < highland:
-                        cover = .48+.17*woodland
-                    elif woodland >= .34 + .09*math.sin(y*.091-phase):
-                        cover = .68+.30*woodland
-                    else:
-                        cover = min(.33, cover*.63)
                 elif .34 <= cover < .46:
                     cover = .33 if cover < .40 else .46
             moisture = min(.92, .34 + .30*cover + .20*math.exp(-.45*abs(math.hypot(dx, dy)-1))
                            + (.14 if regional and c.region(water, cover) == "Wetland" else 0))
-            if biomes and cover < .34 and not water:
-                moisture *= .56
             tiles.append(Tile(water, moisture, cover, .23+.51*cover))
+    return tiles
+
+
+def river_terrain(width, height, rng):
+    def edge(side):
+        fraction = rng.uniform(.18, .82)
+        if side in (0, 2):
+            return fraction*(width-1), 0 if side == 0 else height-1
+        return 0 if side == 1 else width-1, fraction*(height-1)
+
+    start, end = (edge(side) for side in rng.sample(range(4), 2))
+    dx, dy = end[0]-start[0], end[1]-start[1]
+    length = math.hypot(dx, dy)
+    phase = rng.uniform(0, math.tau)
+    amplitude = rng.uniform(15, 27)
+    water, bank, fords = set(), set(), set()
+    crossings = (rng.uniform(.25, .40), rng.uniform(.60, .75))
+    steps = 2*(width+height)
+    for step in range(steps+1):
+        t = step/steps
+        bend = math.sin(math.pi*t)*(amplitude*math.sin(math.tau*t+phase)+5*math.sin(5*math.pi*t-phase))
+        x = min(width-1, max(0, start[0]+dx*t-dy/length*bend))
+        y = min(height-1, max(0, start[1]+dy*t+dx/length*bend))
+        bed = 2.7+.85*math.sin(3*math.pi*t+phase)
+        floodplain = bed+2.3+1.5*(1+math.sin(4*math.pi*t-phase))
+        at_ford = any(abs(t-crossing)*length < .65 for crossing in crossings)
+        radius = math.ceil(floodplain)
+        for iy in range(max(0, math.floor(y)-radius), min(height, math.floor(y)+radius+2)):
+            for ix in range(max(0, math.floor(x)-radius), min(width, math.floor(x)+radius+2)):
+                gap = (ix-x)**2+(iy-y)**2
+                if gap <= floodplain**2:
+                    bank.add((ix, iy))
+                if gap <= bed**2:
+                    water.add((ix, iy))
+                if at_ford and gap <= (bed+1.3)**2:
+                    fords.add((ix, iy))
+    fords &= water
+    return water-fords, bank, fords
+
+
+def biome_tiles(width, height, rng):
+    water, bank, fords = river_terrain(width, height, rng)
+    phase = rng.uniform(0., math.tau)
+    anchors = []
+    for i in range(3):
+        angle = phase+i*math.tau/3+rng.uniform(-.20, .20)
+        radius = rng.uniform(.26, .38)
+        anchors.append((.5+radius*math.cos(angle), .5+radius*math.sin(angle), rng.uniform(.90, 1.12)))
+    tiles = []
+    for y in range(height):
+        for x in range(width):
+            point = (x, y)
+            wet = point in water
+            texture = .5+.3*math.sin(x*.16+math.sin(y*.12+phase))+.14*math.cos(y*.23-phase)
+            if point in fords:
+                cover, moisture = .45, .76
+            elif point in bank:
+                cover, moisture = .36+.07*texture, .62+.22*texture
+            else:
+                u = x/width+.06*math.sin(y*.076+phase)
+                v = y/height+.075*math.cos(x*.051-phase)
+                region = min(range(3), key=lambda i: anchors[i][2]*(
+                    (u-anchors[i][0])**2+(v-anchors[i][1])**2))
+                base, spread, humidity = ((.10, .22, .22), (.47, .18, .49), (.69, .30, .59))[region]
+                cover, moisture = base+spread*texture, humidity+.15*texture
+            tiles.append(Tile(wet, moisture, cover, .23+.51*cover))
     return tiles
 
 

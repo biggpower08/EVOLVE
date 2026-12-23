@@ -264,7 +264,10 @@ class Landscape:
             region = c.region(False, tile["cover"], self.biomes) if self.regional else None
             ground_dark, ground_bright = palettes.get(region, (dark, bright))
             tint = "#" + "".join(f"{int(channel):02x}" for channel in ground_dark.lerp(ground_bright, round(dither*7)/7)[:3])
-            if region == "Snowfield":
+            if self.biomes and .44 <= tile["cover"] < .46:
+                canvas.fill("#8ca99f", (left, top, CELL, CELL))
+                canvas.fill("#bdc7ad", (left+3+variation%4, top+6, 4, 2))
+            elif region == "Snowfield":
                 canvas.fill(tint, (left, top, CELL, CELL))
                 if variation % 3 == 0:
                     canvas.fill("#c0d2db", (left+2+variation%4, top+6, 5, 1))

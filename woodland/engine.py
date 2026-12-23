@@ -99,10 +99,12 @@ class World:
         rx, ry = terrain.uniform(4.2, 6.4), terrain.uniform(3.5, 5.9)
         if (self.width, self.height) != (c.WIDTH, c.HEIGHT):
             cx, cy = cx * self.width / c.WIDTH, cy * self.height / c.HEIGHT
-        if self.rules and self.rules.feedback:
+        if self.ecology == c.BIOME_ECOLOGY:
+            from .ecology import biome_tiles
+            self.tiles = biome_tiles(self.width, self.height, terrain)
+        elif self.rules and self.rules.feedback:
             from .ecology import terrain_tiles
-            self.tiles = terrain_tiles(self.width, self.height, cx, cy, rx, ry, terrain,
-                                       biomes=self.ecology == c.BIOME_ECOLOGY)
+            self.tiles = terrain_tiles(self.width, self.height, cx, cy, rx, ry, terrain)
         else:
             self.tiles = [
                 Tile(((x-cx)/rx)**2 + ((y-cy)/ry)**2 < 1,
