@@ -1,0 +1,111 @@
+import json
+from random import Random
+
+import pytest
+
+from woodland import config as c, evolution as evo
+from woodland.engine import World, digest
+from woodland.policy import EVOLUTION_STRATEGIES, apply, choose, decision, options, validate
+from woodland.runs import Recorder, Session, verify_recording
+
+
+def investment(*names):
+    return {**decision("invest", "Exercise the shared budget."), "investments": list(names)}
+
+
+def evolving_world(scenario="temperate"):
+    world = World(42)
+    world.evolution = evo.Evolution(scenario, world.tick)
+    return world
+
+
+def test_one_budget_and_compatibility():
+    world = evolving_world()
+    assert set(options(world)) == {"hold"}
+    world.introduce()
+    observation = {"evolution": {}, "choices": options(world)}
+    apply(world, validate(investment("cautious", "fertility", "armor"), observation))
+    assert world.evolution.behavior == {"risk": "cautious"}
+    assert world.evolution.genome == ["fertility", "armor"]
+    legal = options(world)
+    assert legal["fertility"]["cost"] == 2
+    assert "light_frame" not in legal and "bold" in legal
+    for names in (("bold", "armor"), ("roam", "shelter"), ("fertility", "camouflage", "sense"),
+                  ("fertility", "fertility"), ("arbitrary",), ()):
+        with pytest.raises(ValueError):
+            validate(investment(*names), {"evolution": {}, "choices": legal})
+    with pytest.raises(ValueError):
+        evo.cost(["armor", "light_frame"], observation["choices"])
+
+
+def test_investments_adopt_one_per_generation_with_existing_variants(monkeypatch):
+    world = evolving_world()
+    world.introduce()
+    parent = next(e for e in world.entities.values() if e.species == c.FOUNDER)
+    parent.variant = "scavenging"
+    initial = parent.genes.copy()
+    apply(world, investment("fertility", "armor"))
+    apply(world, investment("insulation"))
+    monkeypatch.setattr(world.life, "random", lambda: .99)
+
+    for expected in range(1, 4):
+        parent = world.spawn(c.FOUNDER, parent.x, parent.y, parent)
+        assert parent.invested == expected
+        assert parent.variant == "scavenging"
+        assert parent.genes[4] == initial[4]-.10
+    assert world.effects(parent).damage == .70
+    assert world.effects(parent).snow == .83
+    assert world.effects(parent).detritus
+    snapshot = world.snapshot()
+    restored = World.restore(json.loads(json.dumps(snapshot)))
+    restored.evolution.genome.append("sense")
+    assert world.evolution.genome == ["fertility", "armor", "insulation"]
+    assert digest(snapshot) == digest(world.snapshot())
+
+
+def test_a_saturated_population_can_still_change_behavior():
+    world = evolving_world()
+    world.introduce()
+    world.evolution.genome = [name for name in evo.PHYSIOLOGY for _ in range(3)] + [
+        "water_storage", "camouflage", "scavenging", "insulation", "armor"]
+    for founder in (e for e in world.entities.values() if e.species == c.FOUNDER):
+        founder.variant = "camouflage"
+        founder.invested = len(world.evolution.genome)
+    choices = options(world)
+    assert {entry["channel"] for entry in choices.values()} == {"hold", "behavior"}
+    apply(world, investment("cautious", "shelter", "glean"))
+    assert "bold" in options(world)
+
+
+def test_scenario_recovery_cycles_and_pass3_snapshot():
+    world = World(42)
+    assert world.snapshot()["version"] == c.SPATIAL_VERSION
+    assert "invested" not in world.snapshot()["entities"][0]
+    assert "evolution" not in world.snapshot()
+    dry = evo.Evolution("drought", 0)
+    cold = evo.Evolution("winter", 0)
+    scarcity = evo.Evolution("scarcity", 0)
+    spring = world.weather
+    winter = type(spring)(season="Winter")
+    assert evo.scenario_weather(dry, 1, spring).dry
+    assert evo.scenario_weather(dry, 2*c.YEAR+1, spring) == spring
+    assert evo.scenario_weather(cold, 1, winter).snow
+    assert evo.forage_capacity(scarcity, 1) < evo.forage_capacity(scarcity, 2*c.YEAR+1)
+
+
+def test_offline_programs_and_replay(tmp_path):
+    world = evolving_world("winter")
+    world.introduce()
+    world = World.restore(world.snapshot())
+    path = tmp_path / "random"
+    with Recorder(path, world, 42, "random", c.YEAR) as recorder:
+        session = Session(recorder, c.Preset(0, 1, 2, False), [])
+        for program in set(EVOLUTION_STRATEGIES) - {"python"}:
+            choice, telemetry = choose(program, session.observation(), Random(0))
+            assert telemetry["api_calls"] == 0 and not telemetry["error"]
+            assert validate(choice, session.observation()) == choice
+        while not session.finished:
+            if session.waiting:
+                session.auto("random")
+            session.advance()
+    assert verify_recording(path) == digest(world.snapshot())

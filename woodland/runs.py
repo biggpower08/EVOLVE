@@ -9,7 +9,7 @@ from pathlib import Path
 from statistics import mean, median
 from time import perf_counter
 
-from . import config as c
+from . import config as c, evolution as evo
 from .engine import World, digest
 from .policy import apply, choose, options, validate
 
@@ -260,6 +260,7 @@ class Session:
         self.current = None
         self.outcome = None
         self.choice = None
+        self.spent = 0
 
     @property
     def end(self):
@@ -283,7 +284,7 @@ class Session:
         members = [e for e in self.world.entities.values() if e.species == c.FOUNDER]
         genes = {name: round(mean(e.genes[i] for e in members), 3)
                  for i, name in enumerate(c.TRAITS)} if members else {}
-        return {
+        result = {
             "decision": self.index + 1, "year_since_introduction": (self.world.tick - self.start) // c.YEAR,
             "current": census, "recent": metrics(census, history),
             "history": [{key: row[key] for key in ("population", "biomass", "causes", "carriers", "weather")}
@@ -296,21 +297,38 @@ class Session:
             "weather": asdict(self.world.weather), "evolutionary_budget": self.world.variant_slots,
             "world_size": [self.world.width, self.world.height],
         }
+        evolution = self.world.evolution
+        if evolution:
+            seasons = [event for row in history for event in row["weather"]]
+            native_shift = mean(max(0., 1-abundance(history[-1], key)/max(1., abundance(history[0], key)))
+                                for key in c.NATIVES) if history else 0.
+            result["evolutionary_budget"] = evo.BUDGET
+            result["evolution"] = {
+                "version": c.EVOLUTION_VERSION, "scenario": evolution.scenario,
+                "behavior": evolution.behavior.copy(), "genome": evolution.genome.copy(),
+                "understory": sum(self.world.tile(x, y).detritus for x, y in self.world.land)/len(self.world.land),
+                "snow_share": sum(event["snow"] for event in seasons)/len(seasons) if seasons else 0.,
+                "native_shift": native_shift,
+            }
+        return result
 
     def submit(self, raw, telemetry, observation=None):
         if not self.waiting:
             raise ValueError("No decision is due")
         observation = observation if observation is not None else self.observation()
         choice = validate(raw, observation)
+        points = evo.cost(choice.get("investments", []), observation["choices"])
         apply(self.world, choice)
+        self.spent += points
         self.index += 1
         self.current = observation
         self.choice = choice
         telemetry = {**telemetry, "validation": "fallback" if telemetry["error"] else "valid"}
         year = self.world.tick / c.YEAR
+        spending = {"points_spent": points, "budget": evo.BUDGET} if self.world.evolution else {}
         self.recorder.event("decision", decision=self.index, observation=observation,
                             choice=choice, telemetry=telemetry, cumulative=self.recorder.cost(telemetry),
-                            year=year)
+                            year=year, **spending)
         suffix = f" | fallback ({telemetry['error']})" if telemetry["error"] else ""
         recent = observation["recent"]
         prediction = choice["prediction"]
@@ -362,6 +380,16 @@ class Session:
                 "carriers": self.world.census()["carriers"], "unused_slots": self.world.slots,
                 "native_losses": [s for s in c.NATIVES if not self.world.census()["population"][s]],
             }
+            if self.world.evolution:
+                names = self.choice.get("investments", [])
+                members = [e.invested for e in self.world.entities.values() if e.species == c.FOUNDER]
+                inherited = [name for name in names if name not in evo.BEHAVIORS]
+                first = len(self.world.evolution.genome) - len(inherited) + 1
+                self.outcome["investment_adoption"] = {
+                    name: sum(depth >= index for depth in members)
+                    for index, name in enumerate(inherited, first)
+                }
+                self.outcome["behavior"] = self.world.evolution.behavior.copy()
             self.recorder.predictions[
                 "unavailable" if actual is None else "correct" if actual == prediction["direction"] else "incorrect"
             ] += 1
@@ -484,7 +512,7 @@ def comparison_checkpoint(path, seeds, preset):
         raise ValueError("Select the single seed in the native calibration checkpoint")
     world = World.restore(saved["world"])
     population = world.census()["population"]
-    if (world.sandbox or population[c.FOUNDER] or saved["stats"]["first_loss"]
+    if (world.sandbox or world.evolution or population[c.FOUNDER] or saved["stats"]["first_loss"]
             or any(not population[key] for key in c.NATIVES)):
         raise ValueError("The checkpoint must contain an unedited native woodland with all nine species")
     if world.tick < c.PRESETS["standard"].warmup*c.YEAR or world.tick % c.YEAR:
@@ -492,7 +520,7 @@ def comparison_checkpoint(path, seeds, preset):
     return world
 
 
-def compare(seeds, strategies, preset, out, adapters, counterfactual=0, native_checkpoint=None):
+def compare(seeds, strategies, preset, out, adapters, counterfactual=0, native_checkpoint=None, scenario=None):
     checkpoint_world = comparison_checkpoint(native_checkpoint, seeds, preset) if native_checkpoint else None
     out.mkdir(parents=True, exist_ok=False)
     rows = []
@@ -512,6 +540,10 @@ def compare(seeds, strategies, preset, out, adapters, counterfactual=0, native_c
             rows.extend({"seed": seed, "strategy": strategy, "status": "warmup_rejected",
                          "warmup_failures": " | ".join(failures)} for strategy in strategies)
             continue
+        if scenario:
+            if not world.rules or not world.rules.feedback:
+                raise ValueError("Evolution scenarios require a Habitat feedback ecology")
+            world.evolution = evo.Evolution(scenario, world.tick)
         state = world.snapshot()
         years = preset.interval * preset.decisions
         stride = max(1, years // 160) * c.YEAR
@@ -571,6 +603,20 @@ def compare(seeds, strategies, preset, out, adapters, counterfactual=0, native_c
                 "predictions_evaluated": predicted,
                 "seconds": json.loads((recorder.path / "summary.json").read_text(encoding="utf-8"))["seconds"],
             })
+            if scenario:
+                yearly = recorder.history
+                native_shift = mean(abs(abundance(row, key)-abundance(control, key))/max(1., abundance(control, key))
+                                    for row, control in zip(yearly, reference.history) for key in c.NATIVES)
+                rows[-1].update(
+                    scenario=scenario, investment_points=session.spent,
+                    mean_newcomers=round(mean(row["population"][c.FOUNDER] for row in yearly), 3),
+                    newcomer_recruits=sum(row["births"].get(c.FOUNDER, 0) for row in yearly),
+                    newcomer_deaths=sum(row["deaths"].get(c.FOUNDER, 0) for row in yearly),
+                    native_disturbance=round(native_shift, 5),
+                    adopted_newcomers=sum(e.invested > 0 for e in arm.entities.values() if e.species == c.FOUNDER),
+                    stacked_newcomers=sum(sum(name in evo.ADAPTATIONS for name in arm.evolution.genome[:e.invested]) >= 2
+                                          for e in arm.entities.values() if e.species == c.FOUNDER),
+                )
     fields = list(dict.fromkeys(key for row in rows for key in row))
     with (out / "results.csv").open("w", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=fields)

@@ -10,9 +10,9 @@ from pathlib import Path
 from random import SystemRandom
 import sys
 
-from . import config as c
+from . import config as c, evolution as evo
 from .engine import World
-from .policy import Gemini, STRATEGIES, mock_transport
+from .policy import EVOLUTION_STRATEGIES, Gemini, STRATEGIES, mock_transport
 from .runs import (
     Recorder, Session, compare, load_snapshot, native_start, recorded_human, simulate, verify_recording, write_json,
 )
@@ -75,7 +75,7 @@ def parser():
     visual_comparison.add_argument("--assets", type=Path)
     benchmark = sub.add_parser("compare", help="run matched headless strategy arms")
     benchmark.add_argument("--seeds", default="42")
-    benchmark.add_argument("--strategies", default="passive,random,heuristic,mock")
+    benchmark.add_argument("--strategies", help="comma-separated controller names")
     benchmark.add_argument("--preset", choices=c.PRESETS, default="smoke")
     benchmark.add_argument("--out", type=Path)
     benchmark.add_argument("--counterfactual", type=positive, help="compare a numbered decision with a hold from the same state")
@@ -85,6 +85,8 @@ def parser():
     benchmark.add_argument("--human-run", type=Path, help="completed human arm for the same seed and schedule")
     benchmark.add_argument("--native-checkpoint", type=Path,
                            help="branch an unscored comparison from a native calibration checkpoint")
+    benchmark.add_argument("--scenario", choices=evo.SCENARIOS,
+                           help="enable offline Pass 4 investments and the selected matched environment")
     benchmark.add_argument("--allow-live", action="store_true", help="explicitly allow live Gemini requests")
     benchmark.add_argument("--rates", type=Path, help="dated USD-per-million model rate table JSON")
     calibration = sub.add_parser("calibrate", help="measure native persistence and prosperity without an introduction")
@@ -263,9 +265,13 @@ def main(argv=None):
             run_live(args, output)
         else:
             seeds = seed_set(args.seeds)
-            strategies = list(dict.fromkeys(value.strip() for value in args.strategies.split(",")))
-            if any(strategy not in STRATEGIES for strategy in strategies):
-                raise ValueError(f"Strategies must be among {', '.join(STRATEGIES)}")
+            defaults = "passive,random,expansionist,preservationist,specialist" if args.scenario else "passive,random,heuristic,mock"
+            strategies = list(dict.fromkeys(value.strip() for value in (args.strategies or defaults).split(",")))
+            allowed = EVOLUTION_STRATEGIES if args.scenario else STRATEGIES
+            if any(strategy not in allowed for strategy in strategies):
+                raise ValueError(f"Strategies must be among {', '.join(allowed)}")
+            if args.scenario and (args.allow_live or args.preset != "smoke"):
+                raise ValueError("Evolution scenarios use offline, unscored comparisons")
             if "human" in strategies and len(seeds) != 1:
                 raise ValueError("Compare a human recording against one matching seed at a time")
             preset = c.PRESETS[args.preset]
@@ -275,7 +281,7 @@ def main(argv=None):
             if args.counterfactual and args.counterfactual > preset.decisions:
                 raise ValueError("Counterfactual decision exceeds the decision count")
             compare(seeds, strategies, preset, output, setup_adapters(args, strategies), args.counterfactual,
-                    args.native_checkpoint)
+                    args.native_checkpoint, args.scenario)
     except (ValueError, OSError, KeyError) as error:
         cli.exit(2, f"woodland: {error}\n")
 

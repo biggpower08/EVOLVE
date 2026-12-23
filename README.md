@@ -107,6 +107,36 @@ Gemini can also run in the desktop experiment via `experiment --controller gemin
 
 The target is a native woodland that both persists and thrives across 2,000 simulated years. Use `--stop-on-loss` to disqualify all-nine persistence at the first irreversible loss, or `--stop-after-losses 2` to screen for at least eight surviving natives. Full trials evaluate up to the final 50 years for sustained abundance, recruitment, habitat spread, volatility and recovery after drought. Use `--budget-seconds` to pause trials between complete simulated years and `--resume` with the same profile and seeds to continue. See [measured results and continuation commands](CALIBRATION.md).
 
+## Pass 4 programmable strategies
+
+```powershell
+& $py -m woodland compare --scenario winter --seeds 42 --interval 2 --decisions 4 --strategies passive,random,expansionist,preservationist,specialist,adaptive,python --policy woodland/policy_example.py --counterfactual 2 --out runs/pass4-winter
+& $py -m woodland verify runs/pass4-winter/42/python
+```
+
+Choose `temperate`, `drought`, `winter`, or `scarcity` with `--scenario`. Use the same seeds, intervals and decisions when comparing conditions. The drought and winter scenarios repeat two years of seasonal stress followed by two years of ordinary weather. Scarcity reduces the understory carrying capacity during the two stress years. Each strategy and the native-only reference get the same scenario and weather, and the newcomer arms start from the same population. A saved, eligible native calibration checkpoint can replace the normal warm-up with `--native-checkpoint`.
+
+The available built-ins are `passive`, `random`, `expansionist`, `preservationist`, `specialist`, `generalist`, `opportunist`, `minimalist`, `ecologist`, and `adaptive`. Use a trusted Python file with `--strategies python --policy FILE` to write your own strategy. Every program receives the same versioned observation, four points per decision, and the same legal choices with costs and trade-offs. For example, a policy can return this when all three named investments are available at their starting costs.
+
+```python
+def decide(observation):
+    names = ["cautious", "sense", "camouflage"]
+    choices = observation["choices"]
+    if all(name in choices for name in names) and sum(choices[name]["cost"] for name in names) <= observation["evolutionary_budget"]:
+        return {
+            "action": "invest",
+            "investments": names,
+            "justification": "Improve threat detection and reduce exposure to predators.",
+            "prediction": {"metric": "population", "direction": "up"},
+        }
+    return {"action": "hold", "justification": "Retain the current portfolio.",
+            "prediction": {"metric": "population", "direction": "same"}}
+```
+
+Behavior switches apply immediately. Paid physiology and adaptations enter an ordered inheritance queue. Newborns inherit their parent's acquired upgrades and express the next queued purchase, if any. Repeated physiology purchases cost more. Compatible adaptations stack, and armor conflicts with light frame. Points refresh at each decision and unused points expire. The runner records spending and how many living newcomers express the newly purchased upgrades at interval end.
+
+Pass 4 comparisons are offline and unscored. The results report mean and final newcomer abundance, recruitment and deaths, inherited upgrade adoption, stacked adaptations, and native disturbance against the matched native-only reference. `--counterfactual N` forks decision N from the same pre-decision state and runs a Hold interval for comparison. Ordinary comparisons without `--scenario` keep the earlier protocol.
+
 ## License
 
 The code and original Woodland Lab sprites are [MIT licensed](LICENSE). The bundled Kenney artwork is CC0. See [art sources and atlas configuration](ASSETS.md).

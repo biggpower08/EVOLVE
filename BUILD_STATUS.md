@@ -67,3 +67,20 @@ The bundled atlas gives each species a distinct silhouette and palette on a 32×
 **PONYTAIL RESULT.** Reused the atlas loader, its supported 32-pixel format, inspector and overlay selector. Removed automatic recoloring and the intermediate downscale. One sprite sheet and one overlay mode were added. Simulation rules, saved state and controller inputs are unchanged.
 
 **Seasonal outlines.** The viewer derives a cached, one-pixel border from each animal pose. It uses warm white on clear ground and dark red on snow. The border is drawn outside the authored sprite so species colors and pose details stay visible. This presentation change reuses the existing sprite and weather frame data.
+
+## Pass 4 offline strategy results
+
+Eleven controllers ran for eight simulated years each, with four two-year decisions. The 88 arms covered four scenarios and two established native checkpoints, seed 42 at year 70 and seed 101 at year 500. Within each seed and scenario, every controller had the same starting population and weather. These are two short matched replicates per scenario.
+
+| Scenario | Highest mean newcomer population | Highest final newcomer population | Lowest mean native disturbance |
+| --- | --- | --- | --- |
+| Temperate | Adaptive, 75.69 | Natural Selection, 70.5 | Natural Selection, 3.83% |
+| Drought | Opportunist, 71.00 | Opportunist, 69.5 | Minimalist, 3.98% |
+| Winter | Expansionist, 71.88 | Expansionist, 73.5 | Custom Python, 3.74% |
+| Scarcity | Wild Card, 76.63 | Ecologist, 73.0 | Minimalist, 4.07% |
+
+The table averages each program across the two matched checkpoints. Native disturbance is the mean absolute relative deviation in yearly abundance against the native-only control, using biomass for plants and fungi. All 88 arms retained all nine natives. Twenty-four arms finished with living newcomers carrying at least two purchased adaptations. Of 80 decision-two comparisons against Hold from the exact pre-decision state, 24 interventions finished the interval with more newcomers, 24 with fewer and 32 with the same count. These results establish crossovers under the tested conditions. Longer schedules and more seeds are needed to measure their reliability.
+
+Local evidence is under `runs/pass4-{seed}-{scenario}`. Each folder contains `results.csv`, yearly ledgers, decisions with costs and adoption, snapshots, and the decision-two Hold comparisons. The scenario path rejected the live provider, and the audit found zero API calls or invalid decisions in the matrix. Twenty-five tests passed, the wheel built, and sample Pass 3 and Pass 4 recordings reproduced their saved state hashes.
+
+**PONYTAIL RESULT.** Extended the existing observation, validator, recorder and replay path. The opt-in snapshot stores a scenario, three reversible behavior settings, the ordered purchase plan, and each newcomer's adoption count. One rules module owns the shared budget and compatibility. It adds no dependency or separate simulation runner. Ordinary comparisons and the published Pass 3 snapshots keep their existing protocol.

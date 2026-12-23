@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 
 VERSION = 2
 SPATIAL_VERSION = 3
+EVOLUTION_VERSION = 4
 WIDTH, HEIGHT = 40, 28
 WIDE_WORLD = (80, 56)
 STEPS_PER_SEASON = 12
@@ -66,6 +67,7 @@ class Variant:
     food: float = 1.5
     snow: float = .66
     detritus: bool = False
+    damage: float = 1.
 
 
 VARIANTS = {

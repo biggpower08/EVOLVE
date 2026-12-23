@@ -2,6 +2,23 @@
 
 
 def decide(observation):
+    if "evolution" in observation:
+        choices = observation["choices"]
+        budget = observation["evolutionary_budget"]
+        priorities = ("cautious", "sense", "camouflage")
+        if observation["recent"]["dry_share"] > .40:
+            priorities = ("shelter", "water_storage", "metabolism")
+        investments = []
+        for name in priorities:
+            if name in choices and choices[name]["cost"] <= budget:
+                investments.append(name)
+                budget -= choices[name]["cost"]
+        if investments:
+            return {"action": "invest", "investments": investments,
+                    "justification": "Fund a complementary behavioral and inherited response to recent conditions.",
+                    "prediction": {"metric": "population", "direction": "up"}}
+        return {"action": "hold", "justification": "Retain the current portfolio.",
+                "prediction": {"metric": "population", "direction": "same"}}
     action = "insulation" if (
         "insulation" in observation["choices"]
         and any(event["snow"] for row in observation["history"][-3:] for event in row["weather"])

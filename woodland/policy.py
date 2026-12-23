@@ -10,7 +10,7 @@ from time import perf_counter
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from . import config as c
+from . import config as c, evolution as evo
 
 METRICS = ("population", "dehydration_death_share", "carrier_share")
 DIRECTIONS = ("up", "down", "same")
@@ -35,9 +35,23 @@ PROGRAMS = {
 }
 STRATEGIES = (*PROGRAMS, "gemini", "python")
 
+EVOLUTION_PROGRAMS = {
+    "expansionist": Program("Expansionist", "Rules", "Invests in recruitment and movement."),
+    "preservationist": Program("Preservationist", "Rules", "Prioritizes survival and defense."),
+    "specialist": Program("Specialist", "Rules", "Exploits the currently abundant food source."),
+    "generalist": Program("Generalist", "Rules", "Builds sensing and moderate costs across conditions."),
+    "opportunist": Program("Opportunist", "Rules", "Spends when food surpluses support recruitment."),
+    "minimalist": Program("Minimalist", "Rules", "Reduces recurring energy costs."),
+    "ecologist": Program("Ecologist", "Rules", "Limits native food competition and range pressure."),
+    "adaptive": Program("Adaptive", "Rules", "Responds to the largest recent source of losses."),
+}
+EVOLUTION_STRATEGIES = ("passive", "random", *EVOLUTION_PROGRAMS, "python")
+
 
 def options(world):
     founders = [entity for entity in world.entities.values() if entity.species == c.FOUNDER]
+    if world.evolution:
+        return evo.options(world.evolution, bool(founders))
     eligible = sum(not entity.variant for entity in founders)
     return {
         key: {"label": trait.label,
@@ -57,21 +71,37 @@ def decision(action, justification, metric="population", direction="same"):
 
 
 def validate(raw, observation):
-    if not isinstance(raw, dict) or set(raw) != {"action", "justification", "prediction"}:
+    fields = {"action", "justification", "prediction"}
+    extended = "evolution" in observation and isinstance(raw, dict) and raw.get("action") == "invest"
+    if not isinstance(raw, dict) or set(raw) != (fields | {"investments"} if extended else fields):
         raise ValueError("Invalid decision fields")
     action, reason, prediction = raw["action"], raw["justification"], raw["prediction"]
-    if not isinstance(action, str) or action not in observation["choices"]:
+    if extended:
+        if evo.cost(raw["investments"], observation["choices"]) == 0:
+            raise ValueError("Invest requires at least one purchase")
+    elif not isinstance(action, str) or action not in observation["choices"] or (
+            "evolution" in observation and action != "hold"):
         raise ValueError("Illegal choice")
     if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 240:
         raise ValueError("Justification must contain 1 to 240 characters")
     if (not isinstance(prediction, dict) or set(prediction) != {"metric", "direction"}
             or prediction["metric"] not in METRICS or prediction["direction"] not in DIRECTIONS):
         raise ValueError("Invalid prediction")
-    return decision(action, " ".join(reason.split()), prediction["metric"], prediction["direction"])
+    clean = decision(action, " ".join(reason.split()), prediction["metric"], prediction["direction"])
+    if extended:
+        clean["investments"] = raw["investments"].copy()
+    return clean
 
 
 def apply(world, choice):
     action = choice["action"]
+    if world.evolution:
+        if action == "invest":
+            evo.cost(choice["investments"], options(world))
+            evo.invest(world.evolution, choice["investments"])
+        elif action != "hold":
+            raise ValueError("Intervention is unavailable")
+        return
     if action not in options(world) or world.slots != 0:
         raise ValueError("Intervention is unavailable")
     world.pending = action
@@ -118,6 +148,69 @@ def winter_rule(observation):
 RULES = {"heuristic": rule, "foraging": forage_rule, "seasonal": winter_rule}
 
 
+def portfolio(order, observation, reason):
+    choices = observation["choices"]
+    names = []
+    for key in order:
+        if key in choices and key != "hold":
+            candidate = [*names, key]
+            try:
+                evo.cost(candidate, choices)
+            except ValueError:
+                continue
+            names = candidate
+    result = decision("invest" if names else "hold", reason, "population", "up" if names else "same")
+    if names:
+        result["investments"] = names
+    return result
+
+
+def evolutionary_rule(strategy, observation):
+    info = observation["evolution"]
+    recent = observation["recent"]
+    mortality = observation["mortality"]
+    predation = mortality.get("predation", 0) + mortality.get("injury", 0)
+    drought = recent["dry_share"] >= .40
+    snowy = info["snow_share"] >= .30
+    low_forage = info["understory"] < .53
+    wet_patches = recent["glowcap_biomass"] >= 150
+    if strategy == "expansionist":
+        order = ("fertility", "roam", "speed", "light_frame")
+        reason = "Recruit earlier and spread rapidly while paying the movement and upkeep costs."
+    elif strategy == "preservationist":
+        order = ("water_storage" if drought else "insulation" if snowy else "armor",
+                 "cautious", "shelter", "metabolism", "camouflage")
+        reason = "Prioritize survival against the observed weather and maintain a cautious range."
+    elif strategy == "specialist":
+        order = ("browse", "sense", "metabolism") if wet_patches and low_forage else (
+            "glean", "scavenging", "metabolism")
+        reason = "Prefer fungal and plant patches under scarce understory or specialize in gleaning when it is available."
+    elif strategy == "generalist":
+        order = ("sense", "metabolism", "camouflage", "fertility", "water_storage")
+        reason = "Maintain flexible search, affordable energy use and protection across conditions."
+    elif strategy == "opportunist":
+        order = ("bold", "fertility", "speed", "roam") if wet_patches or info["understory"] >= .78 else ()
+        reason = "Invest in growth only when patches or understory indicate a current surplus."
+    elif strategy == "minimalist":
+        order = ("metabolism", "shelter", "glean")
+        reason = "Spend on lower recurring maintenance and use nearby understory."
+    elif strategy == "ecologist":
+        order = ("glean", "shelter", "metabolism", "cautious") if info["native_shift"] > .08 else (
+            "shelter", "glean")
+        reason = "Reduce patch competition and roaming, with extra restraint after native declines."
+    elif drought or mortality.get("dehydration", 0) > predation and mortality.get("dehydration", 0) > 0:
+        order, reason = ("water_storage", "metabolism", "shelter"), "Observed drought or dehydration favors water retention."
+    elif snowy:
+        order, reason = ("insulation", "metabolism", "sense"), "Frequent snow favors mobility and lower maintenance."
+    elif predation > mortality.get("starvation", 0) and predation > 0:
+        order, reason = ("armor", "cautious", "camouflage"), "Injury and predation favor a defensive investment."
+    elif low_forage:
+        order, reason = ("browse", "sense", "metabolism"), "Scarce understory favors finding and feeding on patches."
+    else:
+        order, reason = ("fertility", "roam", "sense"), "Available forage favors recruitment and dispersal."
+    return portfolio(order, observation, reason)
+
+
 def choose(strategy, observation, rng, adapter=None):
     started = perf_counter()
     telemetry = {"strategy": strategy, "source": "local", "attempts": 0, "api_calls": 0,
@@ -133,7 +226,13 @@ def choose(strategy, observation, rng, adapter=None):
         elif strategy == "random":
             pool = list(observation["choices"])
             draw = rng.randrange(len(pool))
-            raw = decision(pool[draw], f"RANDOM-01 draw {draw} from {', '.join(pool)}")
+            if "evolution" in observation:
+                order = pool[draw:] + pool[1:draw] if draw else []
+                raw = portfolio(order, observation, f"Seeded draw {draw} sets the order of legal investments.")
+            else:
+                raw = decision(pool[draw], f"RANDOM-01 draw {draw} from {', '.join(pool)}")
+        elif strategy in EVOLUTION_PROGRAMS and "evolution" in observation:
+            raw = evolutionary_rule(strategy, observation)
         elif strategy in RULES:
             raw = RULES[strategy](observation)
         elif strategy in ("python", "human"):

@@ -5,6 +5,7 @@ import math
 
 from . import config as c
 from .engine import PREDATORS, Tile, distance
+from .evolution import forage_capacity
 
 CELL_SIZE = 5
 RENEWAL_SPAN = 4
@@ -56,13 +57,14 @@ def renew(world):
     weather = world.weather
     water_delta = .18 if weather.rain else -.12 if weather.dry else -.025
     produced = 0.
+    forage = forage_capacity(world.evolution, world.tick)
     for tile in world.tiles:
         if tile.water:
             continue
         # Deep woodland holds soil moisture between rainfall events.
         retained = (.16 + .41*tile.cover) if not weather.dry else (.10 + .28*tile.cover)
         tile.moisture = min(1., max(.02, tile.moisture + water_delta + .10*(retained - tile.moisture)))
-        capacity = .39 + .65*tile.cover + .40*tile.moisture
+        capacity = (.39 + .65*tile.cover + .40*tile.moisture)*forage
         increment = .10*(capacity-tile.detritus)
         tile.detritus += increment
         produced += max(0., increment)
@@ -117,6 +119,9 @@ def select_contact(world, animal, near, counts):
     seeking_prey = not animal.satiety and animal.energy < world.rules.hunt_threshold
     food = target = danger = None
     best_food = best_target = best_danger = math.inf
+    risk = world.behavior(animal).get("risk")
+    danger_range = min(1.45*animal.genes[2], 1.9)
+    danger_range *= 1.55 if risk == "cautious" else .60 if risk == "bold" else 1.
     density = 0
     for other in near:
         if other is animal or other.id not in world.entities:
@@ -134,7 +139,7 @@ def select_contact(world, animal, near, counts):
                 best_food, food = score, other
         elif key in prey and seeking_prey and squared < reach_sq:
             cover = world.tile(other.x, other.y).cover
-            visibility = c.VARIANTS[other.variant or "hold"].visibility
+            visibility = world.effects(other).visibility
             if cover > .66:
                 visibility *= world.rules.prey_shelter
             if squared < (reach*visibility)**2:
@@ -143,7 +148,7 @@ def select_contact(world, animal, near, counts):
                 if score < best_target:
                     best_target, target = score, other
         elif key in threats and not other.satiety and other.energy < world.rules.hunt_threshold:
-            if squared < min(1.45*animal.genes[2],1.9)**2 and squared < best_danger:
+            if squared < danger_range**2 and squared < best_danger:
                 best_danger, danger = squared, other
     return food, target, danger, density
 
@@ -151,11 +156,14 @@ def select_contact(world, animal, near, counts):
 def animal_step(world, animal, near, counts, occupied):
     species = animal.species
     spec = c.SPECIES[species]
-    effects = c.VARIANTS[animal.variant or "hold"]
+    effects = world.effects(animal)
     tile = world.tile(animal.x, animal.y)
     weather = world.weather
     predator = species in PREDATORS
     upkeep = spec.maintenance*animal.genes[1]*effects.upkeep*(.54 if predator else .58)
+    behavior = world.behavior(animal)
+    movement = behavior.get("range")
+    upkeep *= 1.16 if movement == "roam" else .88 if movement == "shelter" else 1.
     thirst = c.BASE_DEHYDRATION*animal.genes[3]*effects.water*(1.06 if weather.dry else .58)
     if weather.season == "Summer":
         thirst *= effects.summer_water
@@ -222,7 +230,9 @@ def animal_step(world, animal, near, counts, occupied):
                     counts[prey.species] -= 1
                     animal.satiety = 18
             return
-    if food and animal.energy < .78 and distance(animal, food) < 2.8:
+    diet = behavior.get("diet")
+    glean_first = diet == "glean" and tile.detritus > .13 and animal.energy < .77
+    if food and not glean_first and animal.energy < .78 and distance(animal, food) < (3.7 if diet == "browse" else 2.8):
         animal.action, animal.target = "FORAGE", food.id
         world._move(animal, food.x, food.y)
         if distance(animal, food) <= c.FEED_RANGE:

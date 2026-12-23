@@ -1,13 +1,14 @@
 """Fixed-step ecology. No display, policy, filesystem or network dependencies."""
 
 from collections import Counter, defaultdict
+from copy import deepcopy
 from dataclasses import asdict, dataclass, field, fields, replace
 import hashlib
 import json
 import math
 from random import Random
 
-from . import config as c
+from . import config as c, evolution as evo
 
 
 def digest(value):
@@ -56,6 +57,7 @@ class Organism:
     destination: tuple[float, float] | None = None
     variant_origin: str = ""
     satiety: int = 0
+    invested: int = 0
 
 
 ENTITY_FIELDS = tuple(item.name for item in fields(Organism))
@@ -83,6 +85,7 @@ class World:
         self.rules = c.ECOLOGIES[ecology]
         self.width, self.height = self.rules.size if self.rules else (c.WIDTH, c.HEIGHT)
         self.variant_slots = c.VARIANT_SLOTS
+        self.evolution = None
         self.sandbox = False
         self.weather_override = {}
         self.override_until = 0
@@ -152,6 +155,8 @@ class World:
 
     @property
     def version(self):
+        if self.evolution:
+            return c.EVOLUTION_VERSION
         if not self.rules:
             return 1
         return c.SPATIAL_VERSION if (self.rules.feedback or (self.width, self.height) != (c.WIDTH, c.HEIGHT)) else c.VERSION
@@ -199,6 +204,7 @@ class World:
             raise ValueError("Spawn requires walkable land")
         entity = Organism(self.next_id, species, x, y)
         self.next_id += 1
+        acquired = None
         if parent:
             entity.parent = parent.id
             entity.generation = parent.generation + 1
@@ -217,6 +223,8 @@ class World:
                 elif self.life.random() < c.NATURAL_VARIANT_CHANCE:
                     entity.variant = self.life.choice(VARIANT_KEYS)
                     entity.variant_origin = "natural"
+            if species == c.FOUNDER and self.evolution:
+                acquired = evo.inherit(self.evolution, parent, entity)
             if self.rules and species not in c.PATCHES:
                 entity.energy = self.rules.juvenile_energy
         self.entities[entity.id] = entity
@@ -225,6 +233,8 @@ class World:
             details = {"origin": entity.variant_origin,
                        "mutations": [trait for trait, old, new in zip(c.TRAITS, parent.genes, entity.genes)
                                      if old != new] if parent else []}
+        if acquired:
+            details["investment"] = acquired
         self.emit("birth", entity, parent=entity.parent, generation=entity.generation, genes=entity.genes.copy(),
                   variant=entity.variant, x=x, y=y, **details)
         return entity
@@ -263,6 +273,8 @@ class World:
         elif self.rules:
             self.weather = self.natural_weather
             self.weather_override.clear()
+        if self.evolution:
+            self.weather = evo.scenario_weather(self.evolution, self.tick, self.weather)
         if new_season:
             self.emit("weather", **asdict(self.weather))
         if self.rules and self.rules.feedback:
@@ -332,12 +344,23 @@ class World:
             return
         occupied.remove(cell)
 
+    def effects(self, animal):
+        if animal.invested and self.evolution:
+            return evo.effects(animal.variant, tuple(self.evolution.genome[:animal.invested]))
+        return c.VARIANTS[animal.variant or "hold"]
+
+    def behavior(self, animal):
+        return self.evolution.behavior if self.evolution and animal.species == c.FOUNDER else {}
+
     def movement_speed(self, animal):
         speed = c.SPECIES[animal.species].speed * animal.genes[0]
         if animal.species == "beetle":
             speed /= 1 + c.SPECIES["beetle"].ability * animal.genes[5]
-        variant = c.VARIANTS[animal.variant or "hold"]
+        variant = self.effects(animal)
         speed *= variant.speed
+        if self.evolution and animal.species == c.FOUNDER:
+            setting = self.evolution.behavior.get("range")
+            speed *= 1.16 if setting == "roam" else .86 if setting == "shelter" else 1.
         if self.weather.snow:
             speed *= variant.snow
         return speed
@@ -405,6 +428,8 @@ class World:
             damage /= 1 + c.SPECIES["beetle"].ability * prey.genes[5]
         if prey.species == "boar" and (not rules or distance(predator, prey) < rules.boar_defense_range):
             predator.health -= c.SPECIES["boar"].ability * prey.genes[5]
+        if prey.invested:
+            damage *= self.effects(prey).damage
         prey.health -= damage
         prey.danger = (prey.x, prey.y, self.tick + 8)
         self.emit("attack", predator, target=prey.id, damage=round(damage, 4))
@@ -423,7 +448,7 @@ class World:
         patch.energy -= portion
         gain = 1.35 if animal.variant == "scavenging" else 1.5
         if self.rules:
-            gain = c.VARIANTS[animal.variant or "hold"].food * self.rules.food_gain / 1.5
+            gain = self.effects(animal).food * self.rules.food_gain / 1.5
             animal.action = "FEED"
         animal.energy = min(1., animal.energy + portion * gain)
         if self.flows is not None:
@@ -649,9 +674,12 @@ class World:
 
     def entities_state(self):
         rows = [{key: getattr(entity, key) for key in ENTITY_FIELDS} for entity in self.entities.values()]
+        version = self.version
         for row in rows:
             row["genes"] = row["genes"].copy()
-            if self.version < c.SPATIAL_VERSION:
+            if version < c.EVOLUTION_VERSION:
+                del row["invested"]
+            if version < c.SPATIAL_VERSION:
                 del row["satiety"]
         if not self.rules:
             for row in rows:
@@ -672,13 +700,15 @@ class World:
             state.update(ecology=self.ecology, variant_slots=self.variant_slots, sandbox=self.sandbox,
                          natural_weather=asdict(self.natural_weather), override=self.weather_override.copy(),
                          override_until=self.override_until)
-        if self.version == c.SPATIAL_VERSION:
+        if self.version >= c.SPATIAL_VERSION:
             state.update(width=self.width, height=self.height)
+        if self.evolution:
+            state["evolution"] = asdict(self.evolution)
         return state
 
     @classmethod
     def restore(cls, state):
-        if state["version"] not in (1, c.VERSION, c.SPATIAL_VERSION):
+        if state["version"] not in (1, c.VERSION, c.SPATIAL_VERSION, c.EVOLUTION_VERSION):
             raise ValueError("Unsupported snapshot version")
         world = cls.__new__(cls)
         world.tick, world.next_id = state["tick"], state["next_id"]
@@ -689,6 +719,11 @@ class World:
         world.width, world.height = state.get("width", c.WIDTH), state.get("height", c.HEIGHT)
         world.sandbox = state.get("sandbox", False)
         world.variant_slots = state.get("variant_slots", c.VARIANT_SLOTS)
+        world.evolution = None
+        if state["version"] == c.EVOLUTION_VERSION:
+            world.evolution = evo.Evolution(**deepcopy(state["evolution"]))
+            if not world.rules or not world.rules.feedback or world.evolution.scenario not in evo.SCENARIOS:
+                raise ValueError("Unsupported evolution scenario or ecology")
         world.natural_weather = Weather(**state.get("natural_weather", state["weather"]))
         world.weather_override = state.get("override", {}).copy()
         world.override_until = state.get("override_until", 0)
