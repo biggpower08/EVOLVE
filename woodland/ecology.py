@@ -266,11 +266,15 @@ def animal_step(world, animal, near, counts, occupied):
     behavior = world.behavior(animal)
     movement = behavior.get("range")
     upkeep *= 1.16 if movement == "roam" else .88 if movement == "shelter" else 1.
+    swimming = tile.water and world.can_swim(animal)
+    swim_destination = animal.destination if swimming else None
     thirst = c.BASE_DEHYDRATION*animal.genes[3]*effects.water*(1.06 if weather.dry else .58)
     if weather.season == "Summer" or world.ecology in c.BIOME_ECOLOGIES and tile.cover < .34:
         thirst *= effects.summer_water
     animal.energy -= upkeep
     animal.hydration = min(1., animal.hydration-thirst+(.012 if weather.rain else 0.))
+    if swimming:
+        animal.hydration = 1.
     animal.health -= animal.venom
     animal.venom *= .43
     animal.combat_cooldown = max(0, animal.combat_cooldown-1)
@@ -285,6 +289,12 @@ def animal_step(world, animal, near, counts, occupied):
                  else "starvation" if animal.energy <= 0 else "aging")
         counts[species] -= 1
         world.kill(animal, cause)
+        return
+
+    if swimming:
+        shore = swim_destination or min(world.shore, key=lambda p: (p[0]-animal.x)**2+(p[1]-animal.y)**2)
+        animal.action = "SWIM"
+        world._move(animal, *shore)
         return
 
     food, prey, threat, density = select_contact(world, animal, near, counts)

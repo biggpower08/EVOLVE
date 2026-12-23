@@ -183,7 +183,7 @@ def run_live(args, output, progress=None):
         print(f"  Native warm-up | {preset.warmup} years")
         if args.screenshot or headless or regional:
             total = c.YEAR*(preset.warmup+preset.interval*preset.decisions)
-            ecology = c.SPECTATOR_ECOLOGY if regional else c.DEFAULT_ECOLOGY
+            ecology = c.SWIMMING_ECOLOGY if regional else c.DEFAULT_ECOLOGY
             warmup_progress = (lambda tick, _: progress(tick, total)) if progress else None
             world, warmup, failures = native_start(args.seed, preset, output / "warmup", warmup_progress, ecology)
         else:

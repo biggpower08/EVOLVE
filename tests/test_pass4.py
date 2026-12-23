@@ -1,11 +1,12 @@
 import json
+from collections import Counter
 from random import Random
 from queue import SimpleQueue
 
 import pytest
 
 from woodland import config as c, evolution as evo
-from woodland.ecology import biome_tiles
+from woodland.ecology import animal_step, biome_tiles
 from woodland.engine import World, digest
 from woodland.inspection import regional_census, regional_events
 from woodland.policy import (EVOLUTION_STRATEGIES, Gemini, apply, choose, decision, introduction_observation,
@@ -259,3 +260,29 @@ def test_regional_event_index_places_old_hunts_at_recorded_targets():
         assert not events.get(("Forest", "hunt"))
     finally:
         archive.close()
+
+
+def test_amphibious_species_swim_between_banks_and_other_animals_stay_on_land():
+    world = World(2, c.SWIMMING_ECOLOGY)
+    cells = ((x, y, dx, dy) for x, y in world.land for dx, dy in ((1,0),(-1,0),(0,1),(0,-1))
+             if 0 <= x+3*dx < world.width and 0 <= y+3*dy < world.height
+             and world.tile(x+dx, y+dy).water and world.tile(x+2*dx, y+2*dy).water
+             and world.walkable(x+3*dx, y+3*dy))
+    x, y, dx, dy = next(cells)
+    start = x+.5+dx*.3, y+.5+dy*.3
+    bank = x+3*dx+.5, y+3*dy+.5
+    world.founder_species = "lantern_slug"
+    for species in ("slime", c.FOUNDER, "boar"):
+        creature = world.spawn(species, *start)
+        world._move(creature, *bank)
+        if species == "boar":
+            assert world.walkable(creature.x, creature.y)
+            continue
+        assert creature.action == "SWIM" and world.tile(creature.x, creature.y).water
+        creature.hydration = .3
+        for _ in range(10):
+            if world.walkable(creature.x, creature.y):
+                break
+            animal_step(world, creature, (), Counter({species: 1}), set())
+        assert world.walkable(creature.x, creature.y) and creature.hydration == 1.
+        assert (creature.x-bank[0])**2+(creature.y-bank[1])**2 < 1.

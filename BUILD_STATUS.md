@@ -171,3 +171,11 @@ The spectator map key opens a biome's animal census and food patch counts and bi
 Desktop input checks opened the Wetland census and paged Forest births, then jumped to a birth at tick 98, a hunt at tick 159, and a death at tick 165. All three pauses showed their recorded map location. An older recording reproduced its final state hash, and the hunt test verified coordinates for both pursuit and strike telemetry.
 
 **PONYTAIL RESULT.** The viewer reuses saved terrain and organism frames for region statistics. Event jumps use the existing frame index and camera. New pursuit and strike location data lives in the existing event log. The viewer stays read-only and simulation rules are unaffected.
+
+### Species highlights and river crossings
+
+Species rows in the regional and field censuses share the Species key highlight. Click again to clear it. The viewer draws a visible ring around matching organisms.
+
+Slime and Lantern slug can swim in new spectator runs. They slow down and rehydrate in water, carry their destination across the channel, and return to land before breeding. Boars and other land species still require dry terrain. The crossing test exercised both swimmers and a boar. The seed 5 sample recorded Slime swimming, retained all nine natives, and reproduced its final hash. The earlier seed 5 recording also reproduced.
+
+**PONYTAIL RESULT.** Swimming reuses the current movement, destination, and action fields with a versioned ecology preset. Census rows reuse the viewer's existing species filter.

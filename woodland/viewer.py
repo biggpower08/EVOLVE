@@ -403,7 +403,11 @@ class Viewer:
             sprite, bob = self.assets.creature(entity, self.animation, left, sprite_zoom,
                                                founder_art if species == c.FOUNDER else None,
                                                moving=abs(dx)+abs(dy) > .03)
-            if animal and scale >= .9:
+            if entity["action"] == "SWIM":
+                wake = max(2, round(3*scale))
+                pg.draw.line(self.screen, "#8ac9cd", (x-wake, y+2), (x+wake, y+2))
+                pg.draw.line(self.screen, "#558dae", (x-wake-2, y+4), (x+wake+2, y+4))
+            elif animal and scale >= .9:
                 shadow.center = (round(x), round(y+4*scale))
                 pg.draw.ellipse(self.screen, "#344740", shadow)
             if chosen:

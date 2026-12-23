@@ -408,6 +408,10 @@ class World:
     def snow_at(self, x, y):
         return self.weather.snow or (self.ecology in c.BIOME_ECOLOGIES and .46 <= self.tile(x, y).cover < .67)
 
+    def can_swim(self, animal):
+        return self.ecology == c.SWIMMING_ECOLOGY and (
+            animal.species == "slime" or animal.species == c.FOUNDER and self.founder_species == "lantern_slug")
+
     def _move(self, animal, x, y):
         if self.rules:
             animal.destination = (x, y)
@@ -416,9 +420,14 @@ class World:
         if not length:
             return
         speed = self.movement_speed(animal)
+        swimmer = self.can_swim(animal)
+        if swimmer and self.tile(animal.x, animal.y).water:
+            speed *= .75
         ratio = min(1., speed / length)
         dx, dy = dx * ratio, dy * ratio
         def allowed(dx, dy):
+            if swimmer:
+                return 0 <= animal.x+dx < self.width and 0 <= animal.y+dy < self.height
             return all(self.walkable(animal.x + dx * part, animal.y + dy * part) for part in (.33, .66, 1))
         if not allowed(dx, dy):
             if not self.rules or not self.rules.edge_steering:
@@ -431,6 +440,18 @@ class World:
             dx, dy = match
         animal.x += dx
         animal.y += dy
+        if swimmer and self.tile(animal.x, animal.y).water:
+            animal.action = "SWIM"
+            if not self.walkable(x, y):
+                # Continue toward the far bank when a search or escape points into the river.
+                run = math.hypot(dx, dy)
+                for step in range(1, 13):
+                    point = animal.x+step*dx/run, animal.y+step*dy/run
+                    if self.walkable(*point):
+                        animal.destination = point
+                        break
+                else:
+                    animal.destination = min(self.shore, key=lambda p: (p[0]-animal.x)**2+(p[1]-animal.y)**2)
 
     def nursery(self, parent):
         rules = self.rules
