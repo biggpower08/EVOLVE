@@ -163,3 +163,11 @@ At the same horizon on seed 5, animal abundance fell from 422 to 316 with all ni
 **PONYTAIL RESULT.** A versioned ecology preset sets animal density for fresh runs. Existing population feedback and replay schemas are reused. The viewer uses species body sizes when applying a minimum sprite scale.
 
 The next spectator preset reduced the default introduction from 18 to 14 founders and lowered native animal density further. The matched seed 5 run finished with 240 animals versus 316 in the preceding preset, with all nine natives present on both. Native-only seeds 2 and 18 also kept all nine through year 2. At map-fit zoom, the lantern slug grew from 8 to 12 pixels wide and the boar from 16 to 21. The engine uses the same movement and interaction distances.
+
+### Clickable region census and event jumps
+
+The spectator map key opens a biome's animal census and food patch counts and biomass at the current replay tick. Birth, hunt, and death lists are grouped by their recorded locations. Selecting an event pauses the timeline and marks its location. New hunt records distinguish pursuit starts from strikes. Older strikes can be located from the exact saved tick or an accompanying death record.
+
+Desktop input checks opened the Wetland census and paged Forest births, then jumped to a birth at tick 98, a hunt at tick 159, and a death at tick 165. All three pauses showed their recorded map location. An older recording reproduced its final state hash, and the hunt test verified coordinates for both pursuit and strike telemetry.
+
+**PONYTAIL RESULT.** The viewer reuses saved terrain and organism frames for region statistics. Event jumps use the existing frame index and camera. New pursuit and strike location data lives in the existing event log. The viewer stays read-only and simulation rules are unaffected.

@@ -7,7 +7,7 @@ import pytest
 from woodland import config as c, evolution as evo
 from woodland.ecology import biome_tiles
 from woodland.engine import World, digest
-from woodland.inspection import regional_census
+from woodland.inspection import regional_census, regional_events
 from woodland.policy import (EVOLUTION_STRATEGIES, Gemini, apply, choose, decision, introduction_observation,
                              mock_transport, options, validate)
 from woodland.runs import Recorder, Session, decision_events, verify_recording
@@ -238,3 +238,24 @@ def test_region_census_uses_local_food_biomass_and_counts_amberleaf_as_a_patch()
     assert animals == {"boar": 1}
     assert patches == {c.FOUNDER: 1, "grass": 1}
     assert biomass == {c.FOUNDER: .75, "grass": .5}
+
+
+def test_regional_event_index_places_old_hunts_at_recorded_targets():
+    from woodland.viewer import FrameArchive
+
+    archive = FrameArchive()
+    try:
+        for tick, x in ((20, 3.), (22, 9.)):
+            archive.append({"tick": tick, "population": {"boar": 1},
+                            "entities": [{"id": 2, "species": "boar", "x": x, "y": 1.}]})
+        strike = {"kind": "attack", "id": 1, "target": 2, "species": "wolf"}
+        birth = {"kind": "birth", "id": 3, "species": "boar", "x": 9., "y": 1.}
+        death = {"kind": "death", "id": 4, "species": "boar", "x": 3., "y": 1.}
+        events = regional_events({19: [birth], 20: [strike], 21: [strike, death], 22: [birth]},
+                                 archive, lambda x, y: "Wetland" if x < 5 else "Forest")
+        assert events["Wetland", "hunt"] == [{**strike, "x": 3., "y": 1., "target_species": "boar"}]
+        assert events["Wetland", "death"] == [death]
+        assert events["Forest", "birth"] == [birth]
+        assert not events.get(("Forest", "hunt"))
+    finally:
+        archive.close()

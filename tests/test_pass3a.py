@@ -47,6 +47,10 @@ def test_hunting_switches_to_abundant_prey_and_satiates(monkeypatch):
     assert common.id not in world.entities
     assert wolf.satiety and wolf.combat_cooldown and not wolf.reproductive_cooldown
     assert select_contact(world, wolf, [rare], counts)[1] is None
+    pursuit, strike = (event for event in world.events if event["kind"] in ("hunt", "attack"))
+    assert pursuit["kind"] == "hunt" and (pursuit["x"], pursuit["y"]) == (3.5, 3.5)
+    assert strike["kind"] == "attack" and (strike["x"], strike["y"]) == (common.x, common.y)
+    assert pursuit["target_species"] == strike["target_species"] == "slime"
 
 
 def test_finite_resources_and_extinction_without_respawn():

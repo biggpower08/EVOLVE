@@ -475,7 +475,8 @@ class World:
             damage *= self.effects(prey).damage
         prey.health -= damage
         prey.danger = (prey.x, prey.y, self.tick + 8)
-        self.emit("attack", predator, target=prey.id, damage=round(damage, 4))
+        self.emit("attack", predator, target=prey.id, target_species=prey.species,
+                  x=prey.x, y=prey.y, damage=round(damage, 4))
         if prey.health <= 0:
             reward = prey.energy * .64 + .29
             predator.energy = min(1., predator.energy + reward * rules.predator_gain) if rules else min(

@@ -18,7 +18,7 @@ import pygame as pg
 
 from . import config as c
 from .art import Assets, Camera, CELL, DEFAULT_ATLAS, Landscape, REGION_TINTS, inverse_color, status_icon, status_bars
-from .inspection import family, organism_details, regional_census, species_details, traits_text
+from .inspection import family, organism_details, regional_census, regional_events, species_details, traits_text
 from .policy import DIRECTIONS, METRICS, PROGRAMS, Gemini, Program, choose, decision, mock_transport
 from .sandbox import Sandbox, sandbox_command
 
@@ -49,6 +49,7 @@ FIT_MAP = pg.Rect(444, 819, 102, 29)
 MAP_KEY = pg.Rect(554, 819, 108, 29)
 SPECIES_KEY = pg.Rect(1000, 819, 149, 29)
 STATUS_BARS = pg.Rect(1157, 819, 126, 29)
+REGION_EVENT_KINDS = (("birth", "Births"), ("hunt", "Hunts"), ("death", "Deaths"))
 OVERLAYS = ("Off", "Sense", "Targets", "Food web", "Resources", "Moisture", "Density", "Variants", "Species")
 DETAILS = pg.Rect(1206, 117, 98, 27)
 EXTERNAL_PROGRAMS = {"python": Program("Python Strategy", "Local", "Runs the trusted strategy selected before launch."),
@@ -123,8 +124,10 @@ def replay(path, screenshot=None, assets=DEFAULT_ATLAS, *, archive=None, start_t
             kind = event["kind"]
             if kind in ("extinction", "decision", "species_choice"):
                 highlights.append(event)
-            elif kind in ("birth", "death", "attack") and not c.is_patch(event["species"], founder_key):
+            elif kind in ("birth", "death", "hunt", "attack") and not c.is_patch(event["species"], founder_key):
                 viewer.life_events.setdefault(event["tick"], []).append(event)
+        if viewer.landscape.regional:
+            viewer.region_events = regional_events(viewer.life_events, frames, viewer.landscape.region_at)
         viewer.yearly = json.loads((path / "yearly.json").read_text(encoding="utf-8"))
         viewer.extinctions = summary.get("first_extinctions", {})
         viewer.landscape.start(frames[0], 0, static=True)
@@ -178,6 +181,11 @@ class Viewer:
         self.selected_region = None
         self.region_census_key = None
         self.region_census = None
+        self.region_events = {}
+        self.region_event_kind = "birth"
+        self.region_event_offset = 0
+        self.region_event_buttons = {}
+        self.focused_event = None
         self.show_species_key = False
         self.show_status_bars = True
         self.species_key_rows = {}
@@ -437,6 +445,8 @@ class Viewer:
             flash = min(1., (perf_counter()-self.position_since)/.16)
             for event in self.life_events.get(frame["tick"], ()):
                 kind = event["kind"]
+                if kind == "hunt":
+                    continue
                 entity = self.entities_by_id.get(event["target"]) if kind == "attack" else event
                 if entity is None or "x" not in entity:
                     continue
@@ -467,6 +477,10 @@ class Viewer:
             pg.draw.rect(self.screen, BG, bubble, border_radius=4)
             pg.draw.rect(self.screen, GOLD, bubble, 1, border_radius=4)
             self.screen.blit(tag, tag.get_rect(center=bubble.center))
+        if self.focused_event and self.focused_event[0] == frame["tick"]:
+            event = self.focused_event[1]
+            spot = self.camera.screen((event["x"]*CELL, event["y"]*CELL), rect)
+            pg.draw.circle(self.screen, GOLD, spot, 19, 2)
         self.map_key_rows.clear()
         if self.hud and self.landscape.regional and self.show_map_key:
             self.draw_map_key(rect)
@@ -497,6 +511,8 @@ class Viewer:
         self.selected_region = name
         self.inspector, self.panel_visible = "region", True
         self.selected, self.following, self.drag = None, False, None
+        self.region_event_kind, self.region_event_offset = "birth", 0
+        self.focused_event = None
         self.camera.center.update(*self.landscape.region_labels[name])
         self.camera.scale = .9
 
@@ -528,6 +544,63 @@ class Viewer:
             spec = c.species_spec(species, founder)
             self.text(spec.name, x, y, spec.color, self.small)
             self.text(f"{count} / {biomass[species]:.1f}", SIDE.right-114, y, INK, self.small)
+        self.draw_region_events(frame, x)
+
+    def draw_region_events(self, frame, x):
+        self.region_event_buttons.clear()
+        self.text("RECORDED EVENTS", x, 475, GOLD, self.small)
+        for i, (kind, label) in enumerate(REGION_EVENT_KINDS):
+            rect = pg.Rect(x+i*97, 498, 91, 28)
+            self.button(rect, label, self.region_event_kind == kind)
+            self.region_event_buttons["kind", kind] = rect
+        events = self.region_events.get((self.selected_region, self.region_event_kind), ())
+        offset = self.region_event_offset
+        founder = frame.get("founder_species")
+        if not events:
+            self.text("No located events of this type", x, 542, MUTED, self.small)
+        for i, event in enumerate(events[offset:offset+5], offset):
+            name = c.species_spec(event["species"], founder).name
+            if event["kind"] == "death":
+                name = f"{name} · {event['cause']}"
+            elif event.get("target_species") in c.SPECIES:
+                prey = c.species_spec(event["target_species"], founder).name
+                name = f"{name} → {prey}"
+            rect = pg.Rect(x, 532+(i-offset)*34, SIDE.width-32, 31)
+            active = bool(self.focused_event and self.focused_event[1] is event)
+            pg.draw.rect(self.screen, LINE if active else BG, rect, border_radius=4)
+            self.lines(name, rect.x+8, rect.y+2, 34, INK, 1)
+            action = {"hunt": " · Pursuit", "attack": " · Strike"}.get(event["kind"], "")
+            self.text(f"Tick {event['tick']:,}{action}", rect.x+8, rect.y+16, MUTED, self.small)
+            self.region_event_buttons["event", i] = rect
+        if events:
+            self.text(f"{offset+1}–{min(offset+5,len(events))} of {len(events)}", x, 713, MUTED, self.small)
+        for action, label, left, enabled in (("previous", "‹", x+207, offset > 0),
+                                              ("next", "›", x+250, offset+5 < len(events))):
+            if enabled:
+                rect = pg.Rect(left, 705, 39, 28)
+                self.button(rect, label)
+                self.region_event_buttons[action, None] = rect
+        if self.focused_event and self.focused_event[0] == frame["tick"]:
+            tick, picked = self.focused_event
+            status = f"Paused at tick {tick:,}" if self.paused else f"Tick {tick:,}"
+            if picked["tick"] != tick:
+                status += f" · event {picked['tick']:,}"
+            self.text(status, x, 747, MOSS, self.small)
+
+    def region_event_click(self, point):
+        for (action, value), rect in self.region_event_buttons.items():
+            if not rect.collidepoint(point):
+                continue
+            if action == "kind":
+                self.region_event_kind, self.region_event_offset = value, 0
+            elif action == "previous":
+                self.region_event_offset -= 5
+            elif action == "next":
+                self.region_event_offset += 5
+            else:
+                return True, self.region_events[self.selected_region, self.region_event_kind][value]
+            return True, None
+        return False, None
 
     def draw_species_key(self, frame, rect):
         panel = pg.Rect(rect.right-172, rect.top+13, 160, 58+24*len(c.SPECIES))
@@ -1269,6 +1342,17 @@ class Viewer:
                         if region is not None:
                             self.open_region(region)
                             continue
+                        if self.panel_visible and self.inspector == "region":
+                            handled, picked = self.region_event_click(event.pos)
+                            if picked:
+                                index = min(len(ticks)-1, bisect_left(ticks, picked["tick"]))
+                                self.focused_event = ticks[index], picked
+                                self.paused, self.following, self.playback_direction = True, False, 1
+                                self.camera.center.update(picked["x"]*CELL, picked["y"]*CELL)
+                                self.camera.scale = max(1.6, self.camera.scale)
+                                elapsed, step = 0, 0
+                            if handled:
+                                continue
                         if self.spectator and SPECIES_KEY.collidepoint(event.pos):
                             self.show_species_key = not self.show_species_key
                             continue

@@ -276,6 +276,7 @@ def animal_step(world, animal, near, counts, occupied):
     animal.combat_cooldown = max(0, animal.combat_cooldown-1)
     animal.reproductive_cooldown = max(0, animal.reproductive_cooldown-1)
     animal.satiety = max(0, animal.satiety-1)
+    previous_target = animal.target
     animal.target = animal.destination = None
     if animal.danger and animal.danger[2] <= world.tick:
         animal.danger = None
@@ -324,6 +325,9 @@ def animal_step(world, animal, near, counts, occupied):
     if prey and not animal.combat_cooldown:
         availability = prey_availability(counts[prey.species], carrying_capacity(world, prey.species))
         if world.life.random() < availability:
+            if animal.action not in ("HUNT", "STALK", "ATTACK") or previous_target != prey.id:
+                world.emit("hunt", animal, target=prey.id, target_species=prey.species,
+                           x=animal.x, y=animal.y)
             animal.action, animal.target = "HUNT", prey.id
             world._move(animal, prey.x, prey.y)
             if distance(animal, prey) <= (1.16 if species == "drake" else c.FEED_RANGE):

@@ -1,6 +1,6 @@
 """Descriptions of actual organism state and recorded ancestry."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 from statistics import mean
 
 from . import config as c
@@ -172,3 +172,33 @@ def regional_census(frame, region_at, region):
         else:
             animals[species] += 1
     return animals, patches, biomass
+
+
+def regional_events(life_events, frames, region_at):
+    """Index located events once, recovering old strikes from exact-tick samples."""
+    indexed = defaultdict(list)
+    if not frames.history:
+        return indexed
+    frame_indices = {row["tick"]: i for i, row in enumerate(frames.history)}
+    start, end = frames.history[0]["tick"], frames.history[-1]["tick"]
+    for tick, events in sorted(life_events.items()):
+        if not start <= tick <= end:
+            continue
+        positions = {row["id"]: row for row in events if "x" in row and row["kind"] == "death"}
+        if any(event["kind"] == "attack" and "x" not in event for event in events) and tick in frame_indices:
+            positions.update({row["id"]: row for row in frames[frame_indices[tick]]["entities"]})
+        for event in events:
+            if event["kind"] == "attack" and "x" not in event:
+                target = positions.get(event["target"])
+                location = target or positions.get(event["id"])
+                if not location:
+                    continue
+                event = {**event, "x": location["x"], "y": location["y"],
+                         "target_species": target["species"] if target else None}
+            if "x" not in event or "y" not in event:
+                continue
+            name = region_at(event["x"], event["y"])
+            if name is not None:
+                kind = "hunt" if event["kind"] == "attack" else event["kind"]
+                indexed[name, kind].append(event)
+    return indexed
