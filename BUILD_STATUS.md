@@ -202,3 +202,25 @@ The first regional pilot used seeds 5, 18, and 103, with two annual decisions af
 Native disturbance is the mean absolute fractional change from each seed's native-only reference. This pilot exercises the current spectator ecology and compares adaptation choices from a common founding state. It provides no long-term ranking or evidence about independent species selection.
 
 **PONYTAIL RESULT.** The trail reads existing event names, the two sprites use the existing atlas, and the regional pilot reuses the comparison runner, investment model, recording format, and native-impact metric.
+## Native food-web pilot
+
+The `food_web` preset removes the shared understory food subsidy for predators. Diets determine feeding, predator births require recent predation, and encounters drop disproportionately as prey become scarce. Predator perception and search routes cover more of the 160×112 landscape. A larger primary-consumer founder population and recruitment capacity support the predator tier. Glowcap remains a decomposer, and litter continues to cycle through death and detritivore feeding. No population floor, fixed predator ratio, or reseeding is applied.
+
+New spectator recordings use Hold after the newcomer is introduced by default. The same pre-existing inherited mutation mechanism applies to native offspring and the introduced lineage. Offline strategy arms can still intervene explicitly. Saved regional recordings retain their original ecology.
+
+Native-only headless comparisons ran on seeds 5, 18, and 103 in both the previous `biomes_swimming` preset and the new `food_web` preset. At year 2 the old preset had 56–64 predators and 112–124 primary consumers. The new preset had 35–41 predators and 136–150 primary consumers. Across the 10-year measurement, the mean predator-to-primary-consumer ratio was 0.29–0.35 in `food_web` and 0.58–0.61 in `biomes_swimming`. Glowcap is counted separately from the producers.
+
+| Seed | Producers at year 10 | Primary consumers | Predators | Predatory meals over 10 years | Native species thriving |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 5 | 618 | 122 | 36 | 278 | 8/9 |
+| 18 | 619 | 102 | 50 | 263 | 8/9 |
+| 103 | 611 | 124 | 42 | 241 | 8/9 |
+
+All nine natives persisted through year 10 on all three seeds. Horned boar failed the recruitment criterion in every new run, with 0.78–0.87 births per death against the 0.90 threshold. The previous ecology passed the 10-year prosperity checks for all nine species on each seed. Each new food-web run logged over 2,000 births with natural mutations. This records heritable variation while survival and recruitment continue to depend on resource access, predation, condition, and inherited traits.
+
+Four native-only runs reached year 50. Producers outnumbered primary consumers, which outnumbered predators at every sampled checkpoint. Seed 18 retained all nine native species. Seed 5 lost basilisk and drake, seed 103 lost drake, and the held-out seed 211 lost direwolf. The food web still needs work on rare-predator access to prey and boar replacement before longer prosperity trials. Fixed weather supplies no drought-recovery test.
+
+```powershell
+& .\.venv\Scripts\python.exe -m woodland calibrate --seeds 5,18,103 --ecologies biomes_swimming,food_web --years 10 --jobs 3 --out runs/food-web-calibration
+& .\.venv\Scripts\python.exe -m woodland calibrate --seeds 5,18,103,211 --ecologies food_web --years 50 --jobs 4 --out runs/food-web-50
+```

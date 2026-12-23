@@ -194,9 +194,8 @@ def menu(assets=None, screenshot=None):
                         cancel.clear()
                         reached, total = 0, 1
                         seed = choose_seed()
-                        controller = ("random", "heuristic", "mock")[seed % 3]
                         args = parser().parse_args(["experiment", "--regional", "--headless", "--seed", str(seed),
-                                                   "--interval", "1", "--decisions", "2", "--controller", controller])
+                                                   "--interval", "1", "--decisions", "2"])
                         path = Path("runs") / datetime.now().strftime("observation-%Y%m%d-%H%M%S-%f")
                         job = worker.submit(run_live, args, path, progress)
                     elif key == "saved":

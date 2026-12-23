@@ -7,7 +7,7 @@ import pytest
 
 from woodland import config as c, evolution as evo
 from woodland.ecology import animal_step, biome_tiles
-from woodland.engine import World, digest
+from woodland.engine import PREDATORS, World, digest
 from woodland.inspection import TrailPoint, regional_census, regional_events, trail_moments
 from woodland.policy import (EVOLUTION_STRATEGIES, Gemini, apply, choose, decision, introduction_observation,
                              mock_transport, options, validate)
@@ -286,6 +286,33 @@ def test_amphibious_species_swim_between_banks_and_other_animals_stay_on_land():
             animal_step(world, creature, (), Counter({species: 1}), set())
         assert world.walkable(creature.x, creature.y) and creature.hydration == 1.
         assert (creature.x-bank[0])**2+(creature.y-bank[1])**2 < 1.
+
+
+def test_food_web_predators_feed_on_prey_and_replace_their_populations():
+    world = World(5, c.FOOD_WEB_ECOLOGY)
+    wolf = next(animal for animal in world.entities.values() if animal.species == "wolf")
+    tile = world.tile(wolf.x, wolf.y)
+    tile.detritus = .9
+    wolf.age, wolf.energy, wolf.hydration = world.maturity("wolf"), .74, 1.
+    animal_step(world, wolf, (), Counter({"wolf": 1}), set())
+    assert wolf.energy < .74 and tile.detritus == .9
+    assert not any(event["kind"] == "birth" or event["kind"] == "feed" for event in world.events)
+
+    world = World(5, c.FOOD_WEB_ECOLOGY)
+    for _ in range(2*c.YEAR):
+        world.step()
+    meals = Counter(event["species"] for event in world.events if event["kind"] == "feed"
+                    and event["species"] in PREDATORS and event["food"] in c.SPECIES[event["species"]].diet)
+    assert set(meals) == PREDATORS
+    assert all(event["food"] in c.SPECIES[event["species"]].diet for event in world.events
+               if event["kind"] == "feed" and event["species"] in PREDATORS)
+    assert any(event["kind"] == "birth" and event["species"] in PREDATORS and event["parent"]
+               and event["mutations"] for event in world.events)
+    census = world.census()["population"]
+    assert all(census[species] > 0 for species in c.NATIVES)
+    assert (sum(census[species] for species in c.PRODUCERS)
+            > sum(census[species] for species in ("slime", "boar", "beetle"))
+            > sum(census[species] for species in PREDATORS))
 
 
 def test_trail_marks_region_changes_and_feeding_without_inventing_gaps():

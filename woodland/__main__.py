@@ -64,7 +64,7 @@ def parser():
     live_arguments(play)
     experiment = sub.add_parser("experiment", help="watch a selected controller run an experiment")
     live_arguments(experiment)
-    experiment.set_defaults(controller="heuristic", automatic=True)
+    experiment.set_defaults(controller=None, automatic=True)
     experiment.add_argument("--headless", action="store_true", help="record an offline automated experiment without a window")
     experiment.add_argument("--regional", action="store_true", help="record a 160×112 spectator experiment")
     sandbox = sub.add_parser("sandbox", help="edit and save an unrestricted, unscored woodland")
@@ -175,6 +175,8 @@ def run_live(args, output, progress=None):
     if not 0 <= args.budget <= 100:
         raise ValueError("Evolutionary budget must be between 0 and 100")
     regional = getattr(args, "regional", False)
+    if args.controller is None:
+        args.controller = "passive" if regional else "heuristic"
     founders = args.founders or (c.SPECTATOR_FOUNDER_COUNT if regional else c.FOUNDER_COUNT)
     headless = getattr(args, "headless", False)
     if (headless or regional) and (args.controller in ("human", "gemini") or args.screenshot):
@@ -185,7 +187,7 @@ def run_live(args, output, progress=None):
         print(f"  Native warm-up | {preset.warmup} years")
         if args.screenshot or headless or regional:
             total = c.YEAR*(preset.warmup+preset.interval*preset.decisions)
-            ecology = c.SWIMMING_ECOLOGY if regional else c.DEFAULT_ECOLOGY
+            ecology = c.FOOD_WEB_ECOLOGY if regional else c.DEFAULT_ECOLOGY
             warmup_progress = (lambda tick, _: progress(tick, total)) if progress else None
             world, warmup, failures = native_start(args.seed, preset, output / "warmup", warmup_progress, ecology)
         else:

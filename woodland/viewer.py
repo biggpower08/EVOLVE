@@ -18,6 +18,8 @@ import pygame as pg
 
 from . import config as c
 from .art import Assets, Camera, CELL, DEFAULT_ATLAS, Landscape, REGION_TINTS, inverse_color, status_icon, status_bars
+from .ecology import sense_radius
+from .engine import PREDATORS
 from .inspection import (TrailPoint, family, organism_details, regional_census, regional_events,
                          species_details, trail_moments, traits_text)
 from .policy import DIRECTIONS, METRICS, PROGRAMS, Gemini, Program, choose, decision, mock_transport
@@ -178,6 +180,7 @@ class Viewer:
         self.title = pg.font.SysFont("georgia", 42, bold=True)
         self.section = pg.font.SysFont("georgia", 25, bold=True)
         self.seed = seed
+        self.ecology = ecology
         self.terrain = terrain
         self.assets = Assets(assets)
         self.landscape = Landscape(terrain, self.assets, ecology)
@@ -789,8 +792,10 @@ class Viewer:
         if selected is None:
             return
         point = (round(selected["x"]*CELL), round(selected["y"]*CELL))
-        if mode == "Sense" and selected["species"] not in c.PATCHES:
-            pg.draw.circle(canvas, "#ffe294", point, round(5.2*selected["genes"][2]*CELL), 1)
+        founder = frame.get("founder_species")
+        if mode == "Sense" and not c.is_patch(selected["species"], founder):
+            radius = sense_radius(selected["species"], self.ecology, selected["genes"][2])
+            pg.draw.circle(canvas, "#ffe294", point, round(radius*CELL), 1)
         elif mode == "Targets" and selected.get("destination"):
             target = tuple(round(value * CELL) for value in selected["destination"])
             pg.draw.line(canvas, "#ffe294", point, target, 2)
@@ -830,6 +835,13 @@ class Viewer:
             self.text("Hunger · inverse species color", x+15, 193, INK, self.small)
             self.lines("Click an animal to inspect it. Press F to follow it through the woodland.",
                        x, 236, 36, MUTED, 3)
+            population = frame["population"]
+            producers = sum(population[key] for key in c.PRODUCERS)
+            consumers = sum(population[key] for key in c.NATIVES if key not in c.PATCHES and key not in PREDATORS)
+            predators = sum(population[key] for key in PREDATORS)
+            self.text("NATIVE FOOD WEB", x, 294, GOLD, self.small)
+            self.text(f"{producers} producers · {consumers} primary consumers", x, 312, INK, self.small)
+            self.text(f"{predators} predators  ·  {population['glowcap']} decomposers", x, 328, INK, self.small)
         else:
             self.text("Invasion programs", x, 116, font=self.section)
             for row, (key, program) in enumerate(self.available_programs().items()):

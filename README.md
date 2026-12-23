@@ -31,13 +31,16 @@ New spectator runs start with fewer native animals and 14 introduced founders by
 - The heart marks animal health or plant vitality in the species color. The meat icon marks animal hunger in the exact inverse RGB color. Watch for feeding poses, birth pulses, brief red hit particles and falling death sprites. Boar and wolf gather into small groups, beetles and basilisks seek cover, and other animals can roam without a group.
 - The controller opens by choosing a newcomer class and species. Meadow hares and lantern slugs are small animals, bramble boar are large animals, and Amberleaf is a rooted wetland producer. It grows and recruits in suitable soil and is food for boar and beetles.
 - The viewer shows the introduced species and ecological outcomes. Controller identity, exact decisions and justifications are in the run logs and tournament report outside the viewer.
+- Press **Tab** to see the native food-web census. Grass and thornbush are producers. Glowcap feeds on litter, and slime, boar, and beetles feed on plants, fungi, or litter according to their diets. Basilisks, direwolves, and drakes gain energy from prey and need a recent kill to reproduce.
 
-Run a selected controller offline for a reproducible regional recording:
+**Watch a new woodland** and the regional CLI use natural selection by default. The opening picks a newcomer for the available habitat. After introduction, inherited mutation and differences in survival and reproduction shape the population. Pass `--controller mock` or select another offline controller to compare directed adaptation.
 
 ```powershell
-& $py -m woodland experiment --regional --headless --controller mock --seed 42 --interval 1 --decisions 2 --out runs/observation-demo
+& $py -m woodland experiment --regional --headless --seed 5 --interval 1 --decisions 2 --out runs/observation-demo
 & $py -m woodland replay runs/observation-demo/observation
 ```
+
+The `food_web` regional preset is undergoing calibration. See the [matched native food-web results](BUILD_STATUS.md#native-food-web-pilot) for abundance, turnover, and extinctions.
 
 Regional recordings store every simulation tick. Playback interpolates animal positions between the current and next samples in either direction. The regional backdrop and zoomed view are cached to reduce rendering hitches. Older recordings play at their saved sampling interval. Ranked comparisons and prior tournament recordings retain their original terrain and protocol. Development modes remain available through the CLI:
 

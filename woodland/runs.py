@@ -540,8 +540,8 @@ def compare(seeds, strategies, preset, out, adapters, counterfactual=0, native_c
         if scenario != "temperate" or preset.scored:
             raise ValueError("Regional comparisons use fixed weather and unscored investments")
     checkpoint_world = comparison_checkpoint(native_checkpoint, seeds, preset) if native_checkpoint else None
-    if regional and checkpoint_world is not None and checkpoint_world.ecology != c.SWIMMING_ECOLOGY:
-        raise ValueError("Regional comparisons require a checkpoint from the current spectator ecology")
+    if regional and checkpoint_world is not None and checkpoint_world.ecology not in c.SWIMMING_ECOLOGIES:
+        raise ValueError("Regional comparisons require a checkpoint from a swimming spectator ecology")
     out.mkdir(parents=True, exist_ok=False)
     rows = []
     for seed in seeds:
@@ -550,7 +550,7 @@ def compare(seeds, strategies, preset, out, adapters, counterfactual=0, native_c
             world, warmup, failures = checkpoint_world, [], []
             root.mkdir()
         else:
-            ecology = c.SWIMMING_ECOLOGY if regional else c.DEFAULT_ECOLOGY
+            ecology = c.FOOD_WEB_ECOLOGY if regional else c.DEFAULT_ECOLOGY
             world, warmup, failures = native_start(seed, preset, root / "warmup", ecology=ecology)
         write_json(root / "eligibility.json", {"scored": preset.scored, "failures": failures,
                                               "warmup_ticks": world.tick, "required_ticks": preset.warmup*c.YEAR,

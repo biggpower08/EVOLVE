@@ -125,7 +125,10 @@ class World:
             if species in c.PATCHES:
                 cells = self.life.sample([p for p in self.land if self.habitat(species, *p)], spec.initial)
             elif (self.width, self.height) == c.REGIONAL_WORLD:
-                cells = self.regional_animal_cells(species, round(spec.initial*self.rules.founder_scale), reserved)
+                scale = self.rules.founder_scale
+                if self.ecology == c.FOOD_WEB_ECOLOGY and species in PREDATORS:
+                    scale = c.ECOLOGIES[c.SWIMMING_ECOLOGY].founder_scale
+                cells = self.regional_animal_cells(species, round(spec.initial*scale), reserved)
             elif self.rules and self.rules.feedback:
                 cells = self.spaced_cells(round(spec.initial*self.rules.founder_scale), reserved)
             else:
@@ -205,6 +208,8 @@ class World:
     def regional_animal_cells(self, species, count, reserved):
         habitats = {"slime": .41, "boar": .55, "beetle": .55, "basilisk": .81, "wolf": .64, "drake": .28}
         cover = habitats[species]
+        if self.ecology == c.FOOD_WEB_ECOLOGY and species == "basilisk":
+            cover = .64  # Ambushes near the forest edge, where its prey passes.
         cells = self.land.copy()
         self.life.shuffle(cells)
         cells.sort(key=lambda p: abs(self.tile(*p).cover-cover) > .14)
@@ -409,7 +414,7 @@ class World:
         return self.weather.snow or (self.ecology in c.BIOME_ECOLOGIES and .46 <= self.tile(x, y).cover < .67)
 
     def can_swim(self, animal):
-        return self.ecology == c.SWIMMING_ECOLOGY and (
+        return self.ecology in c.SWIMMING_ECOLOGIES and (
             animal.species == "slime" or animal.species == c.FOUNDER and self.founder_species == "lantern_slug")
 
     def _move(self, animal, x, y):
@@ -479,6 +484,8 @@ class World:
         if species == "basilisk":
             prey.venom = max(prey.venom, strength)
             damage += .06 if self.tile(predator.x, predator.y).cover > .57 else 0
+            if self.ecology == c.FOOD_WEB_ECOLOGY:
+                damage += strength
         if species == "wolf":
             pack = sum(other.species == "wolf" and other.id != predator.id
                        and distance(predator, other) < 3 for other in neighbors)

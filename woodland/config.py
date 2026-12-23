@@ -14,7 +14,9 @@ FIXED_BIOME_ECOLOGY = "biomes_fixed"
 SPARSE_BIOME_ECOLOGY = "biomes_sparse"
 SPECTATOR_ECOLOGY = "biomes_spectator"
 SWIMMING_ECOLOGY = "biomes_swimming"
-FIXED_BIOME_ECOLOGIES = (FIXED_BIOME_ECOLOGY, SPARSE_BIOME_ECOLOGY, SPECTATOR_ECOLOGY, SWIMMING_ECOLOGY)
+FOOD_WEB_ECOLOGY = "food_web"
+SWIMMING_ECOLOGIES = (SWIMMING_ECOLOGY, FOOD_WEB_ECOLOGY)
+FIXED_BIOME_ECOLOGIES = (FIXED_BIOME_ECOLOGY, SPARSE_BIOME_ECOLOGY, SPECTATOR_ECOLOGY, *SWIMMING_ECOLOGIES)
 BIOME_ECOLOGIES = (BIOME_ECOLOGY, *FIXED_BIOME_ECOLOGIES)
 STEPS_PER_SEASON = 12
 YEAR = 4 * STEPS_PER_SEASON
@@ -53,7 +55,8 @@ SPECIES = {
     "drake": Species("Drake", "#ed7773", 6, 1.02, 207, 50, .017, .91, ("boar", "beetle", "basilisk"), .29),
     FOUNDER: Species("Newcomer", "#ffde89", FOUNDER_COUNT, 1.06, 145, 18, .028, .79, ("thorn", "glowcap"), 1.0),
 }
-PATCHES = ("grass", "thorn", "glowcap")
+PRODUCERS = ("grass", "thorn")
+PATCHES = (*PRODUCERS, "glowcap")
 NATIVES = tuple(key for key in SPECIES if key != FOUNDER)
 
 
@@ -233,6 +236,10 @@ ECOLOGIES[SPARSE_BIOME_ECOLOGY] = replace(ECOLOGIES[FIXED_BIOME_ECOLOGY], founde
 ECOLOGIES[SPECTATOR_ECOLOGY] = replace(ECOLOGIES[SPARSE_BIOME_ECOLOGY], founder_scale=1.15,
                                      animal_capacity_scale=.58)
 ECOLOGIES[SWIMMING_ECOLOGY] = ECOLOGIES[SPECTATOR_ECOLOGY]
+ECOLOGIES[FOOD_WEB_ECOLOGY] = replace(
+    ECOLOGIES[SWIMMING_ECOLOGY], founder_scale=1.65, animal_capacity_scale=.84,
+    hunt_threshold=.78, attack_interval=3, attack_energy=.022, predator_upkeep=.30,
+)
 DEFAULT_ECOLOGY = "habitat"
 
 
