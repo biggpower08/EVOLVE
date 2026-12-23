@@ -533,8 +533,15 @@ def comparison_checkpoint(path, seeds, preset):
     return world
 
 
-def compare(seeds, strategies, preset, out, adapters, counterfactual=0, native_checkpoint=None, scenario=None):
+def compare(seeds, strategies, preset, out, adapters, counterfactual=0, native_checkpoint=None, scenario=None,
+            *, regional=False):
+    if regional:
+        scenario = scenario or "temperate"
+        if scenario != "temperate" or preset.scored:
+            raise ValueError("Regional comparisons use fixed weather and unscored investments")
     checkpoint_world = comparison_checkpoint(native_checkpoint, seeds, preset) if native_checkpoint else None
+    if regional and checkpoint_world is not None and checkpoint_world.ecology != c.SWIMMING_ECOLOGY:
+        raise ValueError("Regional comparisons require a checkpoint from the current spectator ecology")
     out.mkdir(parents=True, exist_ok=False)
     rows = []
     for seed in seeds:
@@ -543,7 +550,8 @@ def compare(seeds, strategies, preset, out, adapters, counterfactual=0, native_c
             world, warmup, failures = checkpoint_world, [], []
             root.mkdir()
         else:
-            world, warmup, failures = native_start(seed, preset, root / "warmup")
+            ecology = c.SWIMMING_ECOLOGY if regional else c.DEFAULT_ECOLOGY
+            world, warmup, failures = native_start(seed, preset, root / "warmup", ecology=ecology)
         write_json(root / "eligibility.json", {"scored": preset.scored, "failures": failures,
                                               "warmup_ticks": world.tick, "required_ticks": preset.warmup*c.YEAR,
                                               "initial_history_available": not bool(native_checkpoint),
@@ -562,7 +570,10 @@ def compare(seeds, strategies, preset, out, adapters, counterfactual=0, native_c
         stride = max(1, years // 160) * c.YEAR
         with Recorder(root / "native", World.restore(state), seed, "native", stride) as reference:
             simulate(reference, preset.interval * preset.decisions)
-        world.introduce()
+        if regional:
+            world.introduce(c.SPECTATOR_FOUNDER_COUNT, species="lantern_slug")
+        else:
+            world.introduce()
         introduced = world.snapshot()
         for strategy in strategies:
             if strategy == "human":
@@ -571,7 +582,8 @@ def compare(seeds, strategies, preset, out, adapters, counterfactual=0, native_c
                         or summary["tick"] != world.tick + years * c.YEAR):
                     raise ValueError("Human recording must complete the same seed and decision schedule")
             arm = World.restore(introduced)
-            with Recorder(root / strategy, arm, seed, strategy, stride) as recorder:
+            arm_stride = max(1, years//20) if regional else stride
+            with Recorder(root / strategy, arm, seed, strategy, arm_stride, frame_resources=not regional) as recorder:
                 session = Session(recorder, preset, warmup)
                 branch = None
                 while arm.tick < session.end:
@@ -616,6 +628,8 @@ def compare(seeds, strategies, preset, out, adapters, counterfactual=0, native_c
                 "predictions_evaluated": predicted,
                 "seconds": json.loads((recorder.path / "summary.json").read_text(encoding="utf-8"))["seconds"],
             })
+            if regional:
+                rows[-1].update(ecology=arm.ecology, founder_species=arm.founder_species)
             if scenario:
                 yearly = recorder.history
                 native_shift = mean(abs(abundance(row, key)-abundance(control, key))/max(1., abundance(control, key))

@@ -127,6 +127,14 @@ The target is a native woodland that both persists and thrives across 2,000 simu
 
 Choose `temperate`, `drought`, `winter`, or `scarcity` with `--scenario`. Use the same seeds, intervals and decisions when comparing conditions. The drought and winter scenarios repeat two years of seasonal stress followed by two years of ordinary weather. Scarcity reduces the understory carrying capacity during the two stress years. Each strategy and the native-only reference get the same scenario and weather, and the newcomer arms start from the same population. A saved, eligible native calibration checkpoint can replace the normal warm-up with `--native-checkpoint`.
 
+For a short comparison on the current fixed-weather spectator map, use:
+
+```powershell
+& $py -m woodland compare --regional --seeds 5,18,103 --interval 1 --decisions 2 --strategies passive,expansionist,adaptive,ecologist --out runs/regional-strategy-pilot
+```
+
+Each arm starts with the same 14 Lantern slugs on a given seed. This isolates adaptation choices from species selection. The native-only arm measures ecosystem impact. The results CSV and decision logs are available outside the game, and a recording opened with `woodland replay` keeps its controller anonymous in the viewer.
+
 The available built-ins are `passive`, `random`, `expansionist`, `preservationist`, `specialist`, `generalist`, `opportunist`, `minimalist`, `ecologist`, and `adaptive`. Use a trusted Python file with `--strategies python --policy FILE` to write your own strategy. Every program receives the same versioned observation, four points per decision, and the same legal choices with costs and trade-offs. For example, a policy can return this when all three named investments are available at their starting costs.
 
 ```python

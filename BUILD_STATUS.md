@@ -185,3 +185,20 @@ Slime and Lantern slug can swim in new spectator runs. They slow down and rehydr
 The spectator draws a trail from the animal's last 48 saved samples. Recorded biome changes and feeding starts are clickable on the map and in the recent trail. A jump replays from two samples before the marked moment at normal speed with the same animal selected. Desktop input testing replayed Slime 243 crossing into the Snowfield and finding food, and the recording still reproduced its final hash.
 
 **PONYTAIL RESULT.** A bounded, in-memory trail derives from the existing frame archive. Marker playback uses the existing frame index and follow camera. The log and simulation stay unchanged.
+
+### Trail details, revised artwork, and regional strategy pilot
+
+Footprints replace the trail line. Food markers use recorded meals, and hunt markers distinguish pursuits and strikes. Desktop input checks replayed a crossing, a named meal, and a Drake strike against an armored beetle. The bundled atlas replaces the Drake and Thornbush silhouettes.
+
+The first regional pilot used seeds 5, 18, and 103, with two annual decisions after a two-year native warm-up. Arms shared 14 Lantern slug founders and a matched native-only reference on each seed. No controller made API calls. All arms kept the newcomers and nine natives through the short pilot, and all 12 arm recordings reproduced their final hashes.
+
+| Program | Mean final newcomers | Mean native disturbance |
+| --- | ---: | ---: |
+| Natural Selection | 42.3 | 4.84% |
+| Expansionist | 41.7 | 4.21% |
+| Adaptive | 41.7 | 4.21% |
+| Ecologist | 41.0 | 4.64% |
+
+Native disturbance is the mean absolute fractional change from each seed's native-only reference. This pilot exercises the current spectator ecology and compares adaptation choices from a common founding state. It provides no long-term ranking or evidence about independent species selection.
+
+**PONYTAIL RESULT.** The trail reads existing event names, the two sprites use the existing atlas, and the regional pilot reuses the comparison runner, investment model, recording format, and native-impact metric.

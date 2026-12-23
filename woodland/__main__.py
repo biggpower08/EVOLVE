@@ -94,6 +94,8 @@ def parser():
                            help="branch an unscored comparison from a native calibration checkpoint")
     benchmark.add_argument("--scenario", choices=evo.SCENARIOS,
                            help="enable offline Pass 4 investments and the selected matched environment")
+    benchmark.add_argument("--regional", action="store_true",
+                           help="compare offline investments in the current spectator ecology")
     benchmark.add_argument("--allow-live", action="store_true", help="explicitly allow live Gemini requests")
     benchmark.add_argument("--rates", type=Path, help="dated USD-per-million model rate table JSON")
     calibration = sub.add_parser("calibrate", help="measure native persistence and prosperity without an introduction")
@@ -322,12 +324,13 @@ def main(argv=None):
             run_live(args, output)
         else:
             seeds = seed_set(args.seeds)
-            defaults = "passive,random,expansionist,preservationist,specialist" if args.scenario else "passive,random,heuristic,mock"
+            scenario = args.scenario or ("temperate" if args.regional else None)
+            defaults = "passive,random,expansionist,preservationist,specialist" if scenario else "passive,random,heuristic,mock"
             strategies = list(dict.fromkeys(value.strip() for value in (args.strategies or defaults).split(",")))
-            allowed = EVOLUTION_STRATEGIES if args.scenario else STRATEGIES
+            allowed = EVOLUTION_STRATEGIES if scenario else STRATEGIES
             if any(strategy not in allowed for strategy in strategies):
                 raise ValueError(f"Strategies must be among {', '.join(allowed)}")
-            if args.scenario and (args.allow_live or args.preset != "smoke"):
+            if scenario and (args.allow_live or args.preset != "smoke"):
                 raise ValueError("Evolution scenarios use offline, unscored comparisons")
             if "human" in strategies and len(seeds) != 1:
                 raise ValueError("Compare a human recording against one matching seed at a time")
@@ -338,7 +341,7 @@ def main(argv=None):
             if args.counterfactual and args.counterfactual > preset.decisions:
                 raise ValueError("Counterfactual decision exceeds the decision count")
             compare(seeds, strategies, preset, output, setup_adapters(args, strategies), args.counterfactual,
-                    args.native_checkpoint, args.scenario)
+                    args.native_checkpoint, scenario, regional=args.regional)
     except (ValueError, OSError, KeyError) as error:
         cli.exit(2, f"woodland: {error}\n")
 
