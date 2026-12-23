@@ -189,6 +189,7 @@ class Viewer:
         self.show_species_key = False
         self.show_status_bars = True
         self.species_key_rows = {}
+        self.census_species_rows = {}
         self.legend_species = None
         self.sorted_frame = None
         self.sorted_entities = ()
@@ -370,6 +371,7 @@ class Viewer:
         founder_art = self.assets.founder_art(founder_key) if founder_key else None
         label = None
         bars = []
+        species_markers = []
         plant_sprites, animal_sprites = [], []
         self.draw_positions = {}
         colors = {key: c.species_spec(key, founder_key).color for key in c.SPECIES}
@@ -406,8 +408,6 @@ class Viewer:
                 pg.draw.ellipse(self.screen, "#344740", shadow)
             if chosen:
                 color = GOLD
-            elif species == marked_species:
-                color = colors[species]
             elif self.mark_newcomers and species == c.FOUNDER:
                 color = "#ce9f62"
             else:
@@ -420,6 +420,8 @@ class Viewer:
                 pg.draw.ellipse(self.screen, color, marker, stroke)
             sprite_rect = sprite.get_rect(midbottom=(round(x), round(y+(6+bob)*scale)))
             (animal_sprites if animal else plant_sprites).append((sprite, sprite_rect))
+            if species == marked_species:
+                species_markers.append((sprite_rect.center, max(7, sprite_rect.width//2+2), colors[species]))
             if self.show_status_bars:
                 vitality = entity["health"] if animal else entity["energy"]
                 hunger = 1.-entity["energy"] if animal else None
@@ -439,8 +441,12 @@ class Viewer:
             graphic = status_bars(width, height, icon_size, colors[species], fill, food)
             stamp = graphic, (x-graphic.get_width()//2, y-graphic.get_height()+icon_size-2)
             (plant_bars if hunger is None else animal_bars).append(stamp)
-        for layer in (plant_sprites, plant_bars, animal_sprites, animal_bars):
+        for layer in (plant_sprites, plant_bars, animal_sprites):
             self.screen.blits(layer, doreturn=False)
+        for center, radius, color in species_markers:
+            pg.draw.circle(self.screen, BG, center, radius+1, 3)
+            pg.draw.circle(self.screen, color, center, radius, 2)
+        self.screen.blits(animal_bars, doreturn=False)
         if scale >= .75:
             flash = min(1., (perf_counter()-self.position_since)/.16)
             for event in self.life_events.get(frame["tick"], ()):
@@ -533,6 +539,7 @@ class Viewer:
         for i, (species, count) in enumerate(animals.most_common()):
             spec = c.species_spec(species, founder)
             y = 187+i*22
+            self.draw_census_row(species, y)
             self.text(spec.name, x, y, spec.color, self.small)
             self.text(count, SIDE.right-54, y, INK, self.small)
         self.text("FOOD PATCHES", x, 353, GOLD, self.small)
@@ -542,6 +549,7 @@ class Viewer:
         for i, (species, count) in enumerate(patches.most_common()):
             y = 376+i*21
             spec = c.species_spec(species, founder)
+            self.draw_census_row(species, y)
             self.text(spec.name, x, y, spec.color, self.small)
             self.text(f"{count} / {biomass[species]:.1f}", SIDE.right-114, y, INK, self.small)
         self.draw_region_events(frame, x)
@@ -669,6 +677,7 @@ class Viewer:
         return pg.Rect(SIDE.x + 14, PROGRAM_TOP + row * height, SIDE.w - 28, height - 3)
 
     def draw_sidebar(self, frame, live):
+        self.census_species_rows.clear()
         pg.draw.rect(self.screen, PANEL, SIDE, border_radius=7)
         pg.draw.rect(self.screen, LINE, SIDE, 1, border_radius=7)
         if self.inspector:
@@ -705,7 +714,9 @@ class Viewer:
             spec = c.species_spec(key, frame.get("founder_species"))
             y = CENSUS_TOP + 8 + row * CENSUS_HEIGHT
             count = frame["population"][key]
-            if self.tracked == key:
+            if self.spectator:
+                self.draw_census_row(key, y)
+            elif self.tracked == key:
                 pg.draw.rect(self.screen, LINE, (x-4, y-2, SIDE.w-28, 18), border_radius=3)
             art = self.assets.founder_art(founder_key) if founder_key and key == c.FOUNDER else key
             self.screen.blit(self.assets.portrait(art), (x, y - 1))
@@ -736,6 +747,11 @@ class Viewer:
             self.text(f"Trait carriers  {carriers}/{frame['population'][c.FOUNDER]}", x, 670, GOLD, self.small)
             self.text("Select a creature or patch to inspect it.", x, 694, MUTED, self.small)
         self.button(pg.Rect(SIDE.x+17, SIDE.bottom-41, 132, 28), "Species details")
+
+    def draw_census_row(self, species, y):
+        row = pg.Rect(SIDE.x+11, y-2, SIDE.w-22, 19)
+        self.census_species_rows[species] = row
+        pg.draw.rect(self.screen, LINE if self.legend_species == species else BG, row, border_radius=3)
 
     def lineage(self, identifier, tick):
         if self.current_session:
@@ -1359,7 +1375,8 @@ class Viewer:
                         if self.spectator and STATUS_BARS.collidepoint(event.pos):
                             self.show_status_bars = not self.show_status_bars
                             continue
-                        species = next((key for key, area in self.species_key_rows.items()
+                        census_rows = self.census_species_rows if self.panel_visible else {}
+                        species = next((key for key, area in (*self.species_key_rows.items(), *census_rows.items())
                                         if area.collidepoint(event.pos)), None)
                         if species:
                             self.legend_species = None if self.legend_species == species else species
