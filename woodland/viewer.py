@@ -52,6 +52,7 @@ STATUS_BARS = pg.Rect(1157, 819, 126, 29)
 REGION_EVENT_KINDS = (("birth", "Births"), ("hunt", "Hunts"), ("death", "Deaths"))
 OVERLAYS = ("Off", "Sense", "Targets", "Food web", "Resources", "Moisture", "Density", "Variants", "Species")
 DETAILS = pg.Rect(1206, 117, 98, 27)
+FOLLOW_ANIMAL = pg.Rect(1178, 740, 126, 29)
 EXTERNAL_PROGRAMS = {"python": Program("Python Strategy", "Local", "Runs the trusted strategy selected before launch."),
                      "gemini": Program("Gemini", "Live", "Sends the recorded observation to the opted-in model.")}
 
@@ -191,6 +192,7 @@ class Viewer:
         self.species_key_rows = {}
         self.census_species_rows = {}
         self.legend_species = None
+        self.highlight_hits = {}
         self.sorted_frame = None
         self.sorted_entities = ()
         self.entities_by_id = {}
@@ -374,6 +376,7 @@ class Viewer:
         species_markers = []
         plant_sprites, animal_sprites = [], []
         self.draw_positions = {}
+        self.highlight_hits.clear()
         colors = {key: c.species_spec(key, founder_key).color for key in c.SPECIES}
         origin = pg.Vector2(rect.center) - self.camera.center*scale
         unit = CELL*scale
@@ -426,13 +429,19 @@ class Viewer:
             (animal_sprites if animal else plant_sprites).append((sprite, sprite_rect))
             if species == marked_species:
                 species_markers.append((sprite_rect.center, max(7, sprite_rect.width//2+2), colors[species]))
+            if self.spectator and animal and species == self.legend_species:
+                self.highlight_hits[entity["id"]] = sprite_rect.inflate(8, 8)
             if self.show_status_bars:
                 vitality = entity["health"] if animal else entity["energy"]
                 hunger = 1.-entity["energy"] if animal else None
                 bars.append((sprite_rect.centerx, sprite_rect.top, sprite_rect.width, species, vitality, hunger))
             if chosen and animal:
                 name = c.species_spec(species, frame.get("founder_species")).name
-                tag = self.small.render(f"{name} #{entity['id']} · {entity['action'].replace('_', ' ').title()}", True, INK)
+                text = f"{name} #{entity['id']} · {entity['action'].replace('_', ' ').title()}"
+                region = self.landscape.region_at(px, py) if self.following else None
+                if region:
+                    text += f" · {region}"
+                tag = self.small.render(text, True, INK)
                 bubble = tag.get_rect(midbottom=(round(x), sprite_rect.top-11)).inflate(14, 6).clamp(rect.inflate(-8, -8))
                 label = tag, bubble
         height = 2 if scale >= 1.5 else 1
@@ -772,6 +781,8 @@ class Viewer:
     def draw_inspector(self, frame):
         x = SIDE.x + 16
         row = None
+        place = None
+        animal = False
         self.button(DETAILS, "Field notes ‹" if self.spectator else "Programs ‹")
         if self.inspector == "organism" and self.selected is not None:
             row = next((e for e in frame["entities"] if e["id"] == self.selected), None)
@@ -783,6 +794,10 @@ class Viewer:
                 title = c.species_spec(species, frame.get("founder_species")).name
                 activity = "Deceased" if death else row.get("action", "SPAWN").replace("_", " ").title()
                 description = f"#{self.selected} · {activity}"
+                animal = not c.is_patch(species, frame.get("founder_species"))
+                if self.spectator and self.landscape.regional and "x" in row:
+                    position = self.draw_positions.get(self.selected, (row["x"], row["y"]))
+                    place = self.landscape.region_at(*position)
                 snowfield = False
                 if self.landscape.biomes and "x" in row:
                     tile = self.terrain[int(row["y"])*self.landscape.width+int(row["x"])]
@@ -804,7 +819,9 @@ class Viewer:
             extinctions = session.recorder.first_losses if session else self.extinctions
             lines = species_details(self.tracked, frame, yearly, extinctions)
         self.text(title, x, 117, font=self.section)
-        self.text(description, x, 157, MUTED, self.small)
+        self.text(description, x, 150 if place else 157, MUTED, self.small)
+        if place:
+            self.text(f"{place} · Following" if self.following else place, x, 167, MOSS, self.small)
         founder_key = frame.get("founder_species") if species == c.FOUNDER else None
         art = self.assets.founder_art(founder_key) if founder_key else species
         self.screen.blit(self.assets.portrait(art, 29), (SIDE.right-47, 146))
@@ -845,7 +862,9 @@ class Viewer:
         self.detail_limit = max(0, y + self.detail_scroll - 733)
         self.screen.set_clip(old_clip)
         if self.detail_limit:
-            self.text("Mouse wheel scrolls details", x, 746, MUTED, self.small)
+            self.text("Scroll for details", x, 746, MUTED, self.small)
+        if animal and self.spectator and (self.following or self.selected in self.entities_by_id):
+            self.button(FOLLOW_ANIMAL, "Stop following" if self.following else "Follow · F", self.following)
 
     def attribute_bar(self, x, y, label, value, color, baseline=None, caption=None):
         self.text(label, x, y, MUTED, self.small)
@@ -891,6 +910,7 @@ class Viewer:
         else:
             self.text(f"Native census {native_alive}/9 · vegetation {sum(frame['biomass'].values()):.0f}{resource_label}",
                       404, 69, MOSS, self.small)
+        self.draw_map(frame, motion)
         weather = frame["weather"]
         wind = tuple(weather["wind"])
         wind_label = {(0, 0): "calm", (1, 0): "E", (-1, 0): "W", (0, 1): "S", (0, -1): "N"}[wind]
@@ -899,11 +919,9 @@ class Viewer:
         pg.draw.rect(self.screen, LINE, calendar, 1, border_radius=6)
         location = "" if self.spectator else (weather["season"] or "WOODLAND").upper()
         if self.landscape.regional:
-            cx, cy = self.camera.center / CELL
-            x = min(self.landscape.width-1, max(0, int(cx)))
-            y = min(self.landscape.height-1, max(0, int(cy)))
-            tile = self.terrain[y*self.landscape.width+x]
-            location = c.region(tile["water"], tile["cover"], self.landscape.biomes).upper()
+            position = self.draw_positions.get(self.selected) if self.following else None
+            region = self.landscape.region_at(*(position or self.camera.center/CELL))
+            location = region.upper() if region else location
         heading = f"YEAR {frame['tick']//c.YEAR:02}"
         self.text(f"{heading}  /  {location}" if location else heading,
                   calendar.x + 13, 34, GOLD, self.small)
@@ -916,7 +934,6 @@ class Viewer:
         else:
             self.text(conditions, calendar.x + 13, 55, MUTED, self.small)
         pg.draw.line(self.screen, LINE, (MAP.x, 92), (SIDE.right, 92))
-        self.draw_map(frame, motion)
         if self.panel_visible:
             self.draw_sidebar(frame, live)
         if self.graph_open:
@@ -1162,7 +1179,9 @@ class Viewer:
                 return math.hypot(ex-x, ey-y)
 
             hit_radius = max(.78, 6/(CELL*self.camera.scale)) if self.spectator else .78
-            hits = sorted((e for e in frame["entities"] if separation(e) < hit_radius),
+            highlighted = [self.entities_by_id[identifier] for identifier, rect in self.highlight_hits.items()
+                           if rect.collidepoint(point)]
+            hits = sorted(highlighted or (e for e in frame["entities"] if separation(e) < hit_radius),
                           key=lambda e: (separation(e), e["id"]))
             if hits:
                 selected_index = next((i for i, entity in enumerate(hits) if entity["id"] == self.selected), -1)
@@ -1170,15 +1189,32 @@ class Viewer:
                 self.selected, self.tracked = entity["id"], entity["species"]
                 self.last_seen, self.inspector, self.detail_scroll = entity, "organism", 0
                 self.last_seen_tick = frame["tick"]
+                if highlighted:
+                    self.follow_animal(entity)
                 if self.hud:
                     self.panel_visible = True
                 return
             self.selected, self.last_seen = None, None
+            if self.spectator:
+                self.following = False
         census_y = CENSUS_TOP + 6
         if (self.panel_visible and self.inspector is None and SIDE.left <= point[0] < SIDE.right
                 and census_y <= point[1] < census_y + CENSUS_HEIGHT * len(c.SPECIES)):
             self.tracked = tuple(c.SPECIES)[(point[1]-census_y)//CENSUS_HEIGHT]
             self.inspector, self.detail_scroll = "species", 0
+
+    def follow_animal(self, entity):
+        self.following = True
+        self.camera.scale = max(2., self.camera.scale)
+        self.camera.center.update(entity["x"]*CELL, entity["y"]*CELL)
+
+    def toggle_follow(self, frame):
+        if self.following:
+            self.following = False
+            return
+        entity = self.entities_by_id.get(self.selected)
+        if entity and not c.is_patch(entity["species"], frame.get("founder_species")):
+            self.follow_animal(entity)
 
     def pointer(self, event, frame):
         point = event.pos
@@ -1204,7 +1240,10 @@ class Viewer:
         elif key == pg.K_h:
             self.hud = not self.hud
         elif key == pg.K_f:
-            self.following = not self.following
+            if self.spectator:
+                self.toggle_follow(frame)
+            else:
+                self.following = not self.following
         elif key == pg.K_HOME:
             self.following = False
             self.camera.fit(self.map_rect())
@@ -1357,6 +1396,10 @@ class Viewer:
                     if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP, pg.MOUSEMOTION):
                         event = pg.event.Event(event.type, {**event.dict, "pos": self.logical_point(event.pos)})
                     if self.hud and not live and event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
+                        if self.spectator and self.panel_visible and self.inspector == "organism" and (
+                                FOLLOW_ANIMAL.collidepoint(event.pos)):
+                            self.toggle_follow(frame)
+                            continue
                         region = next((name for name, area in self.map_key_rows.items()
                                        if area.collidepoint(event.pos)), None)
                         if region is not None:
