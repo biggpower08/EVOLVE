@@ -90,3 +90,20 @@ Local evidence is under `runs/pass4-{seed}-{scenario}`. Each folder contains `re
 `woodland tournament-report` checks paired seeds, starting hashes, weather hashes, and decision schedules before exporting a standalone HTML report. It displays named strategies and tie-aware brackets by mean newcomer population, survival and native impact. The decision view uses the recorded justifications, point spend, inheritance adoption, and outcomes.
 
 **PONYTAIL RESULT.** The report reads the existing comparison CSVs and replay logs. It adds a read-only CLI command and a bundled template. Twenty-six tests passed, the wheel packaged both report files, and browser checks covered metric switching, tied brackets, the decision view, and the mobile layout.
+
+### 20-decision tournament results
+
+Eleven named strategies completed 176 runs across temperate, drought, winter, and food scarcity. Each run used 20 one-year decision rounds. Seeds 1 and 2 started from their year-100 native checkpoints. Seeds 103 and 104 started from held-out year-500 native checkpoints. All four seeds were new to the Pass 4 strategy comparisons. Within a seed and condition, the arms shared their introduced state and weather. The different checkpoint ages are part of the seed comparison.
+
+| Condition | Growth leader, all four seeds | Lowest native impact, all four seeds | Growth leader, held-out seeds |
+| --- | --- | --- | --- |
+| Temperate | Wild Card, 75.81 | Custom Python, 4.22% | Generalist, 75.85 |
+| Drought | Preservationist, 67.38 | Preservationist, 4.53% | Preservationist, 67.00 |
+| Winter | Wild Card, 69.06 | Custom Python, 4.55% | Expansionist, 69.68 |
+| Food scarcity | Generalist, 75.36 | Minimalist, 4.31% | Adaptive, 76.08 |
+
+Growth ranks by mean annual newcomer count from the same initial 24 founders. Native impact measures mean yearly abundance deviation from the native-only control. Survival was tied in all four conditions. Every newcomer population and all nine native species persisted for the full 20 years in every arm. These conditions distinguished growth and native impact more clearly than extinction resistance.
+
+The local report is `runs/pass4-tournament-20/report.html`. It contains 3,520 named decisions with their recorded justifications, purchases, and outcomes. Filter the brackets by metric, condition, and seed cohort. All 176 arms had zero live AI calls and zero decision errors. The interrupted food-scarcity batch for seed 104 was rerun from its original checkpoint. Its eleven previously completed recordings, including the native control, reproduced their final hashes.
+
+The comparisons used `--interval 1 --decisions 20` with each `--scenario`, one `--seeds` value, the matching `--native-checkpoint`, and `woodland/policy_example.py` for Custom Python. Run `woodland tournament-report runs/pass4-tournament-20 --held-out 103,104` to regenerate the HTML from the completed comparisons.
