@@ -1,5 +1,6 @@
 import json
 from random import Random
+from queue import SimpleQueue
 
 import pytest
 
@@ -115,8 +116,10 @@ def test_offline_programs_and_replay(tmp_path):
     investments = [event for event in decision_events(path)
                    if event["kind"] == "decision" and event["choice"]["action"] == "invest"]
     assert investments and "Decision 01" in describe(investments[0])
-    frames = prepare_frames(path)
+    progress = SimpleQueue()
+    frames = prepare_frames(path, progress=progress)
     try:
+        assert [progress.get_nowait() for _ in range(9)] == list(range(0, 2*c.YEAR+1, c.STEPS_PER_SEASON))
         assert len(frames) == 2*c.YEAR+1
         assert frames[1]["tick"] == 1
         assert any(row["action"] != "SPAWN" for row in frames[1]["entities"])

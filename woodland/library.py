@@ -2,6 +2,7 @@
 
 from concurrent.futures import CancelledError, ThreadPoolExecutor
 from pathlib import Path
+from queue import Empty, SimpleQueue
 from statistics import mean
 from threading import Event
 
@@ -60,7 +61,7 @@ class Library:
         return sorted(rows, key=lambda row: row[0], reverse=True)
 
 
-def prepare_frames(path, start=None, end=None, cancel=None):
+def prepare_frames(path, start=None, end=None, cancel=None, progress=None):
     """Index verified tick frames in a session-local archive."""
     archive = FrameArchive()
     stride = max(1, ((end-start)+1198)//1199) if start is not None and end is not None else 1
@@ -68,6 +69,8 @@ def prepare_frames(path, start=None, end=None, cancel=None):
         def capture(world):
             if cancel is not None and cancel.is_set():
                 raise CancelledError()
+            if progress is not None and world.tick % c.STEPS_PER_SEASON == 0:
+                progress.put(world.tick)
             if start is None or world.tick >= start and ((world.tick-start) % stride == 0 or world.tick == end):
                 archive.append(world.frame())
 
@@ -167,7 +170,7 @@ def draw_library(view, state, message=""):
         adoption = " · ".join(f"{name.replace('_', ' ')} {count}" for name, count in decision["adoption"].items())
         view.lines(f"Living carriers · {adoption}", 589, 678, 91, MUTED, 2)
     button(("run", None), "Watch full run", (588, 741, 172, 41), True)
-    button(("round", None), "Watch this decision", (773, 741, 207, 41))
+    button(("round", None), "Inspect this decision", (773, 741, 207, 41))
     view.lines(message or "Space plays · PgUp/PgDn jump decisions · Click an animal · F follows it.",
                589, 794, 91, GOLD if message else MUTED, 2)
     return buttons
@@ -186,28 +189,46 @@ def strategy_library(root, assets=None, screenshot=None):
     try:
         with ThreadPoolExecutor(max_workers=1) as executor:
             while True:
+                if pending:
+                    job, key, tick, paused, progress, opening, finish = pending
+                    try:
+                        while True:
+                            reached = progress.get_nowait()
+                            percent = min(100, round(100*(reached-opening)/max(1, finish-opening)))
+                            message = f"Preparing detailed replay · {percent}% · Esc cancels"
+                    except Empty:
+                        pass
                 buttons = draw_library(view, state, message)
                 view.present()
                 if screenshot:
                     pg.image.save(view.screen, str(screenshot))
                     return
                 if pending and pending[0].done():
-                    job, key, tick, paused = pending
                     pending = None
                     path, _, _ = key
                     try:
                         archive = job.result()
+                        if cancel.is_set():
+                            archive.close()
+                            raise CancelledError()
                         for old in cache.values():
                             old.close()
                         cache = {key: archive}
                         replay(path, assets=atlas, archive=archive, start_tick=tick, paused=paused, focus=True)
                         view, _ = desktop_surface(atlas)
                         message = ""
+                    except CancelledError:
+                        message = "Replay preparation canceled."
                     except (ValueError, OSError, KeyError) as exc:
                         message = str(exc)
                 for event in pg.event.get():
-                    if event.type == pg.QUIT or event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
+                    if event.type == pg.QUIT:
                         cancel.set()
+                        return
+                    if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
+                        if pending:
+                            cancel.set()
+                            continue
                         return
                     action = None
                     if event.type == pg.KEYDOWN and event.key in (pg.K_LEFT, pg.K_RIGHT):
@@ -238,7 +259,7 @@ def strategy_library(root, assets=None, screenshot=None):
                         arm = state.arm
                         path = Path(arm["path"])
                         tick = state.decision["tick"] if kind != "run" else None
-                        paused = kind != "year"
+                        paused = kind == "round"
                         start = tick if tick is not None and arm["years"] > 20 else None
                         end = start + arm["years"]*c.YEAR//len(arm["decisions"]) if start is not None else None
                         key = path, start, end
@@ -246,8 +267,13 @@ def strategy_library(root, assets=None, screenshot=None):
                             replay(path, assets=atlas, archive=cache.get(key), start_tick=tick, paused=paused, focus=True)
                             view, _ = desktop_surface(atlas)
                         else:
-                            pending = executor.submit(prepare_frames, path, start, end, cancel), key, tick, paused
-                            message = "Reconstructing recorded movements and checking the replay…"
+                            opening = arm["decisions"][0]["tick"]
+                            finish = end if end is not None else opening + arm["years"]*c.YEAR
+                            progress = SimpleQueue()
+                            cancel.clear()
+                            job = executor.submit(prepare_frames, path, start, end, cancel, progress)
+                            pending = job, key, tick, paused, progress, opening, finish
+                            message = "Preparing detailed replay · 0% · Esc cancels"
                 clock.tick(30)
     finally:
         if pending:

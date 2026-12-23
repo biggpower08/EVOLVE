@@ -115,3 +115,5 @@ The desktop Library reads the exported tournament and combines standings, bracke
 Twenty-six tests passed. A desktop input check on the published tournament data opened Wild Card at year 109 while playing, followed its animal through a single-tick step, jumped to year 110, and returned to the library. The wheel includes the Library module.
 
 **PONYTAIL RESULT.** The desktop reuses the report payload, existing Pygame viewer, and deterministic replay verifier. Detailed frames are indexed in a temporary in-process archive, and recorded choices drive playback without rerunning a controller. The saved tournament, original recordings, and simulation rules serve as the same source of truth.
+
+Full-run playback now starts automatically. The library reports reconstruction progress and lets Escape cancel preparation. **Inspect this decision** opens paused. A desktop input check verified playback advancing from year 100 and a separate check verified cancellation returned to the library. The progress queue is local to the existing reconstruction job.
