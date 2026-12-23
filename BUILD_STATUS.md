@@ -265,3 +265,31 @@ The trials cover native-only, fixed-weather worlds through year 50. Drought reco
 & .\.venv\Scripts\python.exe -m woodland calibrate --seeds 1601,1723,1847,1973 --ecologies food_web_refuges --years 50 --jobs 4 --out runs/refuge-heldout-final
 & .\.venv\Scripts\python.exe -m woodland calibrate --seeds 211,593,947,1301 --ecologies food_web_refuges --years 50 --jobs 4 --out runs/refuge-challenge-final
 ```
+
+## Year-100 continuation
+
+All eight `food_web_refuges` runs resumed from copies of their original year-50 checkpoints at tick 2400 and finished at tick 4800. The simulation used the ecology from commit `e7f3e88`. Each restored world reproduced its saved state hash. The resumed runs preserved every year-0-to-50 abundance, occupied-range, recruitment, and mortality sample. Prosperity was assessed over years 51–100 using the existing thresholds.
+
+| Seed | Cohort | Natives alive / thriving at year 100 | First losses by species |
+| --- | --- | ---: | --- |
+| 1601 | Held-out | 9 / 9 | None |
+| 1723 | Held-out | 8 / 8 | Armored beetle, year 97.85 |
+| 1847 | Held-out | 9 / 9 | None |
+| 1973 | Held-out | 9 / 9 | None |
+| 211 | Challenge | 7 / 7 | Horned boar, year 52.56. Basilisk, year 98.29 |
+| 593 | Challenge | 9 / 9 | None |
+| 947 | Challenge | 8 / 8 | Basilisk, year 68.71 |
+| 1301 | Challenge | 7 / 6 | Basilisk, year 57.54. Armored beetle, year 91.81 |
+
+Seed 211 began the continuation with two horned boar. They died of aging at ticks 2434 and 2523, both at the modeled lifespan of 290 ticks. Their lineage produced zero offspring during the continuation. The other seven boar populations met the prosperity criteria, with 0.961–1.022 births per death over the final 50 years. On seed 1301, nine drakes remained at year 100 and their birth-to-death ratio was 0.888, below the 0.90 replacement threshold.
+
+Four of the eight runs retained nine thriving species. Producers outnumbered primary consumers, which outnumbered predators, in all 400 annual samples from years 51–100. The tier ordering held even where individual species disappeared. The year-500 stage was conditional on nine-species prosperity and seed 211's boar recovery at year 100. The continuation ended at year 100.
+
+The commands use copies of the original checkpoints. Resume validates the saved seed order in each `plan.json`.
+
+```powershell
+Copy-Item runs/refuge-heat-heldout-50 runs/refuge-100-heldout -Recurse
+Copy-Item runs/refuge-heat-challenge-50 runs/refuge-100-challenge -Recurse
+& .\.venv\Scripts\python.exe -m woodland calibrate --seeds 1601,1723,1847,1973 --ecologies food_web_refuges --years 100 --jobs 4 --resume --out runs/refuge-100-heldout
+& .\.venv\Scripts\python.exe -m woodland calibrate --seeds 211,1301,593,947 --ecologies food_web_refuges --years 100 --jobs 4 --resume --out runs/refuge-100-challenge
+```
