@@ -214,7 +214,8 @@ def plant_step(world, plant, occupied, counts):
 
 def sense_radius(species, ecology, gene):
     reach = FOOD_WEB_HUNT_REACH if ecology in c.FOOD_WEB_ECOLOGIES and species in PREDATORS else 5.2
-    if ecology == c.TRACKING_ECOLOGY and species == "boar":
+    if (ecology in c.TRACKING_ECOLOGIES and species == "boar"
+            or ecology == c.REFUGE_ECOLOGY and species == "beetle"):
         reach = 8.
     return reach*gene
 
@@ -222,7 +223,9 @@ def sense_radius(species, ecology, gene):
 def select_contact(world, animal, near, counts, previous_target=None):
     species = animal.species
     food_web = world.ecology in c.FOOD_WEB_ECOLOGIES
-    tracking = world.ecology == c.TRACKING_ECOLOGY
+    tracking = world.ecology in c.TRACKING_ECOLOGIES
+    refuges = world.ecology == c.REFUGE_ECOLOGY
+    choose_land_food = tracking and species == "boar" or refuges and species == "beetle"
     patches, prey, threats = PATCH_DIETS[species], HUNTER_DIETS[species], DANGERS[species]
     if species == c.FOUNDER and world.founder_species:
         patches = c.FOUNDER_SPECIES[world.founder_species].spec.diet
@@ -253,14 +256,17 @@ def select_contact(world, animal, near, counts, previous_target=None):
             score = squared/(.12 + other.energy)**2
             if tracking and species == "boar" and key == "thorn":
                 score *= 1.6
-            if score < best_food and (not tracking or species != "boar"
-                                      or world.land_route(animal.x, animal.y, other.x, other.y)):
+            if refuges and species == "beetle" and world.tile(other.x, other.y).cover > .66:
+                score *= .55
+            if score < best_food and (not choose_land_food or world.land_route(animal.x, animal.y, other.x, other.y)):
                 best_food, food = score, other
         elif key in prey and seeking_prey and squared < reach_sq:
             cover = world.tile(other.x, other.y).cover
             visibility = world.effects(other).visibility
             if cover > .66:
                 visibility *= world.rules.prey_shelter
+                if refuges and species == "drake" and key in ("beetle", "basilisk"):
+                    visibility *= .35
             if other.action == "HIDE":
                 visibility *= .76
             if squared < (reach*visibility)**2:
@@ -309,7 +315,9 @@ def animal_step(world, animal, near, counts, occupied):
     weather = world.weather
     predator = species in PREDATORS
     food_web = world.ecology in c.FOOD_WEB_ECOLOGIES
-    tracking = world.ecology == c.TRACKING_ECOLOGY
+    tracking = world.ecology in c.TRACKING_ECOLOGIES
+    refuges = world.ecology == c.REFUGE_ECOLOGY
+    shelter_forager = refuges and species == "beetle"
     upkeep_scale = (world.rules.predator_upkeep if food_web else .54) if predator else .58
     upkeep = spec.maintenance*animal.genes[1]*effects.upkeep*upkeep_scale
     behavior = world.behavior(animal)
@@ -350,11 +358,20 @@ def animal_step(world, animal, near, counts, occupied):
     food, prey, threat, density = select_contact(world, animal, near, counts, pursuit)
     if threat and animal.hydration > .30:
         animal.action, animal.target = "FLEE", threat.id
-        world._move(animal, 2*animal.x-threat.x, 2*animal.y-threat.y)
+        x, y = 2*animal.x-threat.x, 2*animal.y-threat.y
+        if shelter_forager:
+            nearby = [(animal.x+dx, animal.y+dy) for dx, dy in ((0, 1), (1, 0), (0, -1), (-1, 0))]
+            cover = world.tile(animal.x, animal.y).cover
+            safe = [(tx, ty) for tx, ty in nearby
+                    if world.walkable(tx, ty) and world.tile(tx, ty).cover > max(.66, cover)
+                    and math.hypot(tx-threat.x, ty-threat.y) > distance(animal, threat)]
+            x, y = max(safe, key=lambda point: world.tile(*point).cover, default=(x, y))
+        world._move(animal, x, y)
         return
-    if animal.hydration < .64:
+    if animal.hydration < .64 or refuges and tile.moisture <= .32:
         shore = world.water_target[int(animal.x), int(animal.y)]
-        if tile.moisture > .32 or math.hypot(animal.x-shore[0], animal.y-shore[1]) <= c.WATER_RANGE:
+        shore_distance = math.hypot(animal.x-shore[0], animal.y-shore[1])
+        if animal.hydration < .64 and (tile.moisture > .32 or shore_distance <= c.WATER_RANGE):
             animal.action = "DRINK"
             if tile.moisture > .32:
                 tile.moisture -= .027
@@ -362,7 +379,11 @@ def animal_step(world, animal, near, counts, occupied):
             else:
                 animal.hydration = 1.
             return
-        if animal.hydration < .37:
+        water_threshold = .37
+        if refuges:
+            travel = max(0., shore_distance-c.WATER_RANGE)/world.movement_speed(animal)
+            water_threshold += travel*thirst
+        if animal.hydration < water_threshold:
             animal.action = "WATER"
             if animal.danger and math.hypot(shore[0]-animal.danger[0], shore[1]-animal.danger[1]) < 2:
                 shore = min(world.shore, key=lambda p: math.hypot(animal.x-p[0], animal.y-p[1])
@@ -399,9 +420,10 @@ def animal_step(world, animal, near, counts, occupied):
             return
     diet = behavior.get("diet")
     rooting = tracking and species == "boar" and tile.cover >= .46 and animal.energy < .58
+    litter_fungi = shelter_forager and tile.cover > .66 and animal.energy < .60
     can_glean = not food_web or not predator and ("detritus" in spec.diet or effects.detritus)
     glean_first = can_glean and diet == "glean" and tile.detritus > .13 and animal.energy < .77
-    close_food = (food and (tracking and species == "boar" or
+    close_food = (food and (tracking and species == "boar" or shelter_forager or
                             distance(animal, food) < (3.7 if diet == "browse" else 2.8)))
     if close_food and not glean_first and animal.energy < .78:
         animal.action, animal.target = "FORAGE", food.id
@@ -414,10 +436,12 @@ def animal_step(world, animal, near, counts, occupied):
                 counts[food.species] -= 1
                 occupied.discard((food.species, int(food.x), int(food.y)))
         return
-    if (can_glean or rooting) and animal.energy < .77 and tile.detritus > .13:
+    if (can_glean or rooting or litter_fungi) and animal.energy < .77 and tile.detritus > .13:
         yield_energy, preferred_cover = HABITAT_FOOD[species]
         if rooting:
             yield_energy *= .45
+        if litter_fungi:
+            yield_energy *= .38
         if profile:
             yield_energy, preferred_cover = profile.litter_yield, profile.cover
         if effects.detritus:
@@ -426,10 +450,12 @@ def animal_step(world, animal, near, counts, occupied):
         portion = min(.15, tile.detritus)
         tile.detritus -= portion
         animal.energy = min(1., animal.energy + portion/.15 * yield_energy * suitability)
-        animal.action = "ROOT" if rooting else "SCAVENGE" if effects.detritus or species == "slime" else "GLEAN"
+        animal.action = "ROOT" if rooting else "SCAVENGE" if litter_fungi or effects.detritus or species == "slime" else "GLEAN"
         if world.flows is not None:
             world.flows["animal_detritus"] += portion
-        if world.tick % 4 == animal.id % 4:
+        if litter_fungi:
+            world.emit("feed", animal, food="litter fungi")
+        elif world.tick % 4 == animal.id % 4:
             world.emit("feed", animal, food="litter invertebrates" if rooting else "understory")
         return
     if animal.health < .95 and animal.energy > .39:
@@ -440,7 +466,8 @@ def animal_step(world, animal, near, counts, occupied):
     elif food and animal.energy < .83:
         animal.action, animal.target = "FORAGE", food.id
         world._move(animal, food.x, food.y)
-    elif tracking and predator:
+    elif tracking and predator and not (refuges and species == "basilisk"
+                                        and animal.energy >= .61 and animal.hydration >= .50):
         if animal.satiety or animal.energy >= world.rules.hunt_threshold:
             animal.action = "REST"
             animal.energy += .45*upkeep

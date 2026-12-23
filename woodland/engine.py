@@ -494,7 +494,14 @@ class World:
             pack = sum(other.species == "wolf" and other.id != predator.id
                        and distance(predator, other) < 3 for other in neighbors)
             damage += strength * pack / (pack + 2)
-        if species == "drake" and (rules or predator.cooldown == 0) and predator.energy > .13:
+        use_heat = species == "drake" and (rules or predator.cooldown == 0) and predator.energy > .13
+        if use_heat and self.ecology == c.REFUGE_ECOLOGY:
+            armor = 1 + c.SPECIES["beetle"].ability * prey.genes[5] if prey.species == "beetle" else 1.
+            defense = self.effects(prey).damage if prey.invested else 1.
+            # Use heat when it can shorten a hunt. Normal strikes build toward that opening.
+            health = prey.health * armor / defense
+            use_heat = damage < health <= damage+strength
+        if use_heat:
             damage += strength
             predator.energy -= .085
             if not rules:

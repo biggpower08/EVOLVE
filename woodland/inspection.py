@@ -5,6 +5,7 @@ from statistics import mean
 from typing import NamedTuple
 
 from . import config as c
+from .ecology import sense_radius
 from .engine import PREDATORS
 
 BEHAVIOR = {
@@ -85,8 +86,9 @@ def organism_details(row, frame, lineage, *, snowfield=False):
         if row["species"] == "beetle":
             speed /= 1 + spec.ability * row["genes"][5]
         speed *= variant.speed * (variant.snow if frame["weather"]["snow"] or snowfield else 1.)
+        reach = sense_radius(row["species"], frame.get("ecology"), row["genes"][2])
         lines.extend([
-            ("Movement", f"Speed {speed:.2f} cells/tick · senses {5.2*row['genes'][2]:.2f} cells"),
+            ("Movement", f"Speed {speed:.2f} cells/tick · senses {reach:.2f} cells"),
             ("Needs", f"Hunger {1-row['energy']:.2f} · hydration {row['hydration']:.2f}"),
         ])
     action = row.get("action", "SPAWN")
@@ -108,6 +110,8 @@ def organism_details(row, frame, lineage, *, snowfield=False):
             repro = f"Recovering for {cooldown} more ticks"
         elif row["energy"] < threshold or (not patch and row["hydration"] <= (.50 if rules and rules.feedback else .67)):
             repro = "Energy or hydration is below the recruitment threshold"
+        elif row["species"] in PREDATORS and frame.get("ecology") in c.FOOD_WEB_ECOLOGIES and not row.get("satiety"):
+            repro = "Predators need a recent meal from a successful hunt"
         elif action == "DORMANT":
             repro = "Dormant patches cannot recruit"
         else:

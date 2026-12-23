@@ -243,3 +243,25 @@ All four boar populations met the prosperity criteria on the tracking preset. Al
 ```powershell
 & .\.venv\Scripts\python.exe -m woodland calibrate --seeds 269,347,461,593 --ecologies food_web,food_web_tracking --years 50 --jobs 4 --out runs/tracking-comparison
 ```
+
+## Woodland refuges and predator recovery
+
+The new regional default, `food_web_refuges`, keeps the tracking and boar behavior. Beetles seek reachable food under cover and can consume finite fungi in dense litter. That cover makes beetles and basilisks harder for drakes to spot. Dry-terrain water trips start based on time to the nearest shore. Drakes save their costly heat attack for strikes it can finish. Predation, defense, food, and reproduction still use the existing state and inherited traits.
+
+The cover-only diagnostic exposed a separate cause of predator loss. On seed 947, six of seven initial drakes died of dehydration and the lineage was gone by tick 148. Earlier water seeking restored that lineage, but food shortages still eliminated drakes on seeds 211 and 1301. Both persisted through year 50 after the attack change.
+
+| Final held-out seed | Natives thriving at year 50 | Boar births per death | Producers / primary consumers / predators at year 50 |
+| --- | ---: | ---: | ---: |
+| 1601 | 9/9 | 0.948 | 614 / 58 / 57 |
+| 1723 | 9/9 | 0.983 | 591 / 106 / 61 |
+| 1847 | 9/9 | 0.983 | 609 / 120 / 58 |
+| 1973 | 9/9 | 0.972 | 592 / 104 / 59 |
+
+All nine native species persisted on those four untouched seeds and the four earlier challenge seeds. Seven of eight runs met every prosperity criterion for all nine species. Seed 211 ended with two boar. Its boar birth-to-death ratio passed at 0.913, but its annual population volatility was 0.637 against the 0.55 threshold. Producers outnumbered primary consumers and primary consumers outnumbered predators in 406 of 408 annual samples, including starting populations. Two transient inversions occurred on seed 1601. The model uses natural fluctuations and has no population floors or reseeding.
+
+The trials cover native-only, fixed-weather worlds through year 50. Drought recovery and longer-horizon prosperity remain open. A separate default spectator recording on seed 1601 reproduced its final state hash, and the earlier food-web and tracking recordings retained their saved hashes.
+
+```powershell
+& .\.venv\Scripts\python.exe -m woodland calibrate --seeds 1601,1723,1847,1973 --ecologies food_web_refuges --years 50 --jobs 4 --out runs/refuge-heldout-final
+& .\.venv\Scripts\python.exe -m woodland calibrate --seeds 211,593,947,1301 --ecologies food_web_refuges --years 50 --jobs 4 --out runs/refuge-challenge-final
+```

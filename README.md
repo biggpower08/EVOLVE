@@ -28,7 +28,7 @@ New spectator runs start with fewer native animals and 14 introduced founders by
 - The **Species key** shows each species with its sprite and identifying color. Click a species there or in a census to highlight it on the map and enlarge it at map-fit zoom. Click a highlighted animal to follow that individual. Its map label and inspector show its current activity and biome as it moves. Click **Follow** in the inspector or press **F** to toggle following. **Status bars** toggles the markers above organisms.
 - Slime and Lantern slug can enter the river in new spectator runs. They swim more slowly than they travel on land and return to shore before breeding. Other species still use the shallow crossings.
 - While following an animal, footprints show its route over the last 48 saved frames. Blue diamonds mark biome changes, amber dots name meals, and coral triangles mark hunts and strikes. Click a marker or its entry under **Recent trail** to replay the moment with the same animal in focus.
-- The heart marks animal health or plant vitality in the species color. The meat icon marks animal hunger in the exact inverse RGB color. Watch for feeding poses, birth pulses, brief red hit particles and falling death sprites. Boar and wolf gather into small groups, beetles and basilisks seek cover, and other animals can roam without a group.
+- The heart marks animal health or plant vitality in the species color. The meat icon marks animal hunger in the exact inverse RGB color. Watch for feeding poses, birth pulses, brief red hit particles and falling death sprites. Wolves rest after eating, patrol a course when hungry, and follow reachable prey. Boar seek vegetation and root for food in woodland litter. Beetles forage close to cover.
 - The controller opens by choosing a newcomer class and species. Meadow hares and lantern slugs are small animals, bramble boar are large animals, and Amberleaf is a rooted wetland producer. It grows and recruits in suitable soil and is food for boar and beetles.
 - The viewer shows the introduced species and ecological outcomes. Controller identity, exact decisions and justifications are in the run logs and tournament report outside the viewer.
 - Press **Tab** to see the native food-web census. Grass and thornbush are producers. Glowcap feeds on litter, and slime, boar, and beetles feed on plants, fungi, or litter according to their diets. Basilisks, direwolves, and drakes gain energy from prey and need a recent kill to reproduce.
@@ -40,7 +40,7 @@ New spectator runs start with fewer native animals and 14 introduced founders by
 & $py -m woodland replay runs/observation-demo/observation
 ```
 
-The `food_web` regional preset is undergoing calibration. See the [matched native food-web results](BUILD_STATUS.md#native-food-web-pilot) for abundance, turnover, and extinctions.
+The `food_web_refuges` regional preset is undergoing calibration. See the [50-year native trials](BUILD_STATUS.md#woodland-refuges-and-predator-recovery) for abundance, turnover, and extinctions.
 
 Regional recordings store every simulation tick. Playback interpolates animal positions between the current and next samples in either direction. The regional backdrop and zoomed view are cached to reduce rendering hitches. Older recordings play at their saved sampling interval. Ranked comparisons and prior tournament recordings retain their original terrain and protocol. Development modes remain available through the CLI:
 

@@ -6,7 +6,7 @@ from queue import SimpleQueue
 import pytest
 
 from woodland import config as c, evolution as evo
-from woodland.ecology import animal_step, biome_tiles
+from woodland.ecology import animal_step, biome_tiles, select_contact
 from woodland.engine import PREDATORS, World, digest
 from woodland.inspection import TrailPoint, regional_census, regional_events, trail_moments
 from woodland.policy import (EVOLUTION_STRATEGIES, Gemini, apply, choose, decision, introduction_observation,
@@ -343,6 +343,47 @@ def test_tracking_boar_roots_only_in_woodland_and_draws_down_litter():
         animal_step(world, boar, (), Counter({"boar": 1}), set())
         assert (boar.action == "ROOT") == woodland
         assert (tile.detritus < .9) == woodland
+
+
+def test_dense_cover_hides_beetles_from_drakes_but_not_basilisks():
+    world = World(5, c.REFUGE_ECOLOGY)
+    x, y = next((x+.5, y+.5) for x, y in world.land
+                if world.tile(x, y).cover > .66 and world.land_route(x+.5, y+.5, x+4.5, y+.5))
+    beetle = world.spawn("beetle", x, y)
+    drake = world.spawn("drake", x+4, y)
+    basilisk = world.spawn("basilisk", x+4, y)
+    counts = Counter({"beetle": 40})
+    assert select_contact(world, drake, (beetle,), counts)[1] is None
+    assert select_contact(world, basilisk, (beetle,), counts)[1] is beetle
+    world.tile(x, y).cover = .55
+    assert select_contact(world, drake, (beetle,), counts)[1] is beetle
+
+
+def test_dry_habitat_drake_leaves_for_water_before_critical_thirst():
+    world = World(947, c.REFUGE_ECOLOGY)
+    x, y = next((x+.5, y+.5) for x, y in world.land if world.tile(x, y).moisture <= .32
+                and sum((coord-goal)**2 for coord, goal in zip((x+.5, y+.5), world.water_target[x, y])) > 25**2)
+    drake = world.spawn("drake", x, y)
+    drake.hydration = .59
+    animal_step(world, drake, (), Counter({"drake": 1}), set())
+    assert drake.action == "WATER"
+    assert drake.destination == world.water_target[int(x), int(y)]
+
+
+def test_drake_saves_its_costly_heat_until_it_can_finish_a_hunt():
+    world = World(5, c.REFUGE_ECOLOGY)
+    x, y = world.land[0]
+    drake = world.spawn("drake", x+.5, y+.5)
+    boar = world.spawn("boar", x+.5, y+.5)
+    energy = drake.energy
+    world._hit(drake, boar, ())
+    assert drake.energy == pytest.approx(energy-world.rules.attack_energy)
+    assert boar.id in world.entities
+    drake.combat_cooldown = 0
+    world._hit(drake, boar, ())
+    assert boar.id not in world.entities
+    strikes = [event["damage"] for event in world.events if event["kind"] == "attack"]
+    assert strikes == [.45, .74]
 
 
 def test_trail_marks_region_changes_and_feeding_without_inventing_gaps():
