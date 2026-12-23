@@ -211,17 +211,23 @@ class Landscape:
         self.canvas = pg.Surface(self.size)
         self.sheets = {}
         self.region_labels = {}
+        self.regions = ()
         if self.regional:
+            self.regions = tuple(c.region(tile["water"], tile["cover"], self.biomes) for tile in terrain)
             regions = {}
-            for index, tile in enumerate(terrain):
+            for index, (tile, name) in enumerate(zip(terrain, self.regions)):
                 if not tile["water"]:
-                    name = c.region(False, tile["cover"], self.biomes)
                     regions.setdefault(name, []).append((index % self.width, index // self.width))
             for key, cells in regions.items():
                 if cells:
                     center = pg.Vector2(sum(x for x, _ in cells), sum(y for _, y in cells))/len(cells)
                     x, y = min(cells, key=center.distance_squared_to)
                     self.region_labels[key] = ((x+.5)*CELL, (y+.5)*CELL)
+
+    def region_at(self, x, y):
+        if self.regions and 0 <= x < self.width and 0 <= y < self.height:
+            return self.regions[int(y)*self.width+int(x)]
+        return None
 
     def seasonal(self, season, dry, snow=False):
         key = (season, dry, snow)
@@ -261,7 +267,7 @@ class Landscape:
             variation_id = 1 if variation % 4 == 0 else 0
             average = (tile["cover"] * 2 + sum(neighbor["cover"] for _, _, neighbor in edges)) / (2+len(edges))
             dither = (math_wave(x, y) + (1-average)) / 2
-            region = c.region(False, tile["cover"], self.biomes) if self.regional else None
+            region = self.regions[index] if self.regions else None
             ground_dark, ground_bright = palettes.get(region, (dark, bright))
             tint = "#" + "".join(f"{int(channel):02x}" for channel in ground_dark.lerp(ground_bright, round(dither*7)/7)[:3])
             if self.biomes and .44 <= tile["cover"] < .46:

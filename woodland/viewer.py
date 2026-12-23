@@ -18,7 +18,7 @@ import pygame as pg
 
 from . import config as c
 from .art import Assets, Camera, CELL, DEFAULT_ATLAS, Landscape, REGION_TINTS, inverse_color, status_icon, status_bars
-from .inspection import family, organism_details, species_details, traits_text
+from .inspection import family, organism_details, regional_census, species_details, traits_text
 from .policy import DIRECTIONS, METRICS, PROGRAMS, Gemini, Program, choose, decision, mock_transport
 from .sandbox import Sandbox, sandbox_command
 
@@ -174,6 +174,10 @@ class Viewer:
         self.landscape = Landscape(terrain, self.assets, ecology)
         self.background = None
         self.show_map_key = self.landscape.regional
+        self.map_key_rows = {}
+        self.selected_region = None
+        self.region_census_key = None
+        self.region_census = None
         self.show_species_key = False
         self.show_status_bars = True
         self.species_key_rows = {}
@@ -463,21 +467,67 @@ class Viewer:
             pg.draw.rect(self.screen, BG, bubble, border_radius=4)
             pg.draw.rect(self.screen, GOLD, bubble, 1, border_radius=4)
             self.screen.blit(tag, tag.get_rect(center=bubble.center))
+        self.map_key_rows.clear()
         if self.hud and self.landscape.regional and self.show_map_key:
-            labels = (*self.landscape.region_labels, "Water")
-            legend = pg.Rect(rect.x+13, rect.y+13, 144, 24+19*len(labels))
-            pg.draw.rect(self.screen, BG, legend, border_radius=5)
-            pg.draw.rect(self.screen, LINE, legend, 1, border_radius=5)
-            for i, name in enumerate(labels):
-                y = legend.y+10+i*19
-                color = "#32677e" if name == "Water" else REGION_TINTS[name][1]
-                pg.draw.rect(self.screen, color, (legend.x+9, y+2, 10, 10), border_radius=2)
-                self.text(name, legend.x+27, y, INK, self.small)
+            self.draw_map_key(rect)
         self.species_key_rows.clear()
         if self.hud and self.show_species_key:
             self.draw_species_key(frame, rect)
         self.screen.set_clip(saved_clip)
         pg.draw.rect(self.screen, LINE, rect, 1)
+
+    def draw_map_key(self, rect):
+        labels = (*self.landscape.region_labels, "Water")
+        legend = pg.Rect(rect.x+13, rect.y+13, 144, 24+22*len(labels)+(16 if self.spectator else 0))
+        pg.draw.rect(self.screen, BG, legend, border_radius=5)
+        pg.draw.rect(self.screen, LINE, legend, 1, border_radius=5)
+        for i, name in enumerate(labels):
+            row = pg.Rect(legend.x+5, legend.y+7+i*22, legend.width-10, 21)
+            if self.spectator and name != "Water":
+                self.map_key_rows[name] = row
+                active = self.inspector == "region" and self.selected_region == name
+                pg.draw.rect(self.screen, LINE if active else PANEL, row, border_radius=4)
+            color = "#32677e" if name == "Water" else REGION_TINTS[name][1]
+            pg.draw.rect(self.screen, color, (row.x+5, row.y+5, 10, 10), border_radius=2)
+            self.text(name, row.x+23, row.y+3, INK, self.small)
+        if self.spectator:
+            self.text("Click a region", legend.x+9, legend.bottom-22, MUTED, self.small)
+
+    def open_region(self, name):
+        self.selected_region = name
+        self.inspector, self.panel_visible = "region", True
+        self.selected, self.following, self.drag = None, False, None
+        self.camera.center.update(*self.landscape.region_labels[name])
+        self.camera.scale = .9
+
+    def draw_region(self, frame):
+        name = self.selected_region
+        x = SIDE.x+16
+        self.text(name, x, 117, font=self.section)
+        self.button(DETAILS, "Field notes ‹")
+        key = (frame["tick"], name)
+        if self.region_census_key != key:
+            self.region_census = regional_census(frame, self.landscape.region_at, name)
+            self.region_census_key = key
+        animals, patches, biomass = self.region_census
+        founder = frame.get("founder_species")
+        self.text("RESIDENT ANIMALS", x, 164, GOLD, self.small)
+        if not animals:
+            self.text("No animals at this tick", x, 186, MUTED, self.small)
+        for i, (species, count) in enumerate(animals.most_common()):
+            spec = c.species_spec(species, founder)
+            y = 187+i*22
+            self.text(spec.name, x, y, spec.color, self.small)
+            self.text(count, SIDE.right-54, y, INK, self.small)
+        self.text("FOOD PATCHES", x, 353, GOLD, self.small)
+        self.text("COUNT / BIOMASS", SIDE.right-133, 353, MUTED, self.small)
+        if not patches:
+            self.text("No food patches at this tick", x, 375, MUTED, self.small)
+        for i, (species, count) in enumerate(patches.most_common()):
+            y = 376+i*21
+            spec = c.species_spec(species, founder)
+            self.text(spec.name, x, y, spec.color, self.small)
+            self.text(f"{count} / {biomass[species]:.1f}", SIDE.right-114, y, INK, self.small)
 
     def draw_species_key(self, frame, rect):
         panel = pg.Rect(rect.right-172, rect.top+13, 160, 58+24*len(c.SPECIES))
@@ -549,7 +599,10 @@ class Viewer:
         pg.draw.rect(self.screen, PANEL, SIDE, border_radius=7)
         pg.draw.rect(self.screen, LINE, SIDE, 1, border_radius=7)
         if self.inspector:
-            self.draw_inspector(frame)
+            if self.inspector == "region":
+                self.draw_region(frame)
+            else:
+                self.draw_inspector(frame)
             return
         x = SIDE.x + 18
         if self.spectator:
@@ -1211,6 +1264,11 @@ class Viewer:
                     if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP, pg.MOUSEMOTION):
                         event = pg.event.Event(event.type, {**event.dict, "pos": self.logical_point(event.pos)})
                     if self.hud and not live and event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
+                        region = next((name for name, area in self.map_key_rows.items()
+                                       if area.collidepoint(event.pos)), None)
+                        if region is not None:
+                            self.open_region(region)
+                            continue
                         if self.spectator and SPECIES_KEY.collidepoint(event.pos):
                             self.show_species_key = not self.show_species_key
                             continue

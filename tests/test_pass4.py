@@ -7,6 +7,7 @@ import pytest
 from woodland import config as c, evolution as evo
 from woodland.ecology import biome_tiles
 from woodland.engine import World, digest
+from woodland.inspection import regional_census
 from woodland.policy import (EVOLUTION_STRATEGIES, Gemini, apply, choose, decision, introduction_observation,
                              mock_transport, options, validate)
 from woodland.runs import Recorder, Session, decision_events, verify_recording
@@ -224,3 +225,16 @@ def test_seeded_biome_layouts_vary_river_edges_and_snow_position():
     for axis, size in enumerate((width, height)):
         positions = [center[axis] for center in snow_centers]
         assert max(positions)-min(positions) > size*.30
+
+
+def test_region_census_uses_local_food_biomass_and_counts_amberleaf_as_a_patch():
+    frame = {"founder_species": "amberleaf", "entities": [
+        {"species": "boar", "x": 1., "y": 0., "energy": .6},
+        {"species": c.FOUNDER, "x": 2., "y": 0., "energy": .75},
+        {"species": "grass", "x": 3., "y": 0., "energy": .5},
+        {"species": "wolf", "x": 9., "y": 0., "energy": .9},
+    ]}
+    animals, patches, biomass = regional_census(frame, lambda x, y: "Wetland" if x < 5 else "Forest", "Wetland")
+    assert animals == {"boar": 1}
+    assert patches == {c.FOUNDER: 1, "grass": 1}
+    assert biomass == {c.FOUNDER: .75, "grass": .5}

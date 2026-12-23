@@ -159,3 +159,16 @@ def species_details(key, frame, yearly, extinctions):
         ("Geography", ", ".join(f"{sector} {count}" for sector, count in geography.items()) or "No living population"),
         ("Extinction", f"Tick {loss['tick']} · {loss['last_cause']}" if loss and loss["tick"] <= frame["tick"] else "None recorded"),
     ]
+def regional_census(frame, region_at, region):
+    animals, patches, biomass = Counter(), Counter(), Counter()
+    founder = frame.get("founder_species")
+    for row in frame["entities"]:
+        if region_at(row["x"], row["y"]) != region:
+            continue
+        species = row["species"]
+        if c.is_patch(species, founder):
+            patches[species] += 1
+            biomass[species] += row["energy"]
+        else:
+            animals[species] += 1
+    return animals, patches, biomass
