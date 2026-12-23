@@ -11,6 +11,15 @@ from .evolution import SCENARIOS
 from .policy import EVOLUTION_PROGRAMS, EVOLUTION_STRATEGIES, PROGRAMS
 
 REPORTED_EVENTS = re.compile(r'"kind"\s*:\s*"(decision|resolution|extinction)"')
+REPORT_DATA_TAG = '<script type="application/json" id="tournament-data">'
+
+
+def read_report(path):
+    _, marker, contents = path.read_text(encoding="utf-8").partition(REPORT_DATA_TAG)
+    payload, end, _ = contents.partition("</script>")
+    if not marker or not end:
+        raise ValueError("Expected an exported Woodland tournament report")
+    return json.loads(payload)
 
 
 def arm_results(folder, row, rounds):

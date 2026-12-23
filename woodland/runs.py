@@ -477,12 +477,17 @@ def score(history, native):
     return status, sustained, mean(shifts) if shifts else None
 
 
-def verify_recording(path):
+def verify_recording(path, visit=None, stop=None):
     changes = decision_events(path)
     world = load_snapshot(path / "start.json")
     summary = json.loads((path / "summary.json").read_text(encoding="utf-8"))
+    end = min(summary["tick"], stop) if stop is not None else summary["tick"]
     for event in changes:
+        if event["tick"] > end:
+            break
         while world.tick < event["tick"]:
+            if visit:
+                visit(world)
             world.step()
             world.events.clear()
         if event["kind"] == "decision":
@@ -495,12 +500,16 @@ def verify_recording(path):
             from .sandbox import edit_world
             edit_world(world, event["command"])
             world.events.clear()
-    while world.tick < summary["tick"]:
+    while world.tick < end:
+        if visit:
+            visit(world)
         world.step()
         world.events.clear()
     state_hash = digest(world.snapshot())
-    if state_hash != summary["final_hash"]:
+    if end == summary["tick"] and state_hash != summary["final_hash"]:
         raise ValueError("Recorded run did not reproduce its final state hash")
+    if visit:
+        visit(world)
     return state_hash
 
 

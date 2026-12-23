@@ -6,7 +6,7 @@ import pytest
 from woodland import config as c, evolution as evo
 from woodland.engine import World, digest
 from woodland.policy import EVOLUTION_STRATEGIES, apply, choose, decision, options, validate
-from woodland.runs import Recorder, Session, verify_recording
+from woodland.runs import Recorder, Session, decision_events, verify_recording
 
 
 def investment(*names):
@@ -109,3 +109,17 @@ def test_offline_programs_and_replay(tmp_path):
                 session.auto("random")
             session.advance()
     assert verify_recording(path) == digest(world.snapshot())
+    from woodland.library import prepare_frames
+    from woodland.viewer import describe
+
+    investments = [event for event in decision_events(path)
+                   if event["kind"] == "decision" and event["choice"]["action"] == "invest"]
+    assert investments and "Decision 01" in describe(investments[0])
+    frames = prepare_frames(path)
+    try:
+        assert len(frames) == 2*c.YEAR+1
+        assert frames[1]["tick"] == 1
+        assert any(row["action"] != "SPAWN" for row in frames[1]["entities"])
+        assert frames[len(frames)-1]["tick"] == world.tick
+    finally:
+        frames.close()

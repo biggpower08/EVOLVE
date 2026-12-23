@@ -48,6 +48,10 @@ def parser():
     menu = sub.add_parser("menu", help="open the desktop main menu")
     menu.add_argument("--assets", type=Path)
     menu.add_argument("--screenshot", type=Path)
+    library = sub.add_parser("strategy-library", help="browse tournament decisions and detailed animal replays")
+    library.add_argument("path", type=Path, nargs="?", help="tournament folder, defaults to the latest exported report")
+    library.add_argument("--assets", type=Path)
+    library.add_argument("--screenshot", type=Path)
     run = sub.add_parser("run", help="record a headless native ecosystem")
     run.add_argument("--seed", type=int, help="reuse a world seed (default: generate one)")
     run.add_argument("--years", type=positive, default=10)
@@ -242,6 +246,15 @@ def main(argv=None):
         elif args.command == "menu":
             from .desktop import menu
             menu(getattr(args, "assets", None), getattr(args, "screenshot", None))
+        elif args.command == "strategy-library":
+            from .library import strategy_library
+            path = args.path
+            if path is None:
+                reports = list(Path("runs").glob("*/report.html"))
+                if not reports:
+                    raise ValueError("Export a completed tournament with tournament-report first")
+                path = max(reports, key=lambda file: file.stat().st_mtime).parent
+            strategy_library(path, args.assets, args.screenshot)
         elif args.command == "comparison":
             from .desktop import comparison
             comparison(args.path, args.assets, args.screenshot)

@@ -1,6 +1,6 @@
 """Pygame desktop view shared by the live sandbox and recorded runs."""
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
@@ -18,7 +18,7 @@ import pygame as pg
 from . import config as c
 from .art import Assets, Camera, CELL, DEFAULT_ATLAS, Landscape
 from .inspection import family, organism_details, species_details, traits_text
-from .policy import DIRECTIONS, METRICS, PROGRAMS, Gemini, Program, choose, decision, mock_transport
+from .policy import DIRECTIONS, EVOLUTION_PROGRAMS, METRICS, PROGRAMS, Gemini, Program, choose, decision, mock_transport
 from .sandbox import Sandbox, sandbox_command
 
 SIZE = (1344, 864)
@@ -53,21 +53,26 @@ def read_jsonl(path):
 
 
 class FrameArchive:
-    def __init__(self, path):
+    def __init__(self, path=None):
         self.file = TemporaryFile("w+b")
         self.offsets = []
         self.history = []
         self.cache = OrderedDict()
+        if path is None:
+            return
         try:
             with gzip.open(path, "rb") as source:
                 for line in source:
                     frame = json.loads(line)
-                    self.offsets.append(self.file.tell())
-                    self.history.append({"tick": frame["tick"], "population": frame["population"]})
-                    self.file.write(line)
+                    self.append(frame, line)
         except BaseException:
             self.close()
             raise
+
+    def append(self, frame, line=None):
+        self.offsets.append(self.file.tell())
+        self.history.append({"tick": frame["tick"], "population": frame["population"]})
+        self.file.write(line if line is not None else (json.dumps(frame, separators=(",", ":"))+"\n").encode("utf-8"))
 
     def __len__(self):
         return len(self.offsets)
@@ -86,24 +91,34 @@ class FrameArchive:
         self.file.close()
 
 
-def replay(path, screenshot=None, assets=DEFAULT_ATLAS):
+def replay(path, screenshot=None, assets=DEFAULT_ATLAS, *, archive=None, start_tick=None, paused=False, focus=False):
     terrain = json.loads((path / "terrain.json").read_text(encoding="utf-8"))
     summary = json.loads((path / "summary.json").read_text(encoding="utf-8"))
     event_path = path / "events.jsonl.gz"
     highlights = [event for event in read_jsonl(event_path)
                   if event["kind"] in ("extinction", "decision", "resolution")]
-    frames = FrameArchive(path / "frames.jsonl.gz")
+    frames = archive if archive is not None else FrameArchive(path / "frames.jsonl.gz")
     try:
         if not frames:
             raise ValueError("The recording has no frames")
         viewer = Viewer(terrain, summary["seed"], assets)
+        viewer.paused = paused
         viewer.event_path = event_path
         viewer.yearly = json.loads((path / "yearly.json").read_text(encoding="utf-8"))
         viewer.extinctions = summary.get("first_extinctions", {})
+        if focus:
+            first = max(0, bisect_right([row["tick"] for row in frames.history], start_tick)-1) if start_tick is not None else 0
+            frame = frames[first]
+            if frame["population"][c.FOUNDER]:
+                viewer.find_newcomer(frame)
+                viewer.camera.scale = 2.
+                viewer.following = True
         return viewer.run(frames=frames, highlights=highlights, screenshot=screenshot,
-                          replay_strategy=summary["strategy"])
+                          replay_strategy=summary["strategy"], start_tick=start_tick,
+                          replay_delay=95 if archive is not None else 290)
     finally:
-        frames.close()
+        if archive is None:
+            frames.close()
 
 
 def play(session, passive, seed, assets=DEFAULT_ATLAS, controller="human", adapters=None, automatic=False,
@@ -848,7 +863,8 @@ class Viewer:
             self.frame_cache = world.frame(resources=want_resources)
         return self.frame_cache
 
-    def run(self, frames=None, highlights=(), session=None, passive=None, screenshot=None, replay_strategy=None):
+    def run(self, frames=None, highlights=(), session=None, passive=None, screenshot=None, replay_strategy=None,
+            start_tick=None, replay_delay=290):
         clock = pg.time.Clock()
         self.current_session = session
         live = session is not None
@@ -863,7 +879,8 @@ class Viewer:
         logged = [] if live else [event for event in highlights if event["kind"] == "decision"]
         timeline_start, timeline_end = (session.start, session.end) if live else (ticks[0], ticks[-1])
         history = deque(maxlen=360)
-        index, elapsed = 0, 0
+        index = max(0, bisect_right(ticks, start_tick)-1) if not live and start_tick is not None else 0
+        elapsed = 0
         observation = None
         pg.key.start_text_input()
         try:
@@ -923,7 +940,10 @@ class Viewer:
                     self.program = strategy if strategy in PROGRAMS else None
                 duration = max(1, timeline_end - timeline_start)
                 recorded = [] if live else frames.history if isinstance(frames, FrameArchive) else frames
-                program = (PROGRAMS.get(self.program) or EXTERNAL_PROGRAMS.get(self.program)) if live else None
+                if live:
+                    program = PROGRAMS.get(self.program) or EXTERNAL_PROGRAMS.get(self.program)
+                else:
+                    program = PROGRAMS.get(strategy) or EVOLUTION_PROGRAMS.get(strategy) or EXTERNAL_PROGRAMS.get(strategy)
                 phase = mode + (f"  /  {program.name.upper()}" if program else "")
                 if self.hud or observation or self.edit_open:
                     self.draw_chrome(frame, history if live else recorded[max(0, index-359):index+1],
@@ -977,6 +997,16 @@ class Viewer:
                         elif event.key in (pg.K_LEFT, pg.K_RIGHT):
                             self.paused = True
                             step = 1 if event.key == pg.K_RIGHT else -1
+                        elif not live and event.key in (pg.K_PAGEUP, pg.K_PAGEDOWN):
+                            self.paused = True
+                            step = 0
+                            if event.key == pg.K_PAGEUP:
+                                target = bisect_left(decisions, ticks[index])-1
+                                tick = decisions[target] if target >= 0 else ticks[0]
+                            else:
+                                target = bisect_right(decisions, ticks[index])
+                                tick = decisions[target] if target < len(decisions) else ticks[-1]
+                            index = max(0, bisect_right(ticks, tick)-1)
                     if event.type == pg.MOUSEWHEEL:
                         point = self.logical_point(pg.mouse.get_pos())
                         if self.panel_visible and self.inspector and SIDE.collidepoint(point):
@@ -1023,7 +1053,7 @@ class Viewer:
                 if self.fast_forward and sandbox and (not session.introduced or session.world.tick >= session.end):
                     self.fast_forward = False
                     self.last_edit = "Introduce newcomers to start a decision schedule."
-                if self.fast_forward or elapsed >= (68 if live else 290) / SPEEDS[self.speed]:
+                if self.fast_forward or elapsed >= (68 if live else replay_delay) / SPEEDS[self.speed]:
                     if not self.paused or self.fast_forward:
                         step = step or 1
                     elapsed = 0
@@ -1061,7 +1091,11 @@ def describe(event):
         return f"{c.SPECIES[event['species']].name} went extinct at tick {event['tick']} ({event['last_cause']})."
     if event.get("kind") == "decision":
         choice = event["choice"]
-        return f"Decision {event['decision']:02} · {c.VARIANTS[choice['action']].label} · {choice['justification']}"
+        if choice["action"] == "invest":
+            label = ", ".join(event["observation"]["choices"][key]["label"] for key in choice["investments"])
+        else:
+            label = c.VARIANTS[choice["action"]].label
+        return f"Decision {event['decision']:02} · {label} · {choice['justification']}"
     return (f"Decision {event['decision']:02} · {event['metric'].replace('_', ' ')} · "
             f"{event['before']} → {event['after']} · predicted {event['prediction']}, "
             f"observed {event['actual_direction'] or 'unavailable'}")

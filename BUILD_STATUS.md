@@ -107,3 +107,11 @@ Growth ranks by mean annual newcomer count from the same initial 24 founders. Na
 The local report is `runs/pass4-tournament-20/report.html`. It contains 3,520 named decisions with their recorded justifications, purchases, and outcomes. Filter the brackets by metric, condition, and seed cohort. All 176 arms had zero live AI calls and zero decision errors. The interrupted food-scarcity batch for seed 104 was rerun from its original checkpoint. Its eleven previously completed recordings, including the native control, reproduced their final hashes.
 
 The comparisons used `--interval 1 --decisions 20` with each `--scenario`, one `--seeds` value, the matching `--native-checkpoint`, and `woodland/policy_example.py` for Custom Python. Run `woodland tournament-report runs/pass4-tournament-20 --held-out 103,104` to regenerate the HTML from the completed comparisons.
+
+### In-game Strategy Library
+
+The desktop Library reads the exported tournament and combines standings, brackets, strategy names, and decision justifications. Click a decision number for details or its year to start watching from that point. Wild Card defaults to its highest-growth run, temperate seed 2. Replays start by following a newcomer. The inspector shows current behavior and target, and the viewer can jump between recorded decisions.
+
+Twenty-six tests passed. A desktop input check on the published tournament data opened Wild Card at year 109 while playing, followed its animal through a single-tick step, jumped to year 110, and returned to the library. The wheel includes the Library module.
+
+**PONYTAIL RESULT.** The desktop reuses the report payload, existing Pygame viewer, and deterministic replay verifier. Detailed frames are indexed in a temporary in-process archive, and recorded choices drive playback without rerunning a controller. The saved tournament, original recordings, and simulation rules serve as the same source of truth.

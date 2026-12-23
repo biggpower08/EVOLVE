@@ -148,6 +148,14 @@ Start-Process runs/pass4-tournament-20/report.html
 
 The standalone report has separate growth, survival and native-impact standings and brackets. Filter the standings by all seeds, an individual seed, or the held-out seeds designated at export. Open a named strategy to view its exact decision justifications, investments, outcomes, and desktop replay command for a selected seed. Bracket matches compare aggregate scores on the same settings and advance tied strategies together. Use `--rounds` to open a shorter batch.
 
+In the game, choose **Strategy Library** from the main menu or open a specific tournament with:
+
+```powershell
+& $py -m woodland strategy-library runs/pass4-tournament-20
+```
+
+Pick a condition, strategy and seed. Click a decision number to inspect its justification. Click the **year beneath it** to start playback there. **Watch full run** opens at the beginning, and **Watch this decision** opens paused at the selected round. The completed 20-year tournament has a detailed replay reconstructed at every simulation tick from its saved decisions. Use **Space** to play or pause, **←/→** to step, and **PgUp/PgDn** to jump between decisions. Click an animal to see its behavior and target, then press **F** to follow it. **Esc** returns to the library. For recordings longer than 20 years, the full run uses its saved viewpoint frames and the selected-round replay reconstructs up to 1,200 frames across that interval.
+
 ## License
 
 The code and original Woodland Lab sprites are [MIT licensed](LICENSE). The bundled Kenney artwork is CC0. See [art sources and atlas configuration](ASSETS.md).

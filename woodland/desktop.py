@@ -21,6 +21,7 @@ MENU = (
     ("Sandbox", "Generate, introduce, edit and save the woodland", "sandbox"),
     ("Human Experiment", "Make directed choices against a matched passive arm", "play"),
     ("Automated Experiment", "Watch one program make and explain its choices", "experiment"),
+    ("Strategy Library", "Browse tournament strategies, decisions and animal replays", "strategy-library"),
     ("Strategy Comparison", "Inspect matched runs, predictions and costs", "comparison"),
     ("Saved Replays", "Return to an earlier census or explore a lineage", "replay"),
     ("Settings", "Configure the local sprite atlas and review shortcuts", "settings"),
@@ -217,11 +218,15 @@ def menu(assets=None, screenshot=None):
                     if key is None:
                         continue
                     if page == "menu":
-                        page, browser_index, controller = key, 0, 1 if key == "experiment" else 0
-                        focus = "atlas" if page == "settings" else "seed"
-                        files = listing(page) if page in ("comparison", "replay") else []
-                        output = None
-                        error = ""
+                        if key == "strategy-library":
+                            output = [key, "--assets", str(atlas)]
+                            recreate = True
+                        else:
+                            page, browser_index, controller = key, 0, 1 if key == "experiment" else 0
+                            focus = "atlas" if page == "settings" else "seed"
+                            files = listing(page) if page in ("comparison", "replay") else []
+                            output = None
+                            error = ""
                     elif key == "back":
                         page, error = "menu", ""
                     elif key in editable:
