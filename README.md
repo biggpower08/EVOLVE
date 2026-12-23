@@ -16,33 +16,34 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m woodland menu
 ```
 
-The menu opens Sandbox, Human Experiment, Automated Experiment, Strategy Comparison, Saved Replays and Settings. New runs generate a fresh 80×56 woodland by default. Use the displayed seed with `--seed` to revisit the same world. Experiments warm up the native ecosystem before introducing newcomers. In Sandbox, you choose when to introduce them and can edit the woodland at any time.
+Choose **Watch a new woodland** to record and replay an offline experiment on a fresh **160×112** map. **Saved observations** reopens completed regional recordings. The map fills the viewing area until you open the inspector. Meadow, Wetland, Bramble Thicket and Deep Canopy are distinct terrain regions. Weather continues to affect ecology.
 
-## Desktop modes
+### Watch a recording
+
+- **Rewind / J** and **Fast forward / L** play the recorded frames in either direction. Press again for higher speed. **K** pauses, **Space** plays forward or pauses, and **←/→** step one frame. Click or drag on the timeline to seek.
+- Scroll to zoom, drag to pan, and use **Fit map / Home** for the regional overview. Click an animal to inspect it, press **F** to follow it, or use **N** to find a newcomer. **Tab** toggles the inspector.
+- From overview to close-up, every visible animal has a health bar in its species color and an amber hunger bar. Living vegetation has a species-colored vitality bar that tracks its remaining biomass. Watch for feeding poses, birth pulses, brief red hit particles and falling death sprites. Boar and wolf gather into small groups, beetles and basilisks seek cover, and other animals can roam without a group.
+- The controller opens by choosing a newcomer class and species. Meadow hares and lantern slugs are small animals, bramble boar are large animals, and Amberleaf is a rooted wetland producer. It grows and recruits in suitable soil and is food for boar and beetles.
+- The viewer shows the introduced species and ecological outcomes. Controller identity, exact decisions and justifications are in the run logs and tournament report outside the viewer.
+
+Run a selected controller offline for a reproducible regional recording:
+
+```powershell
+& $py -m woodland experiment --regional --headless --controller mock --seed 42 --interval 1 --decisions 2 --out runs/observation-demo
+& $py -m woodland replay runs/observation-demo/observation
+```
+
+Regional recordings store every simulation tick for playback. Older recordings play at their saved sampling interval. Ranked comparisons and prior tournament recordings retain their original terrain and protocol. Development modes remain available through the CLI:
 
 ```powershell
 & $py -m woodland sandbox --seed 42 --interval 1 --out runs/studio
-& $py -m woodland sandbox --resume runs/studio/sandbox.json --out runs/studio-resumed
 & $py -m woodland play --seed 42 --interval 1 --out runs/human
-& $py -m woodland experiment --seed 42 --controller seasonal --interval 1 --out runs/warden
-& $py -m woodland experiment --seed 42 --controller python --policy woodland/policy_example.py --interval 1
 & $py -m woodland comparison runs/compare
-& $py -m woodland replay runs/demo
 ```
-
-Before launching, the menu lets you set the seed, starting population, intervention interval, decision count and newborn budget. The duration is the interval multiplied by the decision count. Sandbox and interactive experiments are unscored. Ranked comparisons use the standard locked protocol.
-
-In new experiments, the opening choice selects the introduced species before it enters the woodland. **Human Experiment** offers a choice among meadow hare (grass clearings), bramble boar (thorn thickets) and lantern slug (fungi and litter under canopy). **Automated Experiment** gives the same choices and observed food availability to the selected controller. Trusted Python policies receive `phase="choose_species"` for this opening decision. The matched passive arm gets the same founders, and the recording saves the choice and its justification. Founders enter near their food and cover, seek shelter when their needs are met, and rest to conserve energy.
-
-In PowerShell, run the same experiment without a window using `& $py -m woodland experiment --headless --controller mock --interval 1`. This uses a synthetic model response. Ranked comparisons and prior tournament replays use their original fixed-founder protocol.
-
-Scroll to zoom toward the cursor, drag to pan and press **Home** to fit the world. Click organisms to inspect them. Click again to cycle overlapping individuals. Click a census row for species statistics and press **V** to highlight that species on the map. **Tab** collapses the inspector and sidebar, and **G** toggles the population graph under the map. **F** follows the selected organism, **N** locates a newcomer, **Shift+N** toggles newcomer markers, **I** opens or closes inspection, and **O** cycles optional ecology overlays, including Sense and Targets. **Space** pauses, **Right** steps, **H** hides the interface, and **F11** toggles fullscreen.
-
-Organism details include health, energy and water bars, genetic attributes compared with founder values, inherited variant markings, reproductive state and current behavior when recorded. Select an organism or a census row to plot that species. Species details use the latest complete year at the displayed tick. In older recordings, fields such as destination, mutation provenance and age at death may be unavailable. Older 40×28 worlds retain their original dimensions and rules.
 
 ### Sandbox tools
 
-Press **E** or **F2** and enter commands in the sandbox panel. Press **S** to save and **T** to advance to the next intervention. The sandbox journals edits and saves a checkpoint when closed. It can reload a checkpoint from the menu, CLI or the `load path/to/sandbox.json` command.
+Press **E** or **F2** and enter commands in the sandbox panel. Press **S** to save and **T** to advance to the next intervention. The sandbox journals edits and saves a checkpoint when closed. It can reload a checkpoint from the CLI or the `load path/to/sandbox.json` command.
 
 | Example | Effect |
 | --- | --- |
@@ -152,15 +153,7 @@ Start-Process runs/pass4-tournament-20/report.html
 
 The standalone report has separate growth, survival and native-impact standings and brackets. Filter the standings by all seeds, an individual seed, or the held-out seeds designated at export. Open a named strategy to view its exact decision justifications, investments, outcomes, and desktop replay command for a selected seed. Bracket matches compare aggregate scores on the same settings and advance tied strategies together. Use `--rounds` to open a shorter batch.
 
-In the game, choose **Strategy Library** from the main menu or open a specific tournament with:
-
-```powershell
-& $py -m woodland strategy-library runs/pass4-tournament-20
-```
-
-Pick a condition, strategy and seed. Click a decision number to inspect its justification. Click the **year beneath it** to start playback there. **Watch full run** plays from the beginning, and **Inspect this decision** opens paused at the selected round. A progress indicator shows the first time detailed frames are prepared. The completed 20-year tournament has a detailed replay reconstructed at every simulation tick from its saved decisions. Use **Space** to play or pause, **←/→** to step, and **PgUp/PgDn** to jump between decisions. Click an animal to see its behavior and target, then press **F** to follow it. **Esc** returns to the library. For recordings longer than 20 years, the full run uses its saved viewpoint frames and the selected-round replay reconstructs up to 1,200 frames across that interval.
-
-Replay controls below the map jump between decisions, fit the whole map, or return to the library. **Next newcomer** cycles through living newcomers and zooms in to follow each one. The selected animal has a name and an activity label directly on the map.
+Use the report’s replay command to watch a selected recording. The viewer keeps the strategy identity and decisions in the offline report.
 
 ## License
 

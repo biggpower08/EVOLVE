@@ -160,8 +160,14 @@ def test_opening_species_choice_changes_habitat_and_behavior(tmp_path):
                         target = world.entities.get(entity.target)
                         if target and entity.action in ("FORAGE", "BROWSE", "GRAZE"):
                             foods.add(target.species)
-        assert actions & {"REST", "SEEK_COVER"}
-        assert foods and foods <= set(profile.spec.diet)
+        if profile.kind == "Producer":
+            assert "GROW" in actions and not foods
+            assert all((e.x, e.y) in {(x+.5, y+.5) for x, y in cells}
+                       for e in world.entities.values() if e.species == c.FOUNDER and e.parent is None)
+            assert set(options(world)) <= {"hold", "water_storage", "insulation"}
+        else:
+            assert actions & {"REST", "SEEK_COVER"}
+            assert foods and foods <= set(profile.spec.diet)
         assert verify_recording(path) == digest(world.snapshot())
     assert seen[0] != seen[1] != seen[2]
     choice, telemetry = choose("mock", opening, Random(0), Gemini("synthetic", transport=mock_transport))

@@ -1,6 +1,6 @@
 {
   "size": 32,
-  "sheets": {"wildlife": "wildlife.png", "founders": "founder-species.png"},
+  "sheets": {"wildlife": "wildlife.png", "founders": "founder-species.png", "amberleaf": "amberleaf.png"},
   "terrain": {
     "grass": [["wildlife", 18], ["wildlife", 19], ["wildlife", 20]],
     "tree": [["wildlife", 12], ["wildlife", 13], ["wildlife", 14]],
@@ -22,6 +22,7 @@
     "forager": {"idle": [["wildlife", 9]]},
     "meadow_hare": {"idle": [["founders", 0]]},
     "bramble_boar": {"idle": [["founders", 1]]},
-    "lantern_slug": {"idle": [["founders", 2]]}
+    "lantern_slug": {"idle": [["founders", 2]]},
+    "amberleaf": {"idle": [["amberleaf", 0]]}
   }
 }

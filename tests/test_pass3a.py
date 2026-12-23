@@ -108,14 +108,6 @@ def test_render_scale_and_panels_do_not_edit_the_world(monkeypatch):
         assert sprite.get_width() == 12
         assert panel.assets.creature(boar, 0, False, zoom=2.)[0].get_width() == 24
         assert panel.assets.sprite(*panel.assets.creatures["boar"]["idle"][0]).get_width() == 32
-        spring = panel.assets.creature_outline(sprite, False)
-        winter = panel.assets.creature_outline(sprite, True)
-        outline = pg.mask.from_surface(spring)
-        assert spring.get_size() == (14, 14) and outline.count() > 0
-        assert not outline.overlap(pg.mask.from_surface(sprite), (1, 1))
-        edge = outline.outline()[0]
-        assert spring.get_at(edge) == pg.Color("#ede3c6")
-        assert winter.get_at(edge) == pg.Color("#843b49")
         assert panel.assets.portrait("boar").get_size() == (15, 15)
         panel.shortcut(pg.K_v, None, frame)
         assert viewer.OVERLAYS[panel.overlay] == "Species"
@@ -130,6 +122,9 @@ def test_render_scale_and_panels_do_not_edit_the_world(monkeypatch):
         rect = panel.map_rect()
         assert panel.camera.scale == min(rect.w / (80*CELL), rect.h / (56*CELL))
         panel.draw_chrome(frame, [], 0., "test", [], "", False)
+        for color in (c.SPECIES["boar"].color, c.SPECIES["grass"].color, "#ffae5f"):
+            mask = pg.mask.from_threshold(panel.screen.subsurface(rect), pg.Color(color), (1, 1, 1, 255))
+            assert mask.count() > 5
         assert digest(world.snapshot()) == before
     finally:
         pg.display.quit()

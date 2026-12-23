@@ -121,6 +121,8 @@ class World:
             spec = c.SPECIES[species]
             if species in c.PATCHES:
                 cells = self.life.sample([p for p in self.land if self.habitat(species, *p)], spec.initial)
+            elif self.ecology == c.REGIONAL_ECOLOGY:
+                cells = self.regional_animal_cells(species, round(spec.initial*self.rules.founder_scale), reserved)
             elif self.rules and self.rules.feedback:
                 cells = self.spaced_cells(round(spec.initial*self.rules.founder_scale), reserved)
             else:
@@ -163,11 +165,11 @@ class World:
         return c.SPATIAL_VERSION if (self.rules.feedback or (self.width, self.height) != (c.WIDTH, c.HEIGHT)) else c.VERSION
 
     def maturity(self, species):
-        scale = self.rules.generation_scale if self.rules and species not in c.PATCHES else 1.
+        scale = self.rules.generation_scale if self.rules and not c.is_patch(species, self.founder_species) else 1.
         return round(c.species_spec(species, self.founder_species).maturity * scale)
 
     def lifespan(self, species):
-        scale = self.rules.generation_scale if self.rules and species not in c.PATCHES else 1.
+        scale = self.rules.generation_scale if self.rules and not c.is_patch(species, self.founder_species) else 1.
         if self.rules and species in PREDATORS:
             scale *= self.rules.carnivore_lifespan
         return int(c.species_spec(species, self.founder_species).lifespan * scale)
@@ -190,10 +192,24 @@ class World:
         return selected[:count]
 
     def habitat(self, species, x, y):
+        if species == c.FOUNDER:
+            return self.walkable(x, y) and .32 <= self.tile(x, y).cover < .53
         low, high = c.PATCH_HABITAT[species]
         if self.rules and self.rules.feedback:
             low, high = {"grass": (0., .62), "thorn": (.27, .81), "glowcap": (.51, 1.)}[species]
         return self.walkable(x, y) and low <= self.tile(x, y).cover < high
+
+    def regional_animal_cells(self, species, count, reserved):
+        habitats = {"slime": .41, "boar": .55, "beetle": .55, "basilisk": .81, "wolf": .64, "drake": .28}
+        cover = habitats[species]
+        cells = self.land.copy()
+        self.life.shuffle(cells)
+        cells.sort(key=lambda p: abs(self.tile(*p).cover-cover) > .14)
+        if species in ("boar", "wolf"):
+            # Several small groups seed different parts of the woodland.
+            anchors = self.spaced_cells(max(2, count//8), reserved.copy(), cells)
+            cells.sort(key=lambda p: min((p[0]-x)**2+(p[1]-y)**2 for x, y in anchors))
+        return self.spaced_cells(count, reserved, cells)
 
     def emit(self, kind, entity=None, **details):
         event = {"tick": self.tick, "kind": kind, **details}
@@ -227,7 +243,7 @@ class World:
                     entity.variant_origin = "natural"
             if species == c.FOUNDER and self.evolution:
                 acquired = evo.inherit(self.evolution, parent, entity)
-            if self.rules and species not in c.PATCHES:
+            if self.rules and not c.is_patch(species, self.founder_species):
                 entity.energy = self.rules.juvenile_energy
         self.entities[entity.id] = entity
         details = {}

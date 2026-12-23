@@ -25,7 +25,7 @@ REGION_TINTS = {
 MODE = {"FLEE": "move", "WATER": "move", "AVOID_SHORE": "move", "FORAGE": "move",
         "HUNT": "move", "STALK": "move", "EXPLORE": "move", "FEED": "feed",
         "GLEAN": "feed", "SCAVENGE": "feed", "DRINK": "feed", "ATTACK": "attack",
-        "GRAZE": "feed", "BROWSE": "feed", "SEEK_COVER": "move"}
+        "GRAZE": "feed", "BROWSE": "feed", "SEEK_COVER": "move", "REGROUP": "move"}
 EDGES = ((0, -1, (0, 0, 16, 2)), (0, 1, (0, 14, 16, 2)),
          (-1, 0, (0, 0, 2, 16)), (1, 0, (14, 0, 2, 16)))
 
@@ -83,31 +83,23 @@ class Assets:
     def founder_art(self, key):
         return key if key in self.creatures else c.FOUNDER_SPECIES[key].sprite
 
-    @staticmethod
-    @lru_cache(maxsize=512)
-    def creature_outline(sprite, snowy):
-        color = "#843b49" if snowy else "#ede3c6"
-        mask = pg.mask.from_surface(sprite)
-        border = mask.convolve(pg.mask.Mask((3, 3), fill=True))
-        border.erase(mask, (1, 1))
-        return border.to_surface(setcolor=color, unsetcolor=(0, 0, 0, 0))
-
     def creature(self, row, animation, left, zoom=1., sprite_species=None):
         action = MODE.get(row["action"], "idle")
         animations = self.creatures[sprite_species or row["species"]]
         frames = animations.get(action, animations["idle"])
         speed_gene = row["genes"][0]
         width = 10 if speed_gene < .91 else 14 if speed_gene > 1.08 else 12
-        if row["species"] in c.PATCHES:
+        patch = c.is_patch(row["species"], sprite_species) or sprite_species in c.PATCHES
+        if patch:
             width = 10 if row["energy"] < .45 else 13
         width = max(1, round(width*zoom))
         source = frames[(animation // 5) % len(frames)]
-        if row["species"] not in c.PATCHES:
+        if not patch:
             step = (animation // 3 + row["id"]) % 4 if action == "move" and len(frames) == 1 else 0
             image = self.animal_pose(*source, width, left, step)
         else:
             image = self.styled(*source, None, width, left)
-        bob = 0 if row["species"] in c.PATCHES or len(frames) > 1 else (
+        bob = 0 if patch or len(frames) > 1 else (
             (-1, 0, -2, 0)[(animation // 3 + row["id"]) % 4] if action == "move"
             else 1 if action == "feed" and animation % 14 < 3
             else -2 if action == "attack" and animation % 10 < 4
@@ -177,6 +169,17 @@ class Landscape:
         self.water = [(i % self.width, i // self.width) for i, tile in enumerate(terrain) if tile["water"]]
         self.canvas = pg.Surface(self.size)
         self.sheets = {}
+        self.region_labels = {}
+        if self.regional:
+            regions = {key: [] for key in REGION_TINTS}
+            for index, tile in enumerate(terrain):
+                if not tile["water"]:
+                    regions[c.region(False, tile["cover"])].append((index % self.width, index // self.width))
+            for key, cells in regions.items():
+                if cells:
+                    center = pg.Vector2(sum(x for x, _ in cells), sum(y for _, y in cells))/len(cells)
+                    x, y = min(cells, key=center.distance_squared_to)
+                    self.region_labels[key] = ((x+.5)*CELL, (y+.5)*CELL)
 
     def seasonal(self, season, dry, snow=False):
         key = (season, dry, snow)

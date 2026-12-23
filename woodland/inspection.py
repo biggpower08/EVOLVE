@@ -29,6 +29,8 @@ BEHAVIOR = {
     "GRAZE": "Eats grass from the current patch",
     "BROWSE": "Eats from a nearby shrub or fungus patch",
     "SEEK_COVER": "Moves toward cover suited to its species and the weather",
+    "HIDE": "Stays in dense cover to reduce detection by predators",
+    "REGROUP": "Moves toward nearby members of its own species",
     "EXPLORE": "Searches when no higher-priority action applies",
 }
 SPECIAL = dict(zip(c.SPECIES, (
@@ -63,7 +65,7 @@ def organism_details(row, frame, lineage):
     rules = c.ECOLOGIES.get(frame.get("ecology", "legacy"))
     birth, death, children = lineage
     variant = c.VARIANTS[row.get("variant") or "hold"]
-    patch = row["species"] in c.PATCHES
+    patch = c.is_patch(row["species"], founder)
     age = row.get("age")
     scale = rules.generation_scale if rules and not patch else 1.
     lifespan = int(spec.lifespan*scale*(rules.carnivore_lifespan if rules and row["species"] in PREDATORS else 1.))

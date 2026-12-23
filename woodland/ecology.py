@@ -86,13 +86,17 @@ def renew(world):
 def plant_step(world, plant, occupied, counts):
     species = plant.species
     tile = world.tile(plant.x, plant.y)
-    spec = c.SPECIES[species]
+    spec = c.species_spec(species, world.founder_species)
     water = tile.moisture
     canopy = tile.cover
     if species == "glowcap":
         water *= .74 + .5*canopy
+    if species == c.FOUNDER and plant.variant == "water_storage":
+        water = min(1., water*1.24)
     capacity = .51 + .49*min(1., water*1.36)
     growth = .28*plant.energy*(1.-plant.energy/capacity)*plant.genes[5]
+    if species == c.FOUNDER and world.weather.snow:
+        growth *= .84 if plant.variant == "insulation" else .64
     if species == "glowcap" and growth > 0:
         growth = min(growth, .32*tile.detritus)
         tile.detritus -= .28*growth
@@ -127,6 +131,10 @@ def select_contact(world, animal, near, counts):
     patches, prey, threats = PATCH_DIETS[species], HUNTER_DIETS[species], DANGERS[species]
     if species == c.FOUNDER and world.founder_species:
         patches = c.FOUNDER_SPECIES[world.founder_species].spec.diet
+    if world.founder_species == "amberleaf":
+        prey = tuple(key for key in prey if key != c.FOUNDER)
+        if species in ("boar", "beetle"):
+            patches = (*patches, c.FOUNDER)
     reach = 5.2*animal.genes[2]
     reach_sq = reach*reach
     seeking_prey = not animal.satiety and animal.energy < world.rules.hunt_threshold
@@ -155,6 +163,8 @@ def select_contact(world, animal, near, counts):
             visibility = world.effects(other).visibility
             if cover > .66:
                 visibility *= world.rules.prey_shelter
+            if other.action == "HIDE":
+                visibility *= .76
             if squared < (reach*visibility)**2:
                 availability = prey_availability(counts[key], c.CARRYING_CAPACITIES[key])
                 score = (squared+.8)/max(.01, availability)
@@ -281,9 +291,11 @@ def animal_step(world, animal, near, counts, occupied):
     elif food and animal.energy < .83:
         animal.action, animal.target = "FORAGE", food.id
         world._move(animal, food.x, food.y)
-    elif profile and animal.energy >= .61 and animal.hydration >= .50:
+    elif (profile or world.ecology == c.REGIONAL_ECOLOGY and species in ("beetle", "basilisk")) and (
+            animal.energy >= .61 and animal.hydration >= .50):
         # Satisfied animals save energy close to their preferred cover.
-        cover = min(.92, profile.cover+.20) if weather.snow else profile.cover
+        preferred = profile.cover if profile else .70 if species == "beetle" else .84
+        cover = min(.92, preferred+.20) if weather.snow else preferred
         x, y = int(animal.x), int(animal.y)
         nearby = [(x+dx+.5, y+dy+.5) for dx, dy in ((0, 1), (1, 0), (0, -1), (-1, 0))
                   if world.walkable(x+dx+.5, y+dy+.5)]
@@ -292,9 +304,17 @@ def animal_step(world, animal, near, counts, occupied):
             animal.action = "SEEK_COVER"
             world._move(animal, *best)
         else:
-            animal.action = "REST"
+            animal.action = "HIDE" if not profile and tile.cover > .66 else "REST"
             animal.energy += .45*upkeep
     else:
+        if world.ecology == c.REGIONAL_ECOLOGY and species in ("boar", "wolf"):
+            group = [peer for peer in near if peer.species == species and peer is not animal
+                     and peer.id in world.entities and 2.4 < distance(animal, peer) < 7.]
+            if group:
+                animal.action = "REGROUP"
+                world._move(animal, sum(peer.x for peer in group)/len(group),
+                            sum(peer.y for peer in group)/len(group))
+                return
         animal.action = "EXPLORE"
         bearing = world.life.random()*math.tau
         world._move(animal, animal.x+2*math.cos(bearing), animal.y+2*math.sin(bearing))
@@ -305,10 +325,11 @@ def advance(world):
         renew(world)
     ordered = list(world.entities.values())
     counts = Counter(entity.species for entity in ordered)
-    occupied = {(e.species, int(e.x), int(e.y)) for e in ordered if e.species in c.PATCHES}
+    founder = world.founder_species
+    occupied = {(e.species, int(e.x), int(e.y)) for e in ordered if c.is_patch(e.species, founder)}
     for entity in ordered:
         entity.age += 1
-        if entity.species in c.PATCHES:
+        if c.is_patch(entity.species, founder):
             plant_step(world, entity, occupied, counts)
     grid = defaultdict(list)
     for entity in world.entities.values():
@@ -316,7 +337,7 @@ def advance(world):
     neighborhoods = {}
     relevant = {}
     for entity in ordered:
-        if entity.species not in c.PATCHES and entity.id in world.entities:
+        if not c.is_patch(entity.species, founder) and entity.id in world.entities:
             key = x, y = (int(entity.x)//CELL_SIZE, int(entity.y)//CELL_SIZE)
             if key not in neighborhoods:
                 neighborhoods[key] = [other for dy in range(-2, 3) for dx in range(-2, 3)
@@ -326,5 +347,7 @@ def advance(world):
                 wanted = NEAR_SPECIES[entity.species]
                 if entity.species == c.FOUNDER and world.founder_species:
                     wanted = {c.FOUNDER, *DANGERS[c.FOUNDER], *c.FOUNDER_SPECIES[world.founder_species].spec.diet}
+                elif founder == "amberleaf" and entity.species in ("boar", "beetle"):
+                    wanted = wanted | {c.FOUNDER}
                 relevant[group] = [other for other in neighborhoods[key] if other.species in wanted]
             animal_step(world, entity, relevant[group], counts, occupied)

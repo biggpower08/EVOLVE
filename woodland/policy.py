@@ -61,7 +61,9 @@ def options(world):
               "slots": world.variant_slots if key != "hold" else 0,
               "prerequisite": "Newborn from a parent without another directed or natural variant"
               if key != "hold" else "Always available"}
-        for key, trait in c.VARIANTS.items() if key == "hold" or (eligible and world.variant_slots)
+        for key, trait in c.VARIANTS.items() if key == "hold" or (
+            eligible and world.variant_slots and (
+                world.founder_species != "amberleaf" or key in ("water_storage", "insulation")))
     }
 
 
@@ -75,21 +77,24 @@ def introduction_observation(world):
     choices = {}
     for key, profile in c.FOUNDER_SPECIES.items():
         resources = {food: census["biomass"][food] for food in profile.spec.diet if food in c.PATCHES}
+        moisture = [tile.moisture for tile in world.tiles if not tile.water and .34 <= tile.cover < .46] if (
+            profile.kind == "Producer") else []
+        availability = (sum(moisture)/len(moisture) if moisture else
+                        sum(amount/c.CARRYING_CAPACITIES[food] for food, amount in resources.items()))
         choices[key] = {
-            "label": profile.spec.name, "niche": profile.niche, "diet": profile.spec.diet,
+            "label": profile.spec.name, "class": profile.kind, "niche": profile.niche, "diet": profile.spec.diet,
             "speed": profile.spec.speed, "maintenance": profile.spec.maintenance,
             "food_biomass": resources,
-            "food_availability": round(sum(amount/c.CARRYING_CAPACITIES[food]
-                                            for food, amount in resources.items()), 3),
+            "resource_availability": round(availability, 3),
         }
     return {"phase": "choose_species", "year": world.tick//c.YEAR,
             "season": world.weather.season, "choices": choices}
 
 
 def habitat_choice(observation):
-    action = max(observation["choices"], key=lambda key: observation["choices"][key]["food_availability"])
+    action = max(observation["choices"], key=lambda key: observation["choices"][key]["resource_availability"])
     entry = observation["choices"][action]
-    return decision(action, f"{entry['label']} has the highest food biomass relative to its resource capacity.")
+    return decision(action, f"{entry['label']} has the strongest available resource supply.")
 
 
 def validate(raw, observation):

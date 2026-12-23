@@ -56,19 +56,30 @@ class FounderSpecies:
     cover: float
     litter_yield: float
     niche: str
+    kind: str
 
 
 FOUNDER_SPECIES = {
     "meadow_hare": FounderSpecies(
         Species("Meadow hare", "#ffd28c", FOUNDER_COUNT, 1.25, 122, 14, .031, .77, ("grass",)),
-        "forager", .30, .05, "Fast grass grazer. Feeds in clearings and shelters at their edges."),
+        "forager", .30, .05, "Fast grass grazer. Feeds in clearings and shelters at their edges.", "Small animal"),
     "bramble_boar": FounderSpecies(
         Species("Bramble boar", "#f0ae82", FOUNDER_COUNT, .93, 163, 22, .028, .83, ("thorn",)),
-        "boar", .54, .08, "Slow browser with a longer life. Settles among fruiting thornbushes."),
+        "boar", .54, .08, "Slow browser with a longer life. Settles among fruiting thornbushes.", "Large animal"),
     "lantern_slug": FounderSpecies(
         Species("Lantern slug", "#a8f4cc", FOUNDER_COUNT, .73, 137, 16, .025, .80, ("glowcap", "detritus")),
-        "slime", .75, .17, "Slow fungal feeder. Uses woodland litter and prefers dense cover."),
+        "slime", .75, .17, "Slow fungal feeder. Uses woodland litter and prefers dense cover.", "Small animal"),
+    "amberleaf": FounderSpecies(
+        Species("Amberleaf", "#f6bf68", FOUNDER_COUNT, 0., 224, 12, .015, .77),
+        "thorn", .41, 0., "Rooted wetland producer. Grows from moisture and light, and feeds local grazers.", "Producer"),
 }
+
+DISPLAY_SIZE = {"slime": .72, "beetle": .72, "boar": 1.18, "wolf": 1.12, "drake": 1.36,
+                "meadow_hare": .82, "lantern_slug": .68, "bramble_boar": 1.26}
+
+
+def is_patch(species, founder_species=None):
+    return species in PATCHES or species == FOUNDER and founder_species == "amberleaf"
 
 
 def species_spec(species, founder_species=None):

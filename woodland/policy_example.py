@@ -4,7 +4,7 @@
 def decide(observation):
     if observation.get("phase") == "choose_species":
         choices = observation["choices"]
-        action = max(choices, key=lambda key: choices[key]["food_availability"]/choices[key]["maintenance"])
+        action = max(choices, key=lambda key: choices[key]["resource_availability"]/choices[key]["maintenance"])
         return {"action": action, "justification": "Choose the strongest food supply relative to daily upkeep.",
                 "prediction": {"metric": "population", "direction": "up"}}
     if "evolution" in observation:

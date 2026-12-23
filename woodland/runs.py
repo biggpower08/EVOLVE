@@ -37,10 +37,11 @@ def frequency(counts):
 
 
 class Recorder:
-    def __init__(self, path, world, seed, strategy, stride=c.STEPS_PER_SEASON):
+    def __init__(self, path, world, seed, strategy, stride=c.STEPS_PER_SEASON, frame_resources=True):
         self.path = path
         self.world = world
         self.stride = stride
+        self.frame_resources = frame_resources
         self.strategy = strategy
         self.seed = seed
         self.started = perf_counter()
@@ -84,7 +85,8 @@ class Recorder:
     def frame(self, force=False):
         if self.last_frame == self.world.tick and not force:
             return
-        self.frames.write(json.dumps(self.world.frame(resources=bool(self.world.rules)), separators=(",", ":")) + "\n")
+        self.frames.write(json.dumps(self.world.frame(resources=bool(self.world.rules) and self.frame_resources),
+                                     separators=(",", ":")) + "\n")
         self.last_frame = self.world.tick
 
     def drain(self):
@@ -442,8 +444,8 @@ def recorded_human(path):
     return summary, decide
 
 
-def native_start(seed, preset, out, progress=None):
-    world = World(seed)
+def native_start(seed, preset, out, progress=None, ecology=c.DEFAULT_ECOLOGY):
+    world = World(seed, ecology)
     with Recorder(out, world, seed, "warmup") as recorder:
         simulate(recorder, preset.warmup, progress, stop_on_native_loss=preset.scored)
     interruptions = [f"{species}: irreversible native loss at tick {loss['tick']} ({loss['last_cause']})"

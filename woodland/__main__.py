@@ -48,10 +48,6 @@ def parser():
     menu = sub.add_parser("menu", help="open the desktop main menu")
     menu.add_argument("--assets", type=Path)
     menu.add_argument("--screenshot", type=Path)
-    library = sub.add_parser("strategy-library", help="browse tournament decisions and detailed animal replays")
-    library.add_argument("path", type=Path, nargs="?", help="tournament folder, defaults to the latest exported report")
-    library.add_argument("--assets", type=Path)
-    library.add_argument("--screenshot", type=Path)
     run = sub.add_parser("run", help="record a headless native ecosystem")
     run.add_argument("--seed", type=int, help="reuse a world seed (default: generate one)")
     run.add_argument("--years", type=positive, default=10)
@@ -70,6 +66,7 @@ def parser():
     live_arguments(experiment)
     experiment.set_defaults(controller="heuristic", automatic=True)
     experiment.add_argument("--headless", action="store_true", help="record an offline automated experiment without a window")
+    experiment.add_argument("--regional", action="store_true", help="record a 160×112 spectator experiment")
     sandbox = sub.add_parser("sandbox", help="edit and save an unrestricted, unscored woodland")
     live_arguments(sandbox)
     sandbox.add_argument("--introduce", action="store_true", help="introduce the population immediately")
@@ -167,7 +164,7 @@ def choose_seed():
     return SystemRandom().randrange(1 << 32)
 
 
-def run_live(args, output):
+def run_live(args, output, progress=None):
     from .art import DEFAULT_ATLAS
     from .sandbox import Sandbox, sandbox_world
     from .viewer import play
@@ -175,15 +172,19 @@ def run_live(args, output):
     preset = c.Preset(preset.warmup, args.interval or preset.interval, args.decisions or preset.decisions, False)
     if not 0 <= args.budget <= 100:
         raise ValueError("Evolutionary budget must be between 0 and 100")
+    regional = getattr(args, "regional", False)
     headless = getattr(args, "headless", False)
-    if headless and (args.controller in ("human", "gemini") or args.screenshot):
-        raise ValueError("Headless experiments require an offline automated controller and produce a recording")
+    if (headless or regional) and (args.controller in ("human", "gemini") or args.screenshot):
+        raise ValueError("Recorded experiments require an offline automated controller")
     adapters = setup_adapters(args, [args.controller]) if args.controller != "human" else {}
     assets = args.assets or DEFAULT_ATLAS
     if args.command != "sandbox":
         print(f"  Native warm-up | {preset.warmup} years")
-        if args.screenshot or headless:
-            world, warmup, failures = native_start(args.seed, preset, output / "warmup")
+        if args.screenshot or headless or regional:
+            total = c.YEAR*(preset.warmup+preset.interval*preset.decisions)
+            ecology = c.REGIONAL_ECOLOGY if regional else c.DEFAULT_ECOLOGY
+            warmup_progress = (lambda tick, _: progress(tick, total)) if progress else None
+            world, warmup, failures = native_start(args.seed, preset, output / "warmup", warmup_progress, ecology)
         else:
             from .desktop import warmup_window
             result = warmup_window(args.seed, preset, output / "warmup", assets)
@@ -210,23 +211,34 @@ def run_live(args, output):
         print(f"  Opening choice | {args.controller} chose {label} | {selection['justification']}")
         state = world.snapshot()
         arm_name = "experiment-passive" if args.controller == "passive" else args.controller
+        recording = output / ("observation" if regional else arm_name)
         with ExitStack() as stack:
-            sessions = [Session(stack.enter_context(Recorder(output / arm, World.restore(state), args.seed, arm)),
-                                preset, warmup) for arm in (arm_name, "passive")]
+            sessions = []
+            for arm, path in ((arm_name, recording), ("passive", output / "passive")):
+                recorder = Recorder(path, World.restore(state), args.seed, arm,
+                                    stride=1 if regional and arm == arm_name else c.STEPS_PER_SEASON,
+                                    frame_resources=not regional)
+                sessions.append(Session(stack.enter_context(recorder), preset, warmup))
             for session in sessions:
                 recorder = session.recorder
                 cumulative = recorder.cost(telemetry) if recorder.strategy == arm_name else None
                 recorder.event("species_choice", choice=selection, observation=observation,
                                telemetry=telemetry, cumulative=cumulative, matched=recorder.strategy != arm_name)
-            if headless:
+            if headless or regional:
                 session, passive = sessions
                 while not session.finished:
                     if session.waiting:
                         session.auto(args.controller, adapters.get(args.controller))
                     session.advance(passive)
-                return
-            return play(*sessions, args.seed, assets, args.controller, adapters, args.automatic, args.screenshot,
-                        opening={"kind": "species_choice", "choice": selection})
+                    if progress:
+                        progress(session.world.tick, total)
+            else:
+                return play(*sessions, args.seed, assets, args.controller, adapters, args.automatic, args.screenshot,
+                            opening={"kind": "species_choice", "choice": selection})
+        if regional and not headless:
+            from .viewer import replay
+            replay(recording, assets=assets)
+        return recording
     resume, seed, path = args.resume, args.seed, output
     while True:
         checkpoint = json.loads(resume.read_text(encoding="utf-8")) if resume else None
@@ -277,15 +289,6 @@ def main(argv=None):
         elif args.command == "menu":
             from .desktop import menu
             menu(getattr(args, "assets", None), getattr(args, "screenshot", None))
-        elif args.command == "strategy-library":
-            from .library import strategy_library
-            path = args.path
-            if path is None:
-                reports = list(Path("runs").glob("*/report.html"))
-                if not reports:
-                    raise ValueError("Export a completed tournament with tournament-report first")
-                path = max(reports, key=lambda file: file.stat().st_mtime).parent
-            strategy_library(path, args.assets, args.screenshot)
         elif args.command == "comparison":
             from .desktop import comparison
             comparison(args.path, args.assets, args.screenshot)

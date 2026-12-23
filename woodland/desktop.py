@@ -1,39 +1,22 @@
 """Desktop entry points and read-only comparison reports."""
 
 from bisect import bisect_right
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import CancelledError, ThreadPoolExecutor
 import csv
 from dataclasses import asdict
 from datetime import datetime
 import json
 from pathlib import Path
+from queue import Empty, SimpleQueue
+from threading import Event
 
 import pygame as pg
 
 from . import config as c
 from .art import DEFAULT_ATLAS, CELL
 from .engine import World
-from .policy import PROGRAMS, Gemini, mock_transport
-from .runs import compare, native_start
-from .viewer import BG, GOLD, INK, LINE, MOSS, MUTED, PANEL, SIZE, FrameArchive, Viewer
-
-MENU = (
-    ("Sandbox", "Generate, introduce, edit and save the woodland", "sandbox"),
-    ("Human Experiment", "Make directed choices against a matched passive arm", "play"),
-    ("Automated Experiment", "Watch one program make and explain its choices", "experiment"),
-    ("Strategy Library", "Browse tournament strategies, decisions and animal replays", "strategy-library"),
-    ("Strategy Comparison", "Inspect matched runs, predictions and costs", "comparison"),
-    ("Saved Replays", "Return to an earlier census or explore a lineage", "replay"),
-    ("Settings", "Configure the local sprite atlas and review shortcuts", "settings"),
-)
-FIELDS = (
-    ("seed", "World seed", ""),
-    ("founders", "Starting newcomers", str(c.FOUNDER_COUNT)),
-    ("interval", "Years between decisions", "1"),
-    ("decisions", "Number of decisions", "3"),
-    ("budget", "Newborn slots per decision", str(c.VARIANT_SLOTS)),
-)
-
+from .runs import native_start
+from .viewer import BG, GOLD, INK, LINE, MOSS, MUTED, PANEL, FrameArchive, Viewer
 
 def desktop_surface(assets):
     world = World(42)
@@ -47,11 +30,8 @@ def header(viewer, title, subtitle):
     pg.draw.line(viewer.screen, LINE, (45, 132), (1299, 132))
 
 
-def listing(kind, root=Path("runs")):
-    if kind == "comparison":
-        return sorted({path.parent for path in root.rglob("results.csv") if (path.parent / "ranking.json").is_file()},
-                      key=lambda path: path.stat().st_mtime, reverse=True)
-    return sorted((path.parent for path in root.rglob("summary.json")
+def saved_observations(root=Path("runs")):
+    return sorted((path.parent for path in root.rglob("observation/summary.json")
                    if (path.parent / "frames.jsonl.gz").is_file()),
                   key=lambda path: path.stat().st_mtime, reverse=True)
 
@@ -117,211 +97,125 @@ def species_window(observation, assets):
 
 
 def menu(assets=None, screenshot=None):
-    from .__main__ import main
+    from .__main__ import choose_seed, parser, run_live
+    from .viewer import replay
+
     atlas = assets or DEFAULT_ATLAS
-    page, output, error = "menu", None, ""
-    fields = {key: default for key, _, default in FIELDS}
-    fields.update(policy="", atlas=str(atlas))
-    focus, controller, live = "seed", 0, False
-    choices = (*PROGRAMS, "python", "gemini")
-    browser_index = 0
-    job, executor = None, None
-    files = []
-    try:
-        while True:
+    page, error, offset = "menu", "", 0
+    job = None
+    cancel = Event()
+    updates = SimpleQueue()
+
+    def progress(tick, total):
+        if cancel.is_set():
+            raise CancelledError()
+        updates.put((tick, total))
+
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        try:
             view, scenery = desktop_surface(atlas)
-            pg.key.start_text_input()
             frame = scenery.frame()
-            view.hud = True
             clock = pg.time.Clock()
-            recreate = False
-            while not recreate:
-                view.animation += 1
+            reached, total = 0, 1
+            files = []
+            while True:
                 buttons = {}
-                if page == "menu":
-                    header(view, "Woodland Lab", "Evolution experiments in a living fantasy woodland")
-                    art = view.landscape.start(frame, view.animation)
-                    art_width = 632
-                    art_size = (art_width, round(art_width*art.get_height()/art.get_width()))
-                    view.screen.blit(pg.transform.scale(art, art_size), (660, 177))
-                    pg.draw.rect(view.screen, LINE, (659, 176, art_size[0]+2, art_size[1]+2), 1)
-                    view.text("FIELD MAP · SEED 42", 661, 641, MOSS, view.small)
-                    for index, (name, description, key) in enumerate(MENU):
-                        rect = pg.Rect(45, 176+index*96, 568, 76)
-                        buttons[key] = rect
-                        pg.draw.rect(view.screen, PANEL, rect, border_radius=7)
-                        pg.draw.rect(view.screen, LINE, rect, 1, border_radius=7)
-                        view.text(name, rect.x+19, rect.y+10, font=view.section)
-                        view.text(description, rect.x+20, rect.y+47, MUTED, view.small)
-                    view.text("CC0 field sprites by Kenney", 662, 667, MUTED, view.small)
-                else:
-                    title, description, _ = next(item for item in MENU if item[2] == page)
-                    header(view, title, description)
-                    buttons["back"] = pg.Rect(45, 788, 136, 34)
-                    view.button(buttons["back"], "Back to menu")
-                    if page in ("sandbox", "play", "experiment"):
-                        for index, (key, label, _) in enumerate(FIELDS):
-                            y = 181+index*67
-                            view.text(label, 51, y, INK, view.font)
-                            buttons[key] = pg.Rect(342, y-5, 324, 36)
-                            view.button(buttons[key], fields[key] or "Generate a new seed", focus == key)
-                        allowed = choices if page != "play" else ("human",)
-                        name = allowed[controller % len(allowed)]
-                        view.text("Controller", 51, 518)
-                        buttons["controller"] = pg.Rect(342, 512, 324, 36)
-                        view.button(buttons["controller"], PROGRAMS[name].name if name in PROGRAMS else name.title(), True)
-                        if name == "python":
-                            view.text("Trusted Python policy", 51, 583)
-                            buttons["policy"] = pg.Rect(342, 574, 574, 36)
-                            view.button(buttons["policy"], fields["policy"] or "Path to a .py file", focus == "policy")
-                        if name == "gemini":
-                            view.text("Uses credentials from your local environment", 51, 583)
-                            buttons["live"] = pg.Rect(451, 574, 270, 36)
-                            view.button(buttons["live"], "Live requests allowed" if live else "Allow billed Gemini calls", live)
-                        if page == "sandbox":
-                            buttons["load"] = pg.Rect(343, 575, 322, 34) if name not in ("python", "gemini") else pg.Rect(743, 631, 300, 34)
-                            view.button(buttons["load"], "Load a saved sandbox checkpoint")
-                        buttons["launch"] = pg.Rect(51, 667, 172, 40)
-                        view.button(buttons["launch"], "Open woodland", True)
-                        view.lines("These controls create an unscored run. Standard comparisons use the locked protocol.",
-                                   741, 182, 64, MUTED, 3)
-                    elif page in ("replay", "comparison"):
-                        if page == "comparison":
-                            buttons["quick"] = pg.Rect(45, 163, 244, 33)
-                            view.button(buttons["quick"], "Run offline smoke comparison", not job)
-                            view.text("Standard scoring uses the locked 50-year warm-up and century decisions.",
-                                      310, 172, MUTED, view.small)
-                        top = 222 if page == "comparison" else 173
-                        for i, path in enumerate(files[browser_index:browser_index+11]):
-                            key = f"file-{i}"
-                            buttons[key] = pg.Rect(46, top+i*49, 1251, 39)
-                            view.button(buttons[key], str(path), i == 0)
-                        if not files:
-                            view.text("No saved runs in the runs directory.", 51, top+11, MUTED)
-                    elif page == "settings":
-                        view.text("Sprite manifest", 51, 182, font=view.section)
-                        buttons["atlas"] = pg.Rect(51, 233, 1040, 36)
-                        visible = fields["atlas"][-122:]
-                        view.button(buttons["atlas"], visible or "Use bundled Kenney sprites", focus == "atlas")
-                        buttons["apply"] = pg.Rect(51, 295, 184, 35)
-                        view.button(buttons["apply"], "Apply local atlas", True)
-                        view.text("Space pause   ·   Right single step   ·   Home fit world   ·   F11 fullscreen",
-                                  51, 377, MUTED)
-                        view.text("F follow   ·   N find newcomer   ·   I inspector   ·   O overlay   ·   H hide chrome",
-                                  51, 408, MUTED)
-                        view.text("Sandbox: E or F2 tools   ·   S save   ·   T next decision", 51, 440, MUTED)
-                        view.text("Worlds, samples and model logs stay in the local runs directory.", 51, 491, MUTED)
-                if job and job.done():
+                if job:
                     try:
-                        job.result()
-                        files = listing("comparison")
-                        error = "Offline comparison saved."
-                    except (ValueError, OSError) as exc:
-                        error = str(exc)
-                    job = None
-                if error or job:
-                    view.lines(error if error else "Running the offline smoke comparison…", 312, 788,
-                               117, GOLD, maximum=2)
+                        while True:
+                            reached, total = updates.get_nowait()
+                    except Empty:
+                        pass
+                    if job.done():
+                        try:
+                            recording = job.result()
+                        except CancelledError:
+                            error = "Preparation canceled."
+                        except (ValueError, OSError) as exc:
+                            error = str(exc)
+                        else:
+                            replay(recording, assets=atlas)
+                            view, _ = desktop_surface(atlas)
+                        job = None
+                if page == "menu":
+                    header(view, "Woodland Lab", "Observe an evolving woodland")
+                    art = view.landscape.start(frame, view.animation)
+                    art = pg.transform.scale(art, (632, 442))
+                    view.screen.blit(art, (660, 177))
+                    pg.draw.rect(view.screen, LINE, (659, 176, 634, 444), 1)
+                    if job:
+                        view.text("Preparing a 160 × 112 woodland", 49, 183, font=view.section)
+                        bar = pg.Rect(49, 242, 550, 14)
+                        pg.draw.rect(view.screen, PANEL, bar, border_radius=6)
+                        pg.draw.rect(view.screen, MOSS, (bar.x, bar.y, round(bar.w*reached/total), bar.h),
+                                     border_radius=6)
+                        view.text(f"{reached/total:.0%}   ·   Esc cancels", 49, 273, MUTED, view.small)
+                    else:
+                        buttons["watch"] = pg.Rect(45, 177, 566, 61)
+                        buttons["saved"] = pg.Rect(45, 255, 566, 61)
+                        view.button(buttons["watch"], "Watch a new woodland", True)
+                        view.button(buttons["saved"], "Saved observations")
+                else:
+                    header(view, "Saved observations", "Choose a recording to watch")
+                    for i, path in enumerate(files[offset:offset+11]):
+                        stamp = path.parent.name.removeprefix("observation-")
+                        key = str(i)
+                        buttons[key] = pg.Rect(45, 170+i*49, 1253, 39)
+                        view.button(buttons[key], f"Woodland · {stamp}")
+                    if not files:
+                        view.text("No completed observations yet.", 48, 179, MUTED)
+                    buttons["back"] = pg.Rect(45, 787, 136, 34)
+                    view.button(buttons["back"], "Back to menu")
+                if error:
+                    view.lines(error, 48, 748, 85, GOLD)
+                view.animation += 1
                 view.present()
-                if screenshot is not None:
+                if screenshot:
                     pg.image.save(view.screen, str(screenshot))
                     return
                 for event in pg.event.get():
-                    if event.type == pg.QUIT or event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE and page == "menu":
+                    if event.type == pg.QUIT:
                         return
-                    key = None
-                    editable = ({"atlas"} if page == "settings" else
-                                set(fields) - {"atlas"} if page in ("play", "experiment", "sandbox") else set())
-                    if event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
-                        point = view.logical_point(event.pos)
-                        key = next((name for name, rect in buttons.items() if rect.collidepoint(point)), None)
-                    elif event.type == pg.MOUSEWHEEL and page in ("comparison", "replay"):
-                        browser_index = max(0, min(max(0, len(files)-11), browser_index-event.y))
-                    elif event.type == pg.TEXTINPUT and focus in editable:
-                        fields[focus] = (fields[focus]+event.text)[:240]
-                    elif event.type == pg.KEYDOWN:
-                        if event.key == pg.K_ESCAPE:
-                            key = "back"
-                        elif event.key == pg.K_BACKSPACE and focus in editable:
-                            fields[focus] = fields[focus][:-1]
-                        elif event.key == pg.K_RETURN and "launch" in buttons:
-                            key = "launch"
-                    if key is None:
-                        continue
-                    if page == "menu":
-                        if key == "strategy-library":
-                            output = [key, "--assets", str(atlas)]
-                            recreate = True
+                    if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
+                        if job:
+                            cancel.set()
+                        elif page != "menu":
+                            page = "menu"
                         else:
-                            page, browser_index, controller = key, 0, 1 if key == "experiment" else 0
-                            focus = "atlas" if page == "settings" else "seed"
-                            files = listing(page) if page in ("comparison", "replay") else []
-                            output = None
-                            error = ""
+                            return
+                    if event.type == pg.MOUSEWHEEL and page == "saved":
+                        offset = max(0, min(max(0, len(files)-11), offset-event.y))
+                    if event.type != pg.MOUSEBUTTONDOWN or event.button != 1:
+                        continue
+                    point = view.logical_point(event.pos)
+                    key = next((name for name, rect in buttons.items() if rect.collidepoint(point)), None)
+                    if key == "watch":
+                        error = ""
+                        cancel.clear()
+                        reached, total = 0, 1
+                        seed = choose_seed()
+                        controller = ("random", "heuristic", "mock")[seed % 3]
+                        args = parser().parse_args(["experiment", "--regional", "--headless", "--seed", str(seed),
+                                                   "--interval", "1", "--decisions", "2", "--controller", controller])
+                        path = Path("runs") / datetime.now().strftime("observation-%Y%m%d-%H%M%S-%f")
+                        job = worker.submit(run_live, args, path, progress)
+                    elif key == "saved":
+                        files = saved_observations()
+                        page, offset, error = "saved", 0, ""
                     elif key == "back":
                         page, error = "menu", ""
-                    elif key in editable:
-                        focus = key
-                    elif key == "controller":
-                        controller += 1
-                    elif key == "live":
-                        live = not live
-                    elif key == "apply":
-                        candidate = Path(fields["atlas"]) if fields["atlas"] else DEFAULT_ATLAS
+                    elif key is not None:
                         try:
-                            from .art import Assets
-                            Assets(candidate)
-                            atlas, recreate, error = candidate, True, "Sprite manifest loaded."
-                        except (ValueError, OSError, KeyError, pg.error) as exc:
+                            replay(files[offset+int(key)], assets=atlas)
+                        except (ValueError, OSError) as exc:
                             error = str(exc)
-                    elif key == "quick" and job is None:
-                        output = Path("runs") / datetime.now().strftime("menu-compare-%Y%m%d-%H%M%S-%f")
-                        if executor is None:
-                            executor = ThreadPoolExecutor(max_workers=1)
-                        short = c.Preset(2, 1, 2, False)
-                        job = executor.submit(compare, [42], ["passive", "heuristic", "mock"], short, output,
-                                              {"mock": Gemini("synthetic", transport=mock_transport)})
-                        error = ""
-                    elif key == "load":
-                        checkpoints = sorted(Path("runs").rglob("sandbox.json"), key=lambda p: p.stat().st_mtime)
-                        if checkpoints:
-                            output = ["sandbox", "--resume", str(checkpoints[-1]), "--assets", str(atlas)]
-                            recreate = True
-                        else:
-                            error = "No saved sandbox checkpoints."
-                    elif key == "launch":
-                        allowed = choices if page != "play" else ("human",)
-                        name = allowed[controller % len(allowed)]
-                        output = [page, "--controller", name, "--assets", str(atlas)]
-                        for field, _, _ in FIELDS:
-                            if fields[field]:
-                                output.extend(("--"+field, fields[field]))
-                        if name == "python" and fields["policy"]:
-                            output.extend(("--policy", fields["policy"]))
-                        if name == "gemini" and live:
-                            output.append("--allow-live")
-                        recreate = True
-                    elif key.startswith("file-"):
-                        path = files[browser_index+int(key.partition("-")[2])]
-                        output = [page, str(path), "--assets", str(atlas)]
-                        recreate = True
-                    if recreate:
+                        view, _ = desktop_surface(atlas)
                         break
                 clock.tick(30)
-            if isinstance(output, list):
-                pg.display.quit()
-                pg.font.quit()
-                try:
-                    main(output)
-                    error = ""
-                except SystemExit as exc:
-                    error = f"Could not open that run (exit {exc.code}). Details are in the terminal."
-                output = None
-    finally:
-        if executor:
-            executor.shutdown(wait=False, cancel_futures=True)
-        pg.display.quit()
-        pg.font.quit()
+        finally:
+            cancel.set()
+            pg.display.quit()
+            pg.font.quit()
 
 
 def read_years(path):
