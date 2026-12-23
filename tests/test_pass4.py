@@ -175,7 +175,7 @@ def test_opening_species_choice_changes_habitat_and_behavior(tmp_path):
     assert choice["action"] in c.FOUNDER_SPECIES and telemetry["api_calls"] == 0 and telemetry["error"] is None
 
 
-@pytest.mark.parametrize(("ecology", "biomes"), ((c.REGIONAL_ECOLOGY, False), (c.SPARSE_BIOME_ECOLOGY, True)))
+@pytest.mark.parametrize(("ecology", "biomes"), ((c.REGIONAL_ECOLOGY, False), (c.SPECTATOR_ECOLOGY, True)))
 def test_regional_world_retains_its_habitats_in_a_snapshot(tmp_path, ecology, biomes):
     world = World(42, ecology)
     assert (world.width, world.height) == (160, 112)
@@ -187,7 +187,7 @@ def test_regional_world_retains_its_habitats_in_a_snapshot(tmp_path, ecology, bi
     if biomes:
         population = world.census()["population"]
         assert population["grass"] == c.SPECIES["grass"].initial
-        assert population["boar"] == round(1.5*c.SPECIES["boar"].initial)
+        assert population["boar"] == round(1.15*c.SPECIES["boar"].initial)
     path = tmp_path / "regional"
     with Recorder(path, world, 42, "native") as recorder:
         for _ in range(c.STEPS_PER_SEASON+1 if biomes else 4):

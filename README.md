@@ -18,7 +18,7 @@ $py = ".\.venv\Scripts\python.exe"
 
 Choose **Watch a new woodland** to record and replay an offline experiment on a fresh **160×112** map. **Saved observations** reopens completed regional recordings. The seed changes where forest, desert, and snowfield appear, and a meandering river connects different map edges. Wetlands follow the banks, with shallow crossings for animals. New spectator runs have fixed weather. Travelers slow in the snowfield and the desert stays drier than the riverbanks.
 
-New spectator runs start with fewer native animals and 18 introduced founders by default. The animal carrying capacity is lower, and small species draw at a smaller scale. Vegetation retains its existing capacity.
+New spectator runs start with fewer native animals and 14 introduced founders by default. Animal carrying capacity is lower, and larger on-screen sprites make individual animals easier to see. Species retain distinct relative sizes, and vegetation keeps its existing capacity.
 
 ### Watch a recording
 

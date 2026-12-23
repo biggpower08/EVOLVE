@@ -379,14 +379,13 @@ class Viewer:
             size_factor = c.DISPLAY_SIZE.get(species, 1.)
             if species == c.FOUNDER and founder_key:
                 size_factor = c.DISPLAY_SIZE.get(founder_key, 1.)
-            minimum = size_factor*1.12 if self.spectator else .54
-            sprite_zoom = max(minimum, scale*1.28*size_factor) if animal else scale
-            if animal and self.spectator and size_factor < 1.:
-                sprite_zoom *= .85
+            minimum = size_factor*1.45 if self.spectator else .54
+            growth = 1.55 if self.spectator else 1.28
+            sprite_zoom = max(minimum, scale*growth*size_factor) if animal else scale
             if chosen and animal:
-                sprite_zoom = max(1.20*min(1., size_factor), sprite_zoom)
+                sprite_zoom = max(1.20*min(1., size_factor), sprite_zoom*1.10 if self.spectator else sprite_zoom)
             elif species == self.legend_species and scale < .85:
-                sprite_zoom = max(1.35*min(1., size_factor), sprite_zoom)
+                sprite_zoom *= 1.12
             sprite, bob = self.assets.creature(entity, self.animation, left, sprite_zoom,
                                                founder_art if species == c.FOUNDER else None,
                                                moving=abs(dx)+abs(dy) > .03)
