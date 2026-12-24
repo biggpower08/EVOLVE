@@ -4,7 +4,6 @@ from bisect import bisect_right
 from concurrent.futures import CancelledError, ThreadPoolExecutor
 import csv
 from dataclasses import asdict
-from datetime import datetime
 import json
 from pathlib import Path
 from queue import Empty, SimpleQueue
@@ -16,7 +15,7 @@ from . import config as c
 from .art import DEFAULT_ATLAS, CELL
 from .engine import World
 from .runs import native_start
-from .viewer import BG, GOLD, INK, LINE, MOSS, MUTED, PANEL, FrameArchive, Viewer
+from .viewer import BG, GOLD, INK, LINE, MOSS, MUTED, PANEL, FrameArchive, Viewer, watch_field
 
 def desktop_surface(assets):
     world = World(42)
@@ -28,12 +27,6 @@ def header(viewer, title, subtitle):
     viewer.text(title, 44, 35, font=viewer.title)
     viewer.text(subtitle, 47, 94, MUTED, viewer.font)
     pg.draw.line(viewer.screen, LINE, (45, 132), (1299, 132))
-
-
-def saved_observations(root=Path("runs")):
-    return sorted((path.parent for path in root.rglob("observation/summary.json")
-                   if (path.parent / "frames.jsonl.gz").is_file()),
-                  key=lambda path: path.stat().st_mtime, reverse=True)
 
 
 def warmup_window(seed, preset, out, assets):
@@ -96,15 +89,42 @@ def species_window(observation, assets):
         pg.font.quit()
 
 
+def prepare_field(seed, progress):
+    world = World(seed, c.FIELD_ECOLOGY)
+    terrain = [asdict(tile) for tile in world.tiles]
+    frames, events = [world.frame()], []
+    ticks = 2*c.YEAR
+    for tick in range(1, ticks+1):
+        progress(tick-1, ticks)
+        world.step()
+        frames.append(world.frame())
+        events.extend(world.events)
+        world.events.clear()
+    return terrain, seed, frames, events
+
+
 def menu(assets=None, screenshot=None):
-    from .__main__ import choose_seed, parser, run_live
-    from .viewer import replay
+    from .__main__ import choose_seed
 
     atlas = assets or DEFAULT_ATLAS
-    page, error, offset = "menu", "", 0
-    job = None
     cancel = Event()
     updates = SimpleQueue()
+    scenery = World(42, c.FIELD_ECOLOGY)
+    terrain = [asdict(tile) for tile in scenery.tiles]
+    frame = scenery.frame()
+    forest = ((x, y) for x, y in scenery.land if scenery.tile(x, y).cover >= .72)
+    overlook = min(forest, key=lambda p: (p[0]-scenery.width*.65)**2+(p[1]-scenery.height*.35)**2)
+    start = pg.Rect(70, 420, 308, 61)
+
+    def open_menu():
+        view = Viewer(terrain, 42, atlas, ecology=c.FIELD_ECOLOGY)
+        view.spectator = True
+        view.hud = view.show_status_bars = False
+        view.camera.scale = 1.6
+        view.camera.center.update(overlook[0]*CELL, overlook[1]*CELL)
+        view.draw_map(frame)
+        preview = pg.transform.scale(view.screen.subsurface(view.map_rect()), (784, 550))
+        return view, preview
 
     def progress(tick, total):
         if cancel.is_set():
@@ -113,13 +133,11 @@ def menu(assets=None, screenshot=None):
 
     with ThreadPoolExecutor(max_workers=1) as worker:
         try:
-            view, scenery = desktop_surface(atlas)
-            frame = scenery.frame()
+            view, preview = open_menu()
             clock = pg.time.Clock()
+            job, error = None, ""
             reached, total = 0, 1
-            files = []
             while True:
-                buttons = {}
                 if job:
                     try:
                         while True:
@@ -128,47 +146,34 @@ def menu(assets=None, screenshot=None):
                         pass
                     if job.done():
                         try:
-                            recording = job.result()
+                            if watch_field(*job.result(), assets=atlas) == "quit":
+                                return
                         except CancelledError:
-                            error = "Preparation canceled."
-                        except (ValueError, OSError) as exc:
+                            pass
+                        except (OSError, ValueError) as exc:
                             error = str(exc)
                         else:
-                            replay(recording, assets=atlas)
-                            view, _ = desktop_surface(atlas)
+                            view, preview = open_menu()
                         job = None
-                if page == "menu":
-                    header(view, "Woodland Lab", "Observe an evolving woodland")
-                    art = view.landscape.start(frame, view.animation)
-                    art = pg.transform.scale(art, (632, 442))
-                    view.screen.blit(art, (660, 177))
-                    pg.draw.rect(view.screen, LINE, (659, 176, 634, 444), 1)
-                    if job:
-                        view.text("Preparing a 160 × 112 woodland", 49, 183, font=view.section)
-                        bar = pg.Rect(49, 242, 550, 14)
-                        pg.draw.rect(view.screen, PANEL, bar, border_radius=6)
-                        pg.draw.rect(view.screen, MOSS, (bar.x, bar.y, round(bar.w*reached/total), bar.h),
-                                     border_radius=6)
-                        view.text(f"{reached/total:.0%}   ·   Esc cancels", 49, 273, MUTED, view.small)
-                    else:
-                        buttons["watch"] = pg.Rect(45, 177, 566, 61)
-                        buttons["saved"] = pg.Rect(45, 255, 566, 61)
-                        view.button(buttons["watch"], "Watch a new woodland", True)
-                        view.button(buttons["saved"], "Saved observations")
+                view.screen.fill("#121e17")
+                pg.draw.rect(view.screen, "#283a2a", (489, 146, 789, 555), border_radius=4)
+                view.screen.blit(preview, (491, 148))
+                pg.draw.line(view.screen, LINE, (70, 252), (378, 252))
+                view.text("Woodland Lab", 67, 279, INK, view.title)
+                view.text("Watch a living woodland.", 70, 353, MUTED, view.font)
+                if job:
+                    view.text("Growing the woodland", start.x, start.y, INK, view.section)
+                    bar = pg.Rect(start.x, start.y+46, start.w, 5)
+                    pg.draw.rect(view.screen, PANEL, bar, border_radius=3)
+                    pg.draw.rect(view.screen, MOSS, (bar.x, bar.y, round(bar.w*reached/total), bar.h),
+                                 border_radius=3)
                 else:
-                    header(view, "Saved observations", "Choose a recording to watch")
-                    for i, path in enumerate(files[offset:offset+11]):
-                        stamp = path.parent.name.removeprefix("observation-")
-                        key = str(i)
-                        buttons[key] = pg.Rect(45, 170+i*49, 1253, 39)
-                        view.button(buttons[key], f"Woodland · {stamp}")
-                    if not files:
-                        view.text("No completed observations yet.", 48, 179, MUTED)
-                    buttons["back"] = pg.Rect(45, 787, 136, 34)
-                    view.button(buttons["back"], "Back to menu")
+                    hovered = start.collidepoint(view.logical_point(pg.mouse.get_pos()))
+                    pg.draw.rect(view.screen, "#3b623f" if hovered else "#2e5035", start, border_radius=8)
+                    label = view.section.render("Start woodland", True, INK)
+                    view.screen.blit(label, label.get_rect(center=start.center))
                 if error:
-                    view.lines(error, 48, 748, 85, GOLD)
-                view.animation += 1
+                    view.lines(error, 70, 536, 39, GOLD, 3)
                 view.present()
                 if screenshot:
                     pg.image.save(view.screen, str(screenshot))
@@ -179,37 +184,17 @@ def menu(assets=None, screenshot=None):
                     if event.type == pg.KEYDOWN and event.key == pg.K_ESCAPE:
                         if job:
                             cancel.set()
-                        elif page != "menu":
-                            page = "menu"
                         else:
                             return
-                    if event.type == pg.MOUSEWHEEL and page == "saved":
-                        offset = max(0, min(max(0, len(files)-11), offset-event.y))
-                    if event.type != pg.MOUSEBUTTONDOWN or event.button != 1:
-                        continue
-                    point = view.logical_point(event.pos)
-                    key = next((name for name, rect in buttons.items() if rect.collidepoint(point)), None)
-                    if key == "watch":
+                    if job is None and (
+                            (event.type == pg.KEYDOWN and event.key == pg.K_RETURN)
+                            or (event.type == pg.MOUSEBUTTONDOWN and event.button == 1
+                                and start.collidepoint(view.logical_point(event.pos)))):
                         error = ""
                         cancel.clear()
                         reached, total = 0, 1
                         seed = choose_seed()
-                        args = parser().parse_args(["experiment", "--regional", "--headless", "--seed", str(seed),
-                                                   "--interval", "1", "--decisions", "2"])
-                        path = Path("runs") / datetime.now().strftime("observation-%Y%m%d-%H%M%S-%f")
-                        job = worker.submit(run_live, args, path, progress)
-                    elif key == "saved":
-                        files = saved_observations()
-                        page, offset, error = "saved", 0, ""
-                    elif key == "back":
-                        page, error = "menu", ""
-                    elif key is not None:
-                        try:
-                            replay(files[offset+int(key)], assets=atlas)
-                        except (ValueError, OSError) as exc:
-                            error = str(exc)
-                        view, _ = desktop_surface(atlas)
-                        break
+                        job = worker.submit(prepare_field, seed, progress)
                 clock.tick(30)
         finally:
             cancel.set()

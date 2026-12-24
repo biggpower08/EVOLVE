@@ -186,6 +186,8 @@ def plant_step(world, plant, occupied, counts):
         water = min(1., water*1.24)
     capacity = .51 + .49*min(1., water*1.36)
     growth = .28*plant.energy*(1.-plant.energy/capacity)*plant.genes[5]
+    if world.ecology == c.FIELD_ECOLOGY and species in ("grass", "glowcap"):
+        growth *= c.ability_strength(species, world.ecology)
     if species == c.FOUNDER and world.snow_at(plant.x, plant.y):
         growth *= .84 if plant.variant == "insulation" else .64
     if species == "glowcap" and growth > 0:
@@ -233,7 +235,7 @@ def select_contact(world, animal, near, counts, previous_target=None):
     tracking = world.ecology in c.TRACKING_ECOLOGIES
     refuges = world.ecology in c.REFUGE_ECOLOGIES
     hunting = world.ecology in c.HUNTING_ECOLOGIES
-    burrows = world.ecology == c.BURROW_ECOLOGY
+    burrows = world.ecology in c.BURROW_ECOLOGIES
     choose_land_food = tracking and species == "boar" or refuges and species == "beetle"
     patches, prey, threats = PATCH_DIETS[species], HUNTER_DIETS[species], DANGERS[species]
     if hunting and species == "drake" and animal.energy < .52:
@@ -354,7 +356,7 @@ def animal_step(world, animal, near, counts, occupied):
     tracking = world.ecology in c.TRACKING_ECOLOGIES
     refuges = world.ecology in c.REFUGE_ECOLOGIES
     hunting = world.ecology in c.HUNTING_ECOLOGIES
-    burrows = world.ecology == c.BURROW_ECOLOGY
+    burrows = world.ecology in c.BURROW_ECOLOGIES
     shelter_forager = refuges and species == "beetle"
     upkeep_scale = (world.rules.predator_upkeep if food_web else .54) if predator else .58
     upkeep = spec.maintenance*animal.genes[1]*effects.upkeep*upkeep_scale
@@ -533,7 +535,8 @@ def animal_step(world, animal, near, counts, occupied):
         return
     if animal.health < .95 and animal.energy > .39:
         animal.action = "HEAL" if species == "slime" else "REST"
-        animal.health = min(1., animal.health + (spec.ability*animal.genes[5] if species == "slime" else .028))
+        animal.health = min(1., animal.health + (c.ability_strength(species, world.ecology)*animal.genes[5]
+                                                if species == "slime" else .028))
         if species == "slime":
             animal.energy -= .035
     elif food and animal.energy < .83:

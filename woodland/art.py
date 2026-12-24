@@ -134,7 +134,7 @@ class Assets:
         if patch:
             width = 10 if row["energy"] < .45 else 13
         width = max(1, round(width*zoom))
-        source = frames[(animation // 5) % len(frames)]
+        source = frames[0 if action == "idle" else (animation // 5) % len(frames)]
         if not patch:
             step = (animation // 3 + row["id"]) % 4 if action == "move" and len(frames) == 1 else 0
             image = self.animal_pose(*source, width, left, step)
@@ -144,7 +144,7 @@ class Assets:
             (-1, 0, -1, 0)[(animation // 3 + row["id"]) % 4] if action == "move"
             else 1 if action == "feed" and animation % 14 < 3
             else -2 if action == "attack" and animation % 10 < 4
-            else -1 if animation % 39 == row["id"] % 39 else 0
+            else 0
         )
         return image, bob
 

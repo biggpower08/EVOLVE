@@ -122,13 +122,18 @@ class World:
         reserved = set()
         for species in c.NATIVES:
             spec = c.SPECIES[species]
+            field = self.ecology == c.FIELD_ECOLOGY
+            count = spec.initial
+            if field:
+                low, high, _, _ = c.FIELD_ROSTER[species]
+                count = self.life.randint(low, high) if low != high else low
             if species in c.PATCHES:
-                cells = self.life.sample([p for p in self.land if self.habitat(species, *p)], spec.initial)
+                cells = self.life.sample([p for p in self.land if self.habitat(species, *p)], count)
             elif (self.width, self.height) == c.REGIONAL_WORLD:
                 scale = self.rules.founder_scale
                 if self.ecology in c.FOOD_WEB_ECOLOGIES and species in PREDATORS:
                     scale = c.ECOLOGIES[c.SWIMMING_ECOLOGY].founder_scale
-                cells = self.regional_animal_cells(species, round(spec.initial*scale), reserved)
+                cells = self.regional_animal_cells(species, count if field else round(count*scale), reserved)
             elif self.rules and self.rules.feedback:
                 cells = self.spaced_cells(round(spec.initial*self.rules.founder_scale), reserved)
             else:
@@ -221,8 +226,12 @@ class World:
         cells.sort(key=lambda p: abs(self.tile(*p).cover-cover) > .14)
         if species in ("boar", "wolf"):
             # Several small groups seed different parts of the woodland.
-            anchors = self.spaced_cells(max(2, count//8), reserved.copy(), cells)
-            cells.sort(key=lambda p: min((p[0]-x)**2+(p[1]-y)**2 for x, y in anchors))
+            field = self.ecology == c.FIELD_ECOLOGY
+            anchors = self.spaced_cells(max(2, count//(5 if field else 8)), reserved.copy(), cells)
+            if field:
+                cells.sort(key=lambda p: all((p[0]-x)**2+(p[1]-y)**2 > 100 for x, y in anchors))
+            else:
+                cells.sort(key=lambda p: min((p[0]-x)**2+(p[1]-y)**2 for x, y in anchors))
         return self.spaced_cells(count, reserved, cells)
 
     def emit(self, kind, entity=None, **details):
@@ -406,7 +415,7 @@ class World:
     def movement_speed(self, animal):
         speed = c.species_spec(animal.species, self.founder_species).speed * animal.genes[0]
         if animal.species == "beetle":
-            speed /= 1 + c.SPECIES["beetle"].ability * animal.genes[5]
+            speed /= 1 + c.ability_strength("beetle", self.ecology) * animal.genes[5]
         if self.ecology in c.HUNTING_ECOLOGIES:
             if animal.action == "BOLT":
                 speed *= 1.28
@@ -483,8 +492,7 @@ class World:
 
     def _hit(self, predator, prey, neighbors):
         species = predator.species
-        spec = c.SPECIES[species]
-        strength = spec.ability * predator.genes[5]
+        strength = c.ability_strength(species, self.ecology) * predator.genes[5]
         rules = self.rules
         if rules:
             if predator.combat_cooldown or predator.energy <= rules.attack_energy:
@@ -505,7 +513,7 @@ class World:
             damage += strength * pack / (pack + 2)
         use_heat = species == "drake" and (rules or predator.cooldown == 0) and predator.energy > .13
         if use_heat and self.ecology in c.REFUGE_ECOLOGIES:
-            armor = 1 + c.SPECIES["beetle"].ability * prey.genes[5] if prey.species == "beetle" else 1.
+            armor = 1 + c.ability_strength("beetle", self.ecology) * prey.genes[5] if prey.species == "beetle" else 1.
             defense = self.effects(prey).damage if prey.invested else 1.
             # Use heat when it can shorten a hunt. Normal strikes build toward that opening.
             health = prey.health * armor / defense
@@ -516,9 +524,9 @@ class World:
             if not rules:
                 predator.cooldown = 5
         if prey.species == "beetle":
-            damage /= 1 + c.SPECIES["beetle"].ability * prey.genes[5]
+            damage /= 1 + c.ability_strength("beetle", self.ecology) * prey.genes[5]
         if prey.species == "boar" and (not rules or distance(predator, prey) < rules.boar_defense_range):
-            predator.health -= c.SPECIES["boar"].ability * prey.genes[5]
+            predator.health -= c.ability_strength("boar", self.ecology) * prey.genes[5]
         if prey.invested:
             damage *= self.effects(prey).damage
         prey.health -= damage
@@ -546,7 +554,7 @@ class World:
         if self.flows is not None:
             self.flows[f"grazed_{patch.species}"] += portion
         if patch.species == "thorn":
-            animal.health -= c.SPECIES["thorn"].ability * patch.genes[5]
+            animal.health -= c.ability_strength("thorn", self.ecology) * patch.genes[5]
         if self.rules and self.rules.fungal_defense and patch.species == "glowcap":
             animal.health -= self.rules.fungal_defense * patch.genes[5]
         self.emit("feed", animal, food=patch.species, target=patch.id)

@@ -434,6 +434,22 @@ def test_beetle_burrow_breaks_a_pursuit_and_draws_down_finite_litter():
     assert select_contact(world, basilisk, (beetle,), counts, beetle.id)[1] is None
 
 
+def test_field_starts_with_the_configured_roster_and_keeps_frames_in_memory(tmp_path, monkeypatch):
+    from woodland.desktop import prepare_field
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(c, "YEAR", 1)
+    terrain, seed, frames, events = prepare_field(5, lambda *_: None)
+    assert seed == 5 and len(terrain) == 160*112
+    assert [frame["tick"] for frame in frames] == [0, 1, 2]
+    assert all(frame["ecology"] == c.FIELD_ECOLOGY for frame in frames)
+    for kind, (low, high, power, _) in c.FIELD_ROSTER.items():
+        assert low <= frames[0]["population"][kind] <= high
+        assert c.ability_strength(kind, c.FIELD_ECOLOGY) == power / 100
+    assert not any(event["kind"] in ("decision", "species_choice") for event in events)
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_trail_marks_region_changes_and_feeding_without_inventing_gaps():
     points = [
         TrailPoint(3, 43, 0., 1., "Wetland", "SWIM", None),

@@ -19,7 +19,9 @@ TRACKING_ECOLOGY = "food_web_tracking"
 REFUGE_ECOLOGY = "food_web_refuges"
 HUNTING_ECOLOGY = "food_web_hunting"
 BURROW_ECOLOGY = "food_web_burrows"
-HUNTING_ECOLOGIES = (HUNTING_ECOLOGY, BURROW_ECOLOGY)
+FIELD_ECOLOGY = "woodland_field"
+BURROW_ECOLOGIES = (BURROW_ECOLOGY, FIELD_ECOLOGY)
+HUNTING_ECOLOGIES = (HUNTING_ECOLOGY, *BURROW_ECOLOGIES)
 REFUGE_ECOLOGIES = (REFUGE_ECOLOGY, *HUNTING_ECOLOGIES)
 TRACKING_ECOLOGIES = (TRACKING_ECOLOGY, *REFUGE_ECOLOGIES)
 FOOD_WEB_ECOLOGIES = (FOOD_WEB_ECOLOGY, *TRACKING_ECOLOGIES)
@@ -66,6 +68,25 @@ SPECIES = {
 PRODUCERS = ("grass", "thorn")
 PATCHES = (*PRODUCERS, "glowcap")
 NATIVES = tuple(key for key in SPECIES if key != FOUNDER)
+
+# Opening population range, ability strength in hundredths, and ability name.
+FIELD_ROSTER = {
+    "grass": (100, 100, 130, "Rapid regrowth"),
+    "thorn": (40, 50, 5, "Defensive thorns"),
+    "glowcap": (100, 100, 110, "Litter decomposition"),
+    "slime": (50, 50, 5, "Regeneration"),
+    "boar": (20, 25, 14, "Defensive horns"),
+    "beetle": (25, 35, 35, "Armored shell"),
+    "basilisk": (8, 12, 12, "Ambush venom"),
+    "wolf": (15, 20, 32, "Pack support"),
+    "drake": (5, 10, 29, "Heat attack"),
+}
+
+
+def ability_strength(species, ecology):
+    if ecology == FIELD_ECOLOGY and species in FIELD_ROSTER:
+        return FIELD_ROSTER[species][2] / 100
+    return SPECIES[species].ability
 
 
 @dataclass(frozen=True)
@@ -252,6 +273,7 @@ ECOLOGIES[TRACKING_ECOLOGY] = ECOLOGIES[FOOD_WEB_ECOLOGY]
 ECOLOGIES[REFUGE_ECOLOGY] = ECOLOGIES[TRACKING_ECOLOGY]
 ECOLOGIES[HUNTING_ECOLOGY] = ECOLOGIES[REFUGE_ECOLOGY]
 ECOLOGIES[BURROW_ECOLOGY] = ECOLOGIES[HUNTING_ECOLOGY]
+ECOLOGIES[FIELD_ECOLOGY] = ECOLOGIES[BURROW_ECOLOGY]
 DEFAULT_ECOLOGY = "habitat"
 
 

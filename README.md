@@ -16,11 +16,23 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m woodland menu
 ```
 
-Choose **Watch a new woodland** to record and replay an offline experiment on a fresh **160×112** map. **Saved observations** reopens completed regional recordings. The seed changes where forest, desert, and snowfield appear, and a meandering river connects different map edges. Wetlands follow the banks, with shallow crossings for animals. New spectator runs have fixed weather. Travelers slow in the snowfield and the desert stays drier than the riverbanks.
+Choose **Start woodland** or press **Enter**. The game opens a fresh **160×112** map and lets you observe two simulated years of native wildlife. Rewind and playback work while the session is open. Leaving it discards the timeline from memory.
 
-New spectator runs start with fewer native animals and 14 introduced founders by default. Animal carrying capacity is lower, and larger on-screen sprites make individual animals easier to see. Species retain distinct relative sizes, and vegetation keeps its existing capacity.
+Counts below are starting populations. Births, deaths, and food still determine what happens afterward. Power is the integer setting for each species' ability, in hundredths of the engine's unit. The roster lives in [woodland/config.py](woodland/config.py).
 
-### Watch a recording
+| Species | Start | Ability | Power |
+| --- | ---: | --- | ---: |
+| Wild grass | 100 | Rapid regrowth | 130 |
+| Thornbush | 40–50 | Defensive thorns | 5 |
+| Glowcap | 100 | Litter decomposition | 110 |
+| Slime | 50 | Regeneration | 5 |
+| Horned boar | 20–25 | Defensive horns | 14 |
+| Armored beetle | 25–35 | Armored shell | 35 |
+| Basilisk | 8–12 | Ambush venom | 12 |
+| Direwolf | 15–20 | Pack support | 32 |
+| Drake | 5–10 | Heat attack | 29 |
+
+### Watch the woodland
 
 - **Rewind / J** and **Fast forward / L** play the recorded frames in either direction. Press again for higher speed. **K** pauses, **Space** plays forward or pauses, and **←/→** step one frame. Click or drag on the timeline to seek.
 - Scroll to zoom, drag to pan, and use **Fit map / Home** for the overview. **Map key / M** toggles the terrain legend. Click an animal to inspect it, press **F** to follow it, or use **N** to find a newcomer. **Tab** toggles the inspector.
@@ -29,11 +41,11 @@ New spectator runs start with fewer native animals and 14 introduced founders by
 - Slime and Lantern slug can enter the river in new spectator runs. They swim more slowly than they travel on land and return to shore before breeding. Other species still use the shallow crossings.
 - While following an animal, footprints show its route over the last 48 saved frames. Blue diamonds mark biome changes, amber dots name meals, and coral triangles mark hunts and strikes. Click a marker or its entry under **Recent trail** to replay the moment with the same animal in focus.
 - The heart marks animal health or plant vitality in the species color. The meat icon marks animal hunger in the exact inverse RGB color. Wolves intercept fleeing prey, basilisks ambush from cover, and drakes stalk and lunge. Adult drakes seek space from rivals before breeding. Boar bolt from approaching predators, and beetles can burrow and feed on fungi in dense litter. The inspector names the animal's current action and target. Use the **Targets** overlay to see where it is headed or what it is tracking.
-- The controller opens by choosing a newcomer class and species. Meadow hares and lantern slugs are small animals, bramble boar are large animals, and Amberleaf is a rooted wetland producer. It grows and recruits in suitable soil and is food for boar and beetles.
-- The viewer shows the introduced species and ecological outcomes. Controller identity, exact decisions and justifications are in the run logs and tournament report outside the viewer.
 - Press **Tab** to see the native food-web census. Grass and thornbush are producers. Glowcap feeds on litter, and slime, boar, and beetles feed on plants, fungi, or litter according to their diets. Basilisks, direwolves, and drakes gain energy from prey and need a recent kill to reproduce.
 
-**Watch a new woodland** and the regional CLI use natural selection by default. The opening picks a newcomer for the available habitat. After introduction, inherited mutation and differences in survival and reproduction shape the population. Pass `--controller mock` or select another offline controller to compare directed adaptation.
+### Separate research tools
+
+Strategy development uses a local Python file such as [woodland/policy_example.py](woodland/policy_example.py) and explicitly invoked CLI experiments. The desktop start screen runs the native model directly.
 
 ```powershell
 & $py -m woodland experiment --regional --headless --seed 5 --interval 1 --decisions 2 --out runs/observation-demo

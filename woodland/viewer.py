@@ -108,6 +108,37 @@ class FrameArchive:
         self.file.close()
 
 
+def observation_view(terrain, seed, assets, frames, events, ecology):
+    viewer = Viewer(terrain, seed, assets, ecology=ecology)
+    viewer.spectator = True
+    viewer.panel_visible = False
+    viewer.mark_newcomers = False
+    viewer.camera.fit(viewer.map_rect())
+    founder = frames[0].get("founder_species")
+    highlights = []
+    for event in events:
+        kind = event["kind"]
+        if kind in ("extinction", "decision", "species_choice"):
+            highlights.append(event)
+        elif kind in ("birth", "death", "hunt", "attack") and not c.is_patch(event["species"], founder):
+            viewer.life_events.setdefault(event["tick"], []).append(event)
+        elif kind == "feed":
+            viewer.trail_food[event["id"], event["tick"]] = event["food"]
+    if viewer.landscape.regional:
+        viewer.region_events = regional_events(viewer.life_events, frames, viewer.landscape.region_at)
+    viewer.landscape.start(frames[0], 0, static=True)
+    return viewer, highlights
+
+
+def watch_field(terrain, seed, frames, events, *, assets=DEFAULT_ATLAS, screenshot=None):
+    viewer, highlights = observation_view(terrain, seed, assets, frames, events, c.FIELD_ECOLOGY)
+    viewer.observation_events = events
+    viewer.show_status_bars = False
+    viewer.field_view = True
+    return viewer.run(frames=frames, highlights=highlights, screenshot=screenshot,
+                      replay_delay=120)
+
+
 def replay(path, screenshot=None, assets=DEFAULT_ATLAS, *, archive=None, start_tick=None, paused=False, focus=False):
     terrain = json.loads((path / "terrain.json").read_text(encoding="utf-8"))
     summary = json.loads((path / "summary.json").read_text(encoding="utf-8"))
@@ -116,29 +147,13 @@ def replay(path, screenshot=None, assets=DEFAULT_ATLAS, *, archive=None, start_t
     try:
         if not frames:
             raise ValueError("The recording has no frames")
-        viewer = Viewer(terrain, summary["seed"], assets, ecology=summary.get("ecology"))
-        viewer.spectator = True
-        viewer.panel_visible = False
-        viewer.mark_newcomers = False
+        viewer, highlights = observation_view(terrain, summary["seed"], assets, frames,
+                                              read_jsonl(event_path), summary.get("ecology"))
         viewer.show_species_key = True
-        viewer.camera.fit(viewer.map_rect())
         viewer.paused = paused
         viewer.event_path = event_path
-        highlights = []
-        founder_key = frames[0].get("founder_species")
-        for event in read_jsonl(event_path):
-            kind = event["kind"]
-            if kind in ("extinction", "decision", "species_choice"):
-                highlights.append(event)
-            elif kind in ("birth", "death", "hunt", "attack") and not c.is_patch(event["species"], founder_key):
-                viewer.life_events.setdefault(event["tick"], []).append(event)
-            elif kind == "feed":
-                viewer.trail_food[event["id"], event["tick"]] = event["food"]
-        if viewer.landscape.regional:
-            viewer.region_events = regional_events(viewer.life_events, frames, viewer.landscape.region_at)
         viewer.yearly = json.loads((path / "yearly.json").read_text(encoding="utf-8"))
         viewer.extinctions = summary.get("first_extinctions", {})
-        viewer.landscape.start(frames[0], 0, static=True)
         if focus:
             first = max(0, bisect_right([row["tick"] for row in frames.history], start_tick)-1) if start_tick is not None else 0
             frame = frames[first]
@@ -197,6 +212,7 @@ class Viewer:
         self.focused_event = None
         self.show_species_key = False
         self.show_status_bars = True
+        self.field_view = False
         self.species_key_rows = {}
         self.census_species_rows = {}
         self.legend_species = None
@@ -238,6 +254,7 @@ class Viewer:
         self.edit_text = ""
         self.exit_action = None
         self.event_path = None
+        self.observation_events = ()
         self.life_events = {}
         self.yearly = []
         self.extinctions = {}
@@ -909,7 +926,7 @@ class Viewer:
         if self.current_session:
             return family(self.current_session.recorder.lineage, identifier, tick)
         if identifier not in self.kin:
-            records = read_jsonl(self.event_path) if self.event_path else ()
+            records = read_jsonl(self.event_path) if self.event_path else self.observation_events
             self.kin[identifier] = tuple(event for event in records if
                                          event["kind"] in ("birth", "death")
                                          and (event["id"] == identifier or event.get("parent") == identifier))
@@ -1041,10 +1058,11 @@ class Viewer:
         resources = frame.get("detritus")
         resource_label = f" · detritus {resources:,.0f}" if resources is not None else ""
         if self.spectator:
-            self.screen.blit(status_icon("heart", 7), (412, 72))
-            self.text("Health / vitality", 425, 69, INK, self.small)
-            self.screen.blit(status_icon("meat", 7), (580, 72))
-            self.text("Hunger", 593, 69, INK, self.small)
+            if self.show_status_bars:
+                self.screen.blit(status_icon("heart", 7), (412, 72))
+                self.text("Health / vitality", 425, 69, INK, self.small)
+                self.screen.blit(status_icon("meat", 7), (580, 72))
+                self.text("Hunger", 593, 69, INK, self.small)
             self.text(f"{native_alive}/9 natives", 800, 69, MOSS, self.small)
         else:
             self.text(f"Native census {native_alive}/9 · vegetation {sum(frame['biomass'].values()):.0f}{resource_label}",
@@ -1069,7 +1087,8 @@ class Viewer:
             "Snow" if weather["snow"] else "", f"Wind {wind_label}",
         )))
         if self.spectator:
-            self.text(f"Recorded tick {frame['tick']:,}", calendar.x + 13, 55, MUTED, self.small)
+            label = "Tick" if self.field_view else "Recorded tick"
+            self.text(f"{label} {frame['tick']:,}", calendar.x + 13, 55, MUTED, self.small)
         else:
             self.text(conditions, calendar.x + 13, 55, MUTED, self.small)
         pg.draw.line(self.screen, LINE, (MAP.x, 92), (SIDE.right, 92))
@@ -1086,7 +1105,8 @@ class Viewer:
         self.button(PAUSE, "Play" if self.paused else "Pause")
         self.button(STEP, "Step ›")
         self.button(SPEED, f"Speed {SPEEDS[self.speed]}×")
-        self.button(FIND, "Find newcomer")
+        if self.introduced:
+            self.button(FIND, "Find newcomer")
         self.button(OVERLAY, OVERLAYS[self.overlay], bool(self.overlay))
         footer = "Wheel zoom · drag pan · F follow · I inspect · V species · H HUD · F11"
         if isinstance(self.current_session, Sandbox):
@@ -1096,7 +1116,7 @@ class Viewer:
         else:
             self.button(REWIND, "‹‹ Rewind", self.playback_direction < 0 and not self.paused)
             self.button(FAST_FORWARD, "Fast forward ››", self.playback_direction > 0 and self.speed > 0 and not self.paused)
-            self.button(EXIT_REPLAY, "Exit replay")
+            self.button(EXIT_REPLAY, "Back to start" if self.field_view else "Exit replay")
             self.button(FIT_MAP, "Fit map")
             if self.landscape.regional:
                 self.button(MAP_KEY, "Map key  M", self.show_map_key)
@@ -1427,6 +1447,8 @@ class Viewer:
         live = session is not None
         sandbox = isinstance(session, Sandbox)
         mode = ("SANDBOX · UNSCORED" if sandbox else "EXPERIMENT · UNSCORED") if live else "RECORDED REPLAY"
+        if self.field_view:
+            mode = "FIELD OBSERVATION"
         ticks = [] if live else [row["tick"] for row in frames.history] if isinstance(frames, FrameArchive) else [
             frame["tick"] for frame in frames]
         self.introduced = (not sandbox or session.introduced) if live else frames[0]["population"][c.FOUNDER] > 0
@@ -1532,6 +1554,8 @@ class Viewer:
                 step = 0
                 for event in pg.event.get():
                     if event.type == pg.QUIT:
+                        if self.field_view:
+                            self.exit_action = "quit"
                         self.running = False
                         break
                     if event.type in (pg.MOUSEBUTTONDOWN, pg.MOUSEBUTTONUP, pg.MOUSEMOTION):
@@ -1664,7 +1688,7 @@ class Viewer:
                             self.paused, step = True, 1
                         elif SPEED.collidepoint(event.pos):
                             self.speed = (self.speed + 1) % len(SPEEDS)
-                        elif FIND.collidepoint(event.pos):
+                        elif self.introduced and FIND.collidepoint(event.pos):
                             self.find_newcomer(frame)
                         elif OVERLAY.collidepoint(event.pos):
                             self.overlay = (self.overlay + 1) % len(OVERLAYS)

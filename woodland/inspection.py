@@ -73,6 +73,9 @@ def traits_text(genes):
 def organism_details(row, frame, lineage, *, snowfield=False):
     founder = frame.get("founder_species") if row["species"] == c.FOUNDER else None
     spec = c.species_spec(row["species"], founder)
+    field = c.FIELD_ROSTER.get(row["species"]) if frame.get("ecology") == c.FIELD_ECOLOGY else None
+    strength = (field[2] / 100 if field else spec.ability)*row["genes"][5]
+    special = f"{field[3]} · power {round(100*strength)}" if field else f"{SPECIAL[row['species']]} · strength {strength:.2f}"
     rules = c.ECOLOGIES.get(frame.get("ecology", "legacy"))
     birth, death, children = lineage
     variant = c.VARIANTS[row.get("variant") or "hold"]
@@ -90,7 +93,7 @@ def organism_details(row, frame, lineage, *, snowfield=False):
     if not patch and not death:
         speed = spec.speed * row["genes"][0]
         if row["species"] == "beetle":
-            speed /= 1 + spec.ability * row["genes"][5]
+            speed /= 1 + strength
         speed *= variant.speed * (variant.snow if frame["weather"]["snow"] or snowfield else 1.)
         reach = sense_radius(row["species"], frame.get("ecology"), row["genes"][2])
         lines.extend([
@@ -131,7 +134,7 @@ def organism_details(row, frame, lineage, *, snowfield=False):
         lines.append(("Reproduction", repro))
     lines.extend([
         ("Ecological niche", c.FOUNDER_SPECIES[founder].niche) if founder else
-        ("Special trait", f"{SPECIAL[row['species']]} · strength {spec.ability*row['genes'][5]:.2f}"),
+        ("Special trait", special),
         ("Genetic attributes", traits_text(row["genes"])),
         ("Founder baseline", traits_text([1.] * len(c.TRAITS))),
         ("Lineage", f"Parent #{row['parent']}" if row.get("parent") is not None else "Founder or ancestry unavailable"),
@@ -197,10 +200,11 @@ def regional_census(frame, region_at, region):
 def regional_events(life_events, frames, region_at):
     """Index located events once, recovering old strikes from exact-tick samples."""
     indexed = defaultdict(list)
-    if not frames.history:
+    history = getattr(frames, "history", frames)
+    if not history:
         return indexed
-    frame_indices = {row["tick"]: i for i, row in enumerate(frames.history)}
-    start, end = frames.history[0]["tick"], frames.history[-1]["tick"]
+    frame_indices = {row["tick"]: i for i, row in enumerate(history)}
+    start, end = history[0]["tick"], history[-1]["tick"]
     for tick, events in sorted(life_events.items()):
         if not start <= tick <= end:
             continue
