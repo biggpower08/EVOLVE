@@ -52,7 +52,7 @@ def options(world):
     founders = [entity for entity in world.entities.values() if entity.species == c.FOUNDER]
     if world.evolution:
         return evo.options(world.evolution, bool(founders),
-                           world.ecology == c.BEHAVIOR_ECOLOGY and world.founder_species != "amberleaf")
+                           world.ecology in c.BEHAVIOR_ECOLOGIES and world.founder_species != "amberleaf")
     eligible = sum(not entity.variant for entity in founders)
     return {
         key: {"label": trait.label,

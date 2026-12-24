@@ -154,7 +154,7 @@ def renew(world):
     water_delta = .18 if weather.rain else -.12 if weather.dry else -.025
     fixed = world.ecology in c.FIXED_BIOME_ECOLOGIES
     if fixed:
-        water_delta = -.045 if world.ecology == c.BEHAVIOR_ECOLOGY and weather.dry else 0.
+        water_delta = -.045 if world.ecology in c.BEHAVIOR_ECOLOGIES and weather.dry else 0.
     produced = 0.
     forage = forage_capacity(world.evolution, world.tick)
     for tile in world.tiles:
@@ -222,7 +222,7 @@ def plant_step(world, plant, occupied, counts):
 
 def sense_radius(species, ecology, gene):
     reach = FOOD_WEB_HUNT_REACH if ecology in c.FOOD_WEB_ECOLOGIES and species in PREDATORS else 5.2
-    if ecology == c.BEHAVIOR_ECOLOGY and species == "wolf":
+    if ecology in c.BEHAVIOR_ECOLOGIES and species == "wolf":
         reach = 19.
     if (ecology in c.TRACKING_ECOLOGIES and species == "boar"
             or ecology in c.REFUGE_ECOLOGIES and species == "beetle"):
@@ -370,6 +370,30 @@ def consume_litter(world, animal, tile, yield_energy, preferred_cover):
         animal.mind.remember("food", animal.x, animal.y, world.tick)
 
 
+ANIMAL_REPRODUCTION_COST = .25
+REPRODUCTIVE_GATES = ("maturity", "cooldown", "energy", "hydration", "health",
+                      "territory", "fatigue", "satiety", "parent_reserve")
+
+
+def territorial_rival(world, animal, near, hunting):
+    if hunting and animal.species == "drake" and animal.age >= world.maturity("drake"):
+        reach = 11.*(.85+.15*animal.genes[5] if animal.mind else 1.)
+        return next((peer for peer in near if peer.species == "drake" and peer is not animal
+                     and peer.id in world.entities and peer.age >= world.maturity("drake")
+                     and distance(animal, peer) < reach), None)
+    return None
+
+
+def reproductive_blocks(world, animal, threshold, rival, predator):
+    needs_reserve = predator and world.ecology == c.NUTRITION_ECOLOGY
+    return ((animal.age < world.maturity(animal.species)) | (bool(animal.reproductive_cooldown) << 1)
+            | ((animal.energy <= threshold) << 2) | ((animal.hydration < .50) << 3)
+            | ((animal.health <= .42) << 4) | ((rival is not None) << 5)
+            | ((animal.mind is not None and animal.mind.fatigue >= .83) << 6)
+            | ((predator and not needs_reserve and not animal.satiety) << 7)
+            | ((needs_reserve and animal.energy-ANIMAL_REPRODUCTION_COST < threshold) << 8))
+
+
 def animal_step(world, animal, near, counts, occupied):
     species = animal.species
     mind = animal.mind
@@ -399,6 +423,8 @@ def animal_step(world, animal, near, counts, occupied):
             world.flows["fatigue_sum"] += mind.fatigue
             world.flows["behavior_ticks"] += 1
             world.flows["sleep_ticks"] += animal.action == "SLEEP"
+            world.flows[f"sleep:{species}:{phase}:ticks"] += 1
+            world.flows[f"sleep:{species}:{phase}:occupied"] += animal.action == "SLEEP"
     swimming = tile.water and world.can_swim(animal)
     previous_destination = animal.destination
     thirst = c.BASE_DEHYDRATION*animal.genes[3]*effects.water*(1.06 if weather.dry else .58)
@@ -425,6 +451,15 @@ def animal_step(world, animal, near, counts, occupied):
         counts[species] -= 1
         world.kill(animal, cause)
         return
+
+    threshold = .73*spec.reproduction*animal.genes[4]
+    predator_reproduction = food_web and predator
+    flows = world.flows
+    if flows is not None:
+        rival = territorial_rival(world, animal, near, hunting)
+        blocks = reproductive_blocks(world, animal, threshold, rival, predator_reproduction)
+        repro = f"repro:{species}:"
+        flows[f"{repro}before:{blocks}"] += 1
 
     if swimming:
         shore = previous_destination or min(world.shore, key=lambda p: (p[0]-animal.x)**2+(p[1]-animal.y)**2)
@@ -553,25 +588,23 @@ def animal_step(world, animal, near, counts, occupied):
                        reason=reason, x=animal.x, y=animal.y)
             return
         if not pursuit and field_behavior.choose_rest(world, animal, tile, phase, behavior, previous_action):
+            if flows is not None:
+                flows[f"{repro}rest:{animal.action}:{blocks}"] += 1
             if animal.action == "WAKE":
                 world.emit("wake", animal, reason="needs or recovered")
             return
     habitat_capacity = carrying_capacity(world, species)*(.76+.36*tile.moisture)
     pressure = density_factor(counts[species]+2*density, habitat_capacity, world.rules.density_power)
-    threshold = .73*spec.reproduction*animal.genes[4]
-    rival = None
-    if hunting and species == "drake" and animal.age >= world.maturity(species):
-        rival = next((peer for peer in near if peer.species == species and peer is not animal
-                      and peer.id in world.entities and peer.age >= world.maturity(species)
-                      and distance(animal, peer) < 11.*(.85+.15*animal.genes[5] if mind else 1.)), None)
-    if (animal.age >= world.maturity(species) and not animal.reproductive_cooldown
-            and animal.energy > threshold and animal.hydration >= .50 and animal.health > .42
-            and rival is None
-            and (not mind or mind.fatigue < .83)
-            and (not food_web or not predator or animal.satiety)
-            and world.life.random() < .28*pressure/world.rules.generation_scale):
+    if flows is None:
+        rival = territorial_rival(world, animal, near, hunting)
+        blocks = reproductive_blocks(world, animal, threshold, rival, predator_reproduction)
+    else:
+        flows[f"{repro}reached:{blocks}"] += 1
+    if not blocks and world.life.random() < .28*pressure/world.rules.generation_scale:
+        if flows is not None:
+            flows[f"{repro}birth"] += 1
         animal.action = "REPRODUCE"
-        animal.energy -= .25
+        animal.energy -= ANIMAL_REPRODUCTION_COST
         animal.reproductive_cooldown = round(5*world.rules.generation_scale)
         world.spawn(species, *world.nursery(animal), animal)
         counts[species] += 1

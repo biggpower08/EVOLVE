@@ -21,6 +21,7 @@ PROFILE = {
 EFFORT = {"BOLT": .10, "LUNGE": .10, "ATTACK": .09, "INTERCEPT": .08,
           "HUNT": .052, "FLEE": .065, "FORAGE": .038, "PATROL": .038}
 MEMORY_LIFETIME = {"food": 48, "water": 84, "danger": 18, "hunt": 42, "failed hunt": 24, "trail": 3}
+REST_GATES = ("hunger", "thirst", "venom", "recent_danger", "below_fatigue_threshold", "emergency_recovery")
 
 
 @dataclass
@@ -136,6 +137,16 @@ def choose_rest(world, animal, tile, phase, settings, previous):
     wounded = bool(animal.danger and animal.danger[2] > world.tick+5)
     interrupted = hungry or animal.hydration < .50 or animal.venom > .025 or wounded
     exhausted = mind.fatigue >= .90 or previous == "RECOVER" and mind.fatigue > .56
+    wants_rest = mind.fatigue >= (.41 if off_hours else .79)
+    if world.flows is not None:
+        awake = f"rest:{species}:{'off' if off_hours else 'active'}"
+        blocks = (hungry | ((animal.hydration < .50) << 1) | ((animal.venom > .025) << 2)
+                  | (wounded << 3) | ((not wants_rest) << 4) | (exhausted << 5))
+        world.flows[f"{awake}:{blocks}"] += 1
+        if previous == "SLEEP":
+            world.flows[f"{awake}:asleep"] += 1
+            world.flows[f"{awake}:interrupted"] += interrupted
+            world.flows[f"{awake}:recovered"] += not interrupted and mind.fatigue <= .10
     if exhausted and animal.energy > .15 and animal.hydration >= .35 and previous != "SLEEP":
         animal.action = "RECOVER"
         return True
@@ -144,7 +155,6 @@ def choose_rest(world, animal, tile, phase, settings, previous):
         return True
     if interrupted:
         return False
-    wants_rest = mind.fatigue >= (.41 if off_hours else .79)
     if previous == "SLEEP" or wants_rest:
         if previous == "SLEEP":
             animal.action = "SLEEP"

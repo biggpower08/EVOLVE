@@ -32,6 +32,8 @@ Group cues come from nearby organisms during the current tick. The group indicat
 
 ## Observing and testing
 
+The desktop uses `woodland_behavior`, where predators need active satiety and low enough fatigue to reproduce. The headless `woodland_nutrition` research preset uses the same behavior and replaces the meal-timer prerequisite with a reserve check. After paying the usual birth cost, the parent must still have enough energy to meet its inherited threshold. The [follow-up diagnostics](CALIBRATION.md#reproduction-and-sleep-follow-up) cover eligibility overlaps, sleep occupancy, and the mixed effect on prosperity.
+
 Select an animal, then press **F** or click **Follow**. The inspector shows activity and target, fatigue, current phase, preferred rhythm, memories, and local group when applicable. **Targets** draws the route or tracked organism. **Sense** reflects the current light and fatigue. **Memory** marks recent resources and dangers, **Shelter** marks the preferred rest site, and **Group** links local companions. Health and hunger markers are enabled on entry.
 
 New research choices use the established investment budget. **Day active** and **Night active** share one immediate setting and cost one point. **Night vision** costs two points, improves dim-light perception once inherited, and raises upkeep 10%. Rooted Amberleaf does not receive mobile behavior settings. Existing physiology investments still change inherited genes that affect movement, perception, and effort. A strategy can be edited in `woodland/policy_example.py` and run with `compare --regional --behavioral --strategies python --policy FILE`. The game menu uses no strategy file or live service.

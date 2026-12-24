@@ -199,7 +199,7 @@ class Viewer:
         self.section = pg.font.SysFont("georgia", 25, bold=True)
         self.seed = seed
         self.ecology = ecology
-        self.overlays = BEHAVIOR_OVERLAYS if ecology == c.BEHAVIOR_ECOLOGY else OVERLAYS
+        self.overlays = BEHAVIOR_OVERLAYS if ecology in c.BEHAVIOR_ECOLOGIES else OVERLAYS
         self.light_layer = None
         self.terrain = terrain
         self.assets = Assets(assets)
@@ -402,7 +402,7 @@ class Viewer:
                 if cache_key is not None:
                     self.background = cache_key, graphic
             self.screen.blit(graphic, self.camera.screen(source.topleft, rect))
-        if self.ecology == c.BEHAVIOR_ECOLOGY:
+        if self.ecology in c.BEHAVIOR_ECOLOGIES:
             _, light = field_behavior.daylight(frame["tick"])
             if motion:
                 _, next_light = field_behavior.daylight(motion[0]["tick"])
@@ -473,7 +473,7 @@ class Viewer:
                 pg.draw.ellipse(self.screen, "#334138", marker, 2*stroke)
                 pg.draw.ellipse(self.screen, color, marker, stroke)
             sprite_rect = sprite.get_rect(midbottom=(round(x), round(y+(6+bob)*scale)))
-            if chosen and animal and self.ecology == c.BEHAVIOR_ECOLOGY:
+            if chosen and animal and self.ecology in c.BEHAVIOR_ECOLOGIES:
                 snow = self.landscape.region_at(px, py) == "Snowfield"
                 sprite = self.assets.outline(sprite, "#9b423d" if snow else "#f3e6bd")
                 sprite_rect = sprite.get_rect(center=sprite_rect.center)
@@ -1135,7 +1135,7 @@ class Viewer:
             region = self.landscape.region_at(*(position or self.camera.center/CELL))
             location = region.upper() if region else location
         heading = f"YEAR {frame['tick']//c.YEAR:02}"
-        if self.ecology == c.BEHAVIOR_ECOLOGY:
+        if self.ecology in c.BEHAVIOR_ECOLOGIES:
             phase, _ = field_behavior.daylight(frame["tick"])
             heading += f" · {phase.upper()}"
         self.text(f"{heading}  /  {location}" if location else heading,

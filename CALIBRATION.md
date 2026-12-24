@@ -30,6 +30,64 @@ $py = ".\.venv\Scripts\python.exe"
 
 Subsequent headless extensions can use `--resume` with the original seed order and ecology, plus `--budget-seconds` for CPU-bounded checkpoints. The new preset has evidence through year 10. The completed 500- and 2,000-year trials below apply to Habitat.
 
+## Reproduction and sleep follow-up
+
+Headless calibration counts each living animal's eligibility just after upkeep and cooldowns, before water, danger, pursuit, or rest can take priority. `animal_diagnostics` in `calibration.json` gives exact failure sets by species. `repro:before` counts the initial sets, `repro:rest` counts the subset preempted by each rest action, and `repro:reached` counts animals that reached the reproductive decision. `clear` names an empty failure set. `repro:lottery_miss` counts eligible draws that failed density-dependent reproduction. Use the exact sets to tally combinations or marginal failures. For example, `energy+satiety` contributes once to each marginal count and once to their overlap. Stages overlap and have different denominators.
+
+Across seeds 5, 211, 593, and 947, the instrumented behavior preset reproduced all four original year-10 state hashes. It logged 25,670 living wolf decision ticks, including 18,060 mature ticks. For those mature ticks:
+
+| Eligibility check | Failed | Sole failure |
+| --- | ---: | ---: |
+| Active satiety | 15,073 | 5,336 |
+| Energy | 9,822 | 235 |
+| Fatigue | 3,588 | 113 |
+| Reproductive cooldown | 663 | 393 |
+| Health | 8 | 0 |
+| Hydration | 7 | 0 |
+| Territory | 0 | 0 |
+
+The satiety failure overlapped with low energy on 9,448 mature ticks and with high fatigue on 3,445. Of 2,107 otherwise eligible wolf ticks, 524 went to rest, shelter, waking, or recovery, and 76 went to other priority actions. The remaining 1,507 produced 76 births. Timing suppressed real reproductive opportunities, and many of the ticks blocked by the meal timer also lacked the reserves to support a birth.
+
+### Reserve trial
+
+The first probe used a fixed post-birth energy floor of 0.50. It increased wolf births from 76 to 119 and starvation deaths from 78 to 111. It still produced all-nine prosperity on just one seed and added a boar prosperity miss on seed 947.
+
+The experimental `woodland_nutrition` preset requires a predator to retain its existing gene-adjusted reproduction energy threshold after paying the existing 0.25 birth cost. Satiety continues to govern hunting, and fatigue, reproductive cooldowns, density pressure, and birth costs still apply. This reuses the energy state charged by activity and replenished by feeding.
+
+| Seed | Field thriving | Behavior thriving | Nutrition thriving | Wolf final count, field / behavior / nutrition | Wolf births per death, field / behavior / nutrition |
+| --- | ---: | ---: | ---: | --- | --- |
+| 5 | 9 | 9 | 8 | 19 / 17 / 12 | 1.036 / 0.963 / 0.769 |
+| 211 | 9 | 8 | 7 | 23 / 3 / 12 | 1.125 / 0.414 / 0.750 |
+| 593 | 9 | 8 | 9 | 14 / 11 / 13 | 0.963 / 0.852 / 0.923 |
+| 947 | 9 | 8 | 8 | 15 / 3 / 14 | 0.900 / 0.500 / 0.852 |
+
+All nine natives persisted through year 10 in all 12 trials. Pooled wolf births and deaths were 109/109 in field, 76/113 in behavior, and 91/111 in nutrition. Wolf starvation deaths were 34, 78, and 80, respectively. Adults accounted for 30, 62, and 66 of those deaths. The reserve narrowed the range of final wolf counts and improved replacement on three seeds. It reduced replacement on seed 5 and added a drake prosperity miss on 211.
+
+Field wolves recorded 1,151 hunt starts and 458 kills, behavior wolves 1,722 starts and 243 kills, and nutrition wolves 1,875 starts and 281 kills. The behavior and nutrition runs recorded 920 and 1,060 explicit abandonments. Starts and kills are event totals, since hunts can continue over the horizon or be interrupted without an abandonment event. Adult starvation and the smaller meal count indicate a hunting payoff problem alongside the reproductive timing bottleneck.
+
+### Why sleep occupancy is low
+
+The behavior baseline logged 11,580 sleep ticks out of 320,093 animal ticks (3.62%). Boar and slime slept for 6.26% and 5.65% of their ticks, wolves 3.41%, drakes 1.87%, basilisks 1.33%, and beetles 0.97%. Sleep is one of several recovery actions. Animals selected awake recovery 15,143 times and travel to shelter 14,198 times. On rest evaluations of an already sleeping animal, 3,438 ended because fatigue had recovered and 60 were interrupted by needs or recent danger. Immediate threats can bypass rest and wake animals earlier. In wolves, 10,777 of 17,397 rest evaluations were below the circadian fatigue threshold, and 7,106 were too hungry. Those counts overlap. A sleeping tick removes 0.24 fatigue, so a wolf entering sleep close to the off-hours threshold of 0.41 needs about two uninterrupted sleep ticks to reach 0.10. The nutrition probe measured 3.68% sleep occupancy with the same sleep rules.
+
+### Year-50 first-loss screen
+
+All 12 trials qualified for a first-loss screen by retaining all nine natives through year 10. Their year-10 checkpoints were resumed toward year 50. A stopped trial establishes a loss of all-nine persistence and supplies no year-50 prosperity score.
+
+| Seed | Field at year 50 | Behavior first loss | Nutrition first loss |
+| --- | --- | --- | --- |
+| 5 | 9 thriving | Wolf, year 14.46 | Wolf, year 23.63 |
+| 211 | 9 thriving | Wolf, year 14.21 | Drake, year 10.17 |
+| 593 | 9 thriving | Wolf, year 12.83 | Wolf, year 30.29 |
+| 947 | 9 thriving | Wolf, year 14.17 | Wolf, year 15.44 |
+
+The last drake on nutrition seed 211 starved at tick 488. It was patrolling at maximum fatigue with 0.003 energy the previous tick. Both behavior variants fell short of the year-50 gate on all four seeds. The desktop retains the original behavior preset. The reserve preset remains available for headless experiments. Further validation should measure adult meal acquisition and establish predator persistence before extending to year 100.
+
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+& $py -m woodland calibrate --seeds 5,211,593,947 --ecologies woodland_nutrition,woodland_behavior,woodland_field --years 10 --jobs 4 --out runs/repro-followup
+& $py -m woodland calibrate --seeds 5,211,593,947 --ecologies woodland_nutrition,woodland_behavior,woodland_field --years 50 --jobs 4 --stop-on-loss --resume --out runs/repro-followup
+```
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |

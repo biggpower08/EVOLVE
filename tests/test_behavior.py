@@ -2,6 +2,7 @@ from collections import Counter
 import json
 
 from woodland import behavior, config as c, evolution
+from woodland.calibration import animal_diagnostics
 from woodland.ecology import animal_step
 from woodland.engine import World, digest
 from woodland.policy import apply, decision, options, validate
@@ -69,6 +70,39 @@ def test_exhausted_hungry_wolf_can_recover_before_the_next_hunt():
     fatigue = wolf.mind.fatigue
     animal_step(world, wolf, (), counts, set())
     assert wolf.mind.fatigue < fatigue
+
+
+def test_predator_birth_reserve_is_independent_of_meal_timer():
+    for ecology in c.BEHAVIOR_ECOLOGIES:
+        world = World(5, ecology)
+        world.flows = Counter()
+        world.life.random = lambda: 0.
+        wolf = world.spawn("wolf", *ground(world))
+        wolf.age = world.maturity("wolf")
+        wolf.energy, wolf.hydration = .97, 1.
+        animal_step(world, wolf, (), Counter({"wolf": 1}), set())
+        report = animal_diagnostics(world.flows)["wolf"]
+        if ecology == c.NUTRITION_ECOLOGY:
+            assert wolf.action == "REPRODUCE" and wolf.energy > .65 and not wolf.satiety
+            assert report["repro:birth"] == 1
+        else:
+            assert wolf.action != "REPRODUCE"
+            assert report["repro:reached:satiety"] == 1
+
+
+def test_diagnostics_count_overlapping_blocks_before_rest():
+    world = World(5, c.NUTRITION_ECOLOGY)
+    world.flows = Counter()
+    wolf = world.spawn("wolf", *ground(world))
+    wolf.age = world.maturity("wolf")
+    wolf.energy, wolf.hydration, wolf.mind.fatigue = .70, 1., .94
+    wolf.satiety, wolf.reproductive_cooldown = 8, 3
+    animal_step(world, wolf, (), Counter({"wolf": 1}), set())
+    report = animal_diagnostics(world.flows)["wolf"]
+    assert wolf.action == "RECOVER"
+    assert report["repro:before:cooldown+fatigue+parent_reserve"] == 1
+    assert report["repro:rest:RECOVER:cooldown+fatigue+parent_reserve"] == 1
+    assert not any(key.startswith("repro:reached") for key in report)
 
 
 def test_thirsty_animal_searches_locally_when_shore_is_out_of_reach():

@@ -251,7 +251,7 @@ class World:
         if not self.walkable(x, y):
             raise ValueError("Spawn requires walkable land")
         entity = Organism(self.next_id, species, x, y)
-        if self.ecology == c.BEHAVIOR_ECOLOGY and not c.is_patch(species, self.founder_species):
+        if self.ecology in c.BEHAVIOR_ECOLOGIES and not c.is_patch(species, self.founder_species):
             entity.mind = field_behavior.Mind(fatigue=(entity.id % 13)*.018)
         self.next_id += 1
         acquired = None
@@ -325,7 +325,7 @@ class World:
     def _weather_step(self):
         weather_update = (self.tick - 1) % c.STEPS_PER_SEASON == 0
         if self.ecology in c.FIXED_BIOME_ECOLOGIES:
-            if self.ecology == c.BEHAVIOR_ECOLOGY and self.evolution and self.evolution.scenario != "temperate":
+            if self.ecology in c.BEHAVIOR_ECOLOGIES and self.evolution and self.evolution.scenario != "temperate":
                 season = c.SEASONS[((self.tick - 1) // c.STEPS_PER_SEASON) % 4]
                 self.weather = evo.scenario_weather(self.evolution, self.tick,
                                                     replace(self.natural_weather, season=season))
@@ -907,7 +907,7 @@ class World:
             frame["detritus"] = round(sum(tile.detritus for tile in self.tiles if not tile.water), 2)
         if self.founder_species:
             frame["founder_species"] = self.founder_species
-        if self.ecology == c.BEHAVIOR_ECOLOGY and self.evolution:
+        if self.ecology in c.BEHAVIOR_ECOLOGIES and self.evolution:
             frame["founder_behavior"] = self.evolution.behavior.copy()
             for row in frame["entities"]:
                 if row["species"] == c.FOUNDER:

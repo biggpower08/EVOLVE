@@ -9,8 +9,30 @@ from statistics import mean, median, pstdev
 from time import perf_counter, process_time
 
 from . import config as c
+from .behavior import REST_GATES
+from .ecology import REPRODUCTIVE_GATES
 from .engine import PREDATORS, World
 from .runs import write_json
+
+
+def animal_diagnostics(flows):
+    """Decode exact failure sets, including overlapping gates, for headless reports."""
+    diagnostics = {}
+    for key, count in flows.items():
+        category, _, tail = key.partition(":")
+        if category not in ("repro", "rest", "sleep", "hunt"):
+            continue
+        species, _, measure = tail.partition(":")
+        series, _, suffix = measure.rpartition(":")
+        if suffix.isdecimal():
+            gates = REPRODUCTIVE_GATES if category == "repro" else REST_GATES
+            mask = int(suffix)
+            failed = "+".join(gate for bit, gate in enumerate(gates) if mask & (1 << bit))
+            measure = f"{series}:{failed or 'clear'}"
+        diagnostics.setdefault(species, {})[f"{category}:{measure}"] = count
+    for counts in diagnostics.values():
+        counts["repro:lottery_miss"] = counts.get("repro:reached:clear", 0)-counts.get("repro:birth", 0)
+    return diagnostics
 
 
 def trial(seed, ecology, years, loss_limit=0, checkpoint=None, checkpoint_years=10, budget_seconds=None):
@@ -84,8 +106,17 @@ def trial(seed, ecology, years, loss_limit=0, checkpoint=None, checkpoint_years=
                 dead_this_tick.add(species)
                 if event["cause"] == "predation":
                     prey_kills[species] += 1
+                if event["cause"] == "starvation" and species in PREDATORS:
+                    stage = "juvenile" if event.get("age", 0) < world.maturity(species) else "adult"
+                    world.flows[f"hunt:{species}:starvation:{stage}"] += 1
             elif kind == "attack":
                 attacks[species] += 1
+            elif species in PREDATORS:
+                if kind in ("hunt", "abandon"):
+                    world.flows[f"hunt:{species}:{kind}"] += 1
+                elif kind == "feed" and event.get("target") and event.get("food") not in c.PATCHES:
+                    source = "shared" if event.get("shared") else "kill"
+                    world.flows[f"hunt:{species}:meal:{source}"] += 1
         for species in dead_this_tick:
             if not counts[species]:
                 first_loss.setdefault(species, world.tick)
@@ -185,7 +216,8 @@ def trial(seed, ecology, years, loss_limit=0, checkpoint=None, checkpoint_years=
         "fully_populated_ticks": active_ticks, "mean_animals": round(animal_ticks / total_ticks, 3),
         "predator_prey_ratio": round(predators / prey, 4) if prey else None,
         "crowding_share": round(crowded / sampled, 4) if sampled else None,
-        "resource_flows": {key: round(amount, 3) for key, amount in world.flows.items()},
+        "resource_flows": {key: round(amount, 3) for key, amount in world.flows.items() if ":" not in key},
+        "animal_diagnostics": animal_diagnostics(world.flows),
         "annual_resources": resource_samples,
         "species": species_rows,
     }
