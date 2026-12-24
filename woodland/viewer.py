@@ -17,6 +17,7 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import pygame as pg
 
 from . import config as c
+from . import behavior as field_behavior
 from .art import Assets, Camera, CELL, DEFAULT_ATLAS, Landscape, REGION_TINTS, inverse_color, status_icon, status_bars
 from .ecology import sense_radius
 from .engine import PREDATORS
@@ -53,7 +54,9 @@ MAP_KEY = pg.Rect(554, 819, 108, 29)
 SPECIES_KEY = pg.Rect(1000, 819, 149, 29)
 STATUS_BARS = pg.Rect(1157, 819, 126, 29)
 REGION_EVENT_KINDS = (("birth", "Births"), ("hunt", "Hunts"), ("death", "Deaths"))
+HUNT_EVENTS = ("hunt", "attack", "abandon")
 OVERLAYS = ("Off", "Sense", "Targets", "Food web", "Resources", "Moisture", "Density", "Variants", "Species")
+BEHAVIOR_OVERLAYS = (*OVERLAYS, "Memory", "Shelter", "Group")
 DETAILS = pg.Rect(1206, 117, 98, 27)
 FOLLOW_ANIMAL = pg.Rect(1178, 740, 126, 29)
 TRAIL_LENGTH = 48
@@ -120,7 +123,7 @@ def observation_view(terrain, seed, assets, frames, events, ecology):
         kind = event["kind"]
         if kind in ("extinction", "decision", "species_choice"):
             highlights.append(event)
-        elif kind in ("birth", "death", "hunt", "attack") and not c.is_patch(event["species"], founder):
+        elif (kind in HUNT_EVENTS or kind in ("birth", "death")) and not c.is_patch(event["species"], founder):
             viewer.life_events.setdefault(event["tick"], []).append(event)
         elif kind == "feed":
             viewer.trail_food[event["id"], event["tick"]] = event["food"]
@@ -130,9 +133,10 @@ def observation_view(terrain, seed, assets, frames, events, ecology):
     return viewer, highlights
 
 
-def watch_field(terrain, seed, frames, events, *, assets=DEFAULT_ATLAS, screenshot=None):
-    viewer, highlights = observation_view(terrain, seed, assets, frames, events, c.FIELD_ECOLOGY)
+def watch_field(terrain, seed, frames, events, world=None, *, assets=DEFAULT_ATLAS, screenshot=None):
+    viewer, highlights = observation_view(terrain, seed, assets, frames, events, frames[0].get("ecology"))
     viewer.observation_events = events
+    viewer.field_world = world
     viewer.field_view = True
     return viewer.run(frames=frames, highlights=highlights, screenshot=screenshot,
                       replay_delay=120)
@@ -195,6 +199,8 @@ class Viewer:
         self.section = pg.font.SysFont("georgia", 25, bold=True)
         self.seed = seed
         self.ecology = ecology
+        self.overlays = BEHAVIOR_OVERLAYS if ecology == c.BEHAVIOR_ECOLOGY else OVERLAYS
+        self.light_layer = None
         self.terrain = terrain
         self.assets = Assets(assets)
         self.landscape = Landscape(terrain, self.assets, ecology)
@@ -212,6 +218,7 @@ class Viewer:
         self.show_species_key = False
         self.show_status_bars = True
         self.field_view = False
+        self.field_world = None
         self.species_key_rows = {}
         self.census_species_rows = {}
         self.legend_species = None
@@ -395,8 +402,18 @@ class Viewer:
                 if cache_key is not None:
                     self.background = cache_key, graphic
             self.screen.blit(graphic, self.camera.screen(source.topleft, rect))
+        if self.ecology == c.BEHAVIOR_ECOLOGY:
+            _, light = field_behavior.daylight(frame["tick"])
+            if motion:
+                _, next_light = field_behavior.daylight(motion[0]["tick"])
+                light += (next_light-light)*motion[1]
+            if self.light_layer is None:
+                self.light_layer = pg.Surface(SIZE)
+                self.light_layer.fill("#1b2854")
+            self.light_layer.set_alpha(round(165*(1.-light)))
+            self.screen.blit(self.light_layer, rect.topleft, (0, 0, rect.w, rect.h))
         entities = (row for row in self.sorted_entities if visible.collidepoint(row["x"]*CELL, row["y"]*CELL))
-        marked_species = self.legend_species or (self.tracked if OVERLAYS[self.overlay] == "Species" else None)
+        marked_species = self.legend_species or (self.tracked if self.overlays[self.overlay] == "Species" else None)
         shadow = pg.Rect(0, 0, round(9*scale), max(1, round(3*scale)))
         marker = pg.Rect(0, 0, round(16*scale), max(1, round(7*scale)))
         stroke = max(1, round(scale))
@@ -456,6 +473,10 @@ class Viewer:
                 pg.draw.ellipse(self.screen, "#334138", marker, 2*stroke)
                 pg.draw.ellipse(self.screen, color, marker, stroke)
             sprite_rect = sprite.get_rect(midbottom=(round(x), round(y+(6+bob)*scale)))
+            if chosen and animal and self.ecology == c.BEHAVIOR_ECOLOGY:
+                snow = self.landscape.region_at(px, py) == "Snowfield"
+                sprite = self.assets.outline(sprite, "#9b423d" if snow else "#f3e6bd")
+                sprite_rect = sprite.get_rect(center=sprite_rect.center)
             (animal_sprites if animal else plant_sprites).append((sprite, sprite_rect))
             if species == marked_species:
                 species_markers.append((sprite_rect.center, max(7, sprite_rect.width//2+2), colors[species]))
@@ -498,7 +519,7 @@ class Viewer:
             flash = min(1., (perf_counter()-self.position_since)/.16)
             for event in self.life_events.get(frame["tick"], ()):
                 kind = event["kind"]
-                if kind == "hunt":
+                if kind in ("hunt", "abandon"):
                     continue
                 entity = self.entities_by_id.get(event["target"]) if kind == "attack" else event
                 if entity is None or "x" not in entity:
@@ -576,9 +597,11 @@ class Viewer:
                 elif food == "understory":
                     food = "understory forage"
                 hunt = next((event for event in reversed(self.life_events.get(tick, ()))
-                             if event["id"] == row["id"] and event["kind"] in ("attack", "hunt")), None)
+                             if event["id"] == row["id"] and event["kind"] in HUNT_EVENTS), None)
                 hunt_label = None
-                if hunt:
+                if hunt and hunt["kind"] == "abandon":
+                    hunt_label = f"Hunt ended · {hunt['reason']}"
+                elif hunt:
                     prey = hunt.get("target_species")
                     if prey not in c.SPECIES:
                         prey = next((item["species"] for item in sample["entities"] if item["id"] == hunt["target"]), None)
@@ -733,7 +756,7 @@ class Viewer:
             active = bool(self.focused_event and self.focused_event[1] is event)
             pg.draw.rect(self.screen, LINE if active else BG, rect, border_radius=4)
             self.lines(name, rect.x+8, rect.y+2, 34, INK, 1)
-            action = {"hunt": " · Pursuit", "attack": " · Strike"}.get(event["kind"], "")
+            action = {"hunt": " · Pursuit", "attack": " · Strike", "abandon": " · Abandoned"}.get(event["kind"], "")
             self.text(f"Tick {event['tick']:,}{action}", rect.x+8, rect.y+16, MUTED, self.small)
             self.region_event_buttons["event", i] = rect
         if events:
@@ -787,7 +810,7 @@ class Viewer:
         self.text("Click to highlight", panel.x+10, panel.bottom-23, MUTED, self.small)
 
     def paint_overlay(self, canvas, frame, selected):
-        mode = OVERLAYS[self.overlay]
+        mode = self.overlays[self.overlay]
         rows = frame["entities"]
         if mode in ("Resources", "Moisture", "Density", "Variants"):
             values = {}
@@ -813,6 +836,13 @@ class Viewer:
         founder = frame.get("founder_species")
         if mode == "Sense" and not c.is_patch(selected["species"], founder):
             radius = sense_radius(selected["species"], self.ecology, selected["genes"][2])
+            if selected.get("mind"):
+                _, light = field_behavior.daylight(frame["tick"])
+                weather = frame["weather"]
+                radius *= field_behavior.perception(selected["species"], selected["mind"]["fatigue"],
+                                                     selected["action"] == "SLEEP", light,
+                                                     weather["rain"] or weather["snow"],
+                                                     selected.get("night_vision", False))
             pg.draw.circle(canvas, "#ffe294", point, round(radius*CELL), 1)
         elif mode == "Targets":
             target = self.entities_by_id.get(selected.get("target"))
@@ -821,6 +851,20 @@ class Viewer:
                 end = tuple(round(value * CELL) for value in destination)
                 pg.draw.line(canvas, "#ffe294", point, end, 2)
                 pg.draw.circle(canvas, "#ffe294", end, 3, 1)
+        elif selected.get("mind") and mode in ("Memory", "Shelter", "Group"):
+            mind = selected["mind"]
+            if mode == "Memory":
+                for name, (x, y, tick) in mind["memories"].items():
+                    if frame["tick"]-tick < field_behavior.MEMORY_LIFETIME[name]*selected["genes"][2]:
+                        pg.draw.circle(canvas, "#f09484" if name in ("danger", "failed hunt") else "#93d8bd",
+                                       (round(x*CELL), round(y*CELL)), 8, 2)
+            elif mode == "Shelter" and mind["home"]:
+                x, y = mind["home"]
+                pg.draw.circle(canvas, "#c1d9f5", (round(x*CELL), round(y*CELL)), 6*CELL, 2)
+            elif mode == "Group" and mind["group"] is not None:
+                for row in rows:
+                    if row is not selected and row.get("mind") and row["mind"]["group"] == mind["group"]:
+                        pg.draw.line(canvas, "#c1d9f5", point, (row["x"]*CELL, row["y"]*CELL), 2)
         elif mode == "Food web":
             spec = c.SPECIES[selected["species"]]
             nearby = sorted(rows, key=lambda row: (row["x"]-selected["x"])**2+(row["y"]-selected["y"])**2)
@@ -973,7 +1017,8 @@ class Viewer:
             yearly = session.recorder.history if session else self.yearly
             extinctions = session.recorder.first_losses if session else self.extinctions
             lines = species_details(self.tracked, frame, yearly, extinctions)
-        self.text(title, x, 117, font=self.section)
+        title_font = self.section if self.section.size(title)[0] < DETAILS.left-x-6 else self.font
+        self.text(title, x, 117, font=title_font)
         self.text(description, x, 150 if place else 157, MUTED, self.small)
         if place:
             self.text(f"{place} · Following" if self.following else place, x, 167, MOSS, self.small)
@@ -990,6 +1035,8 @@ class Viewer:
             conditions = (("Vitality", row["energy"], color),) if plant else (
                 ("Health", row["health"], color), ("Hunger", 1.-row["energy"], inverse_color(color)),
                 ("Water", row["hydration"], "#8cd3df"))
+            if row.get("mind"):
+                conditions += (("Fatigue", row["mind"]["fatigue"], "#d2ad85"),)
             for label, value, color in conditions:
                 self.attribute_bar(x, y, label, value, color)
                 if label in ("Health", "Vitality", "Hunger"):
@@ -997,6 +1044,15 @@ class Viewer:
                     self.screen.blit(status_icon(art, 7), (x+66, y+3))
                 y += 23
             y += 8
+            if row.get("mind"):
+                summary = ("Behavior", "Target", "Activity rhythm")
+                for heading in summary:
+                    detail = next((detail for title, detail in lines if title == heading), None)
+                    if detail:
+                        self.text(heading.upper(), x, y, GOLD, self.small)
+                        self.lines(detail, x, y+16, 39, INK, 2)
+                        y += 35 + 15*(len(detail) > 39)
+                lines = [(title, detail) for title, detail in lines if title not in summary]
             self.text("GENETIC COMPARISON · FOUNDER MARK", x, y, GOLD, self.small)
             y += 21
             for name, value in zip(c.TRAITS, row["genes"]):
@@ -1079,6 +1135,9 @@ class Viewer:
             region = self.landscape.region_at(*(position or self.camera.center/CELL))
             location = region.upper() if region else location
         heading = f"YEAR {frame['tick']//c.YEAR:02}"
+        if self.ecology == c.BEHAVIOR_ECOLOGY:
+            phase, _ = field_behavior.daylight(frame["tick"])
+            heading += f" · {phase.upper()}"
         self.text(f"{heading}  /  {location}" if location else heading,
                   calendar.x + 13, 34, GOLD, self.small)
         conditions = "  ·  ".join(filter(None, (
@@ -1106,7 +1165,7 @@ class Viewer:
         self.button(SPEED, f"Speed {SPEEDS[self.speed]}×")
         if self.introduced:
             self.button(FIND, "Find newcomer")
-        self.button(OVERLAY, OVERLAYS[self.overlay], bool(self.overlay))
+        self.button(OVERLAY, self.overlays[self.overlay], bool(self.overlay))
         footer = "Wheel zoom · drag pan · F follow · I inspect · V species · H HUD · F11"
         if isinstance(self.current_session, Sandbox):
             footer = "E sandbox tools · S save · T next intervention · wheel zoom · drag to pan"
@@ -1412,11 +1471,11 @@ class Viewer:
         elif key == pg.K_n:
             self.find_newcomer(frame)
         elif key == pg.K_o:
-            self.overlay = (self.overlay + 1) % len(OVERLAYS)
+            self.overlay = (self.overlay + 1) % len(self.overlays)
         elif key == pg.K_m and self.landscape.regional:
             self.show_map_key = not self.show_map_key
         elif key == pg.K_v:
-            self.overlay = 0 if OVERLAYS[self.overlay] == "Species" else OVERLAYS.index("Species")
+            self.overlay = 0 if self.overlays[self.overlay] == "Species" else self.overlays.index("Species")
         elif key == pg.K_TAB:
             self.panel_visible = not self.panel_visible
         elif key == pg.K_g:
@@ -1433,7 +1492,7 @@ class Viewer:
 
     def live_frame(self, session):
         world = session.world
-        want_resources = OVERLAYS[self.overlay] in ("Resources", "Moisture")
+        want_resources = self.overlays[self.overlay] in ("Resources", "Moisture")
         if self.frame_cache is None or self.frame_cache["tick"] != world.tick or (
                 want_resources and "resources" not in self.frame_cache):
             self.frame_cache = world.frame(resources=want_resources)
@@ -1463,9 +1522,51 @@ class Viewer:
         index = max(0, bisect_right(ticks, start_tick)-1) if not live and start_tick is not None else 0
         elapsed = 0
         observation = None
+
+        def extend_field():
+            nonlocal index, timeline_start, timeline_end
+            world = self.field_world
+            world.step()
+            frame = world.frame()
+            frames.append(frame)
+            ticks.append(frame["tick"])
+            self.observation_events.extend(world.events)
+            events = []
+            for event in world.events:
+                kind = event["kind"]
+                if (kind in HUNT_EVENTS or kind in ("birth", "death")) and not c.is_patch(event["species"]):
+                    events.append(event)
+                    if kind in ("birth", "death"):
+                        self.kin.pop(event["id"], None)
+                        self.kin.pop(event.get("parent"), None)
+                elif kind == "feed":
+                    self.trail_food[event["id"], event["tick"]] = event["food"]
+            world.events.clear()
+            if events:
+                self.life_events[frame["tick"]] = events
+                located = regional_events({frame["tick"]: events}, [frame], self.landscape.region_at)
+                for key, entries in located.items():
+                    self.region_events.setdefault(key, []).extend(entries)
+            if len(frames) > c.YEAR*c.FIELD_REWIND_YEARS:
+                drop = min(c.STEPS_PER_SEASON, len(frames)-1)
+                del frames[:drop]
+                del ticks[:drop]
+                index -= drop
+                self.trail_samples.clear()
+                oldest = ticks[0]
+                self.observation_events[:] = [event for event in self.observation_events if event["tick"] >= oldest]
+                self.life_events = {tick: events for tick, events in self.life_events.items() if tick >= oldest}
+                self.trail_food = {key: food for key, food in self.trail_food.items() if key[1] >= oldest}
+                self.region_events = {key: [item for item in entries if item["tick"] >= oldest]
+                                      for key, entries in self.region_events.items()}
+                self.kin.clear()
+            timeline_start, timeline_end = ticks[0], ticks[-1]
+
         pg.key.start_text_input()
         try:
             while self.running:
+                if self.field_world and not self.paused and self.playback_direction > 0 and index == len(ticks)-1:
+                    extend_field()
                 self.animation += 1
                 frame = self.live_frame(session) if live else frames[index]
                 if not live and self.spectator and self.following and self.selected is not None:
@@ -1690,7 +1791,7 @@ class Viewer:
                         elif self.introduced and FIND.collidepoint(event.pos):
                             self.find_newcomer(frame)
                         elif OVERLAY.collidepoint(event.pos):
-                            self.overlay = (self.overlay + 1) % len(OVERLAYS)
+                            self.overlay = (self.overlay + 1) % len(self.overlays)
                         elif PANEL_TOGGLE.collidepoint(event.pos):
                             self.panel_visible = not self.panel_visible
                         elif GRAPH_TOGGLE.collidepoint(event.pos):
@@ -1729,8 +1830,10 @@ class Viewer:
                             if perf_counter() >= deadline:
                                 break
                     elif not live:
+                        if self.field_world and step > 0 and index == len(ticks)-1:
+                            extend_field()
                         index = max(0, min(len(ticks)-1, index+step))
-                        self.paused |= index == (0 if step < 0 else len(ticks)-1)
+                        self.paused |= index == 0 if step < 0 else not self.field_world and index == len(ticks)-1
             return self.exit_action
         finally:
             if self.executor:

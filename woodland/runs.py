@@ -534,12 +534,16 @@ def comparison_checkpoint(path, seeds, preset):
 
 
 def compare(seeds, strategies, preset, out, adapters, counterfactual=0, native_checkpoint=None, scenario=None,
-            *, regional=False):
+            *, regional=False, behavioral=False):
+    if behavioral and not regional:
+        raise ValueError("Behavioral comparisons require --regional")
     if regional:
         scenario = scenario or "temperate"
-        if scenario != "temperate" or preset.scored:
-            raise ValueError("Regional comparisons use fixed weather and unscored investments")
+        if (scenario != "temperate" and not behavioral) or preset.scored:
+            raise ValueError("Regional comparisons are unscored and require --behavioral for weather scenarios")
     checkpoint_world = comparison_checkpoint(native_checkpoint, seeds, preset) if native_checkpoint else None
+    if behavioral and checkpoint_world is not None and checkpoint_world.ecology != c.BEHAVIOR_ECOLOGY:
+        raise ValueError("Behavioral comparisons require a Pass 4B checkpoint")
     if regional and checkpoint_world is not None and checkpoint_world.ecology not in c.SWIMMING_ECOLOGIES:
         raise ValueError("Regional comparisons require a checkpoint from a swimming spectator ecology")
     out.mkdir(parents=True, exist_ok=False)
@@ -550,7 +554,7 @@ def compare(seeds, strategies, preset, out, adapters, counterfactual=0, native_c
             world, warmup, failures = checkpoint_world, [], []
             root.mkdir()
         else:
-            ecology = c.BURROW_ECOLOGY if regional else c.DEFAULT_ECOLOGY
+            ecology = (c.BEHAVIOR_ECOLOGY if behavioral else c.BURROW_ECOLOGY) if regional else c.DEFAULT_ECOLOGY
             world, warmup, failures = native_start(seed, preset, root / "warmup", ecology=ecology)
         write_json(root / "eligibility.json", {"scored": preset.scored, "failures": failures,
                                               "warmup_ticks": world.tick, "required_ticks": preset.warmup*c.YEAR,

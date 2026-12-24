@@ -8,7 +8,7 @@ import json
 import math
 from random import Random
 
-from . import config as c, evolution as evo
+from . import behavior as field_behavior, config as c, evolution as evo
 
 
 def digest(value):
@@ -58,6 +58,7 @@ class Organism:
     variant_origin: str = ""
     satiety: int = 0
     invested: int = 0
+    mind: field_behavior.Mind | None = None
 
 
 ENTITY_FIELDS = tuple(item.name for item in fields(Organism))
@@ -122,7 +123,7 @@ class World:
         reserved = set()
         for species in c.NATIVES:
             spec = c.SPECIES[species]
-            field = self.ecology == c.FIELD_ECOLOGY
+            field = self.ecology in c.FIELD_ECOLOGIES
             count = spec.initial
             if field:
                 low, high, _, _ = c.FIELD_ROSTER[species]
@@ -168,8 +169,14 @@ class World:
         return 0 <= x < self.width and 0 <= y < self.height and not self.tile(x, y).water
 
     def land_route(self, x, y, tx, ty):
-        steps = max(1, math.ceil(math.hypot(tx-x, ty-y)*2))
-        return all(self.walkable(x+(tx-x)*step/steps, y+(ty-y)*step/steps) for step in range(1, steps+1))
+        dx, dy = tx-x, ty-y
+        steps = max(1, math.ceil(math.hypot(dx, dy)*2))
+        width, height, tiles = self.width, self.height, self.tiles
+        for step in range(1, steps+1):
+            px, py = x+dx*step/steps, y+dy*step/steps
+            if not (0 <= px < width and 0 <= py < height) or tiles[int(py)*width+int(px)].water:
+                return False
+        return True
 
     @property
     def version(self):
@@ -226,7 +233,7 @@ class World:
         cells.sort(key=lambda p: abs(self.tile(*p).cover-cover) > .14)
         if species in ("boar", "wolf"):
             # Several small groups seed different parts of the woodland.
-            field = self.ecology == c.FIELD_ECOLOGY
+            field = self.ecology in c.FIELD_ECOLOGIES
             anchors = self.spaced_cells(max(2, count//(5 if field else 8)), reserved.copy(), cells)
             if field:
                 cells.sort(key=lambda p: all((p[0]-x)**2+(p[1]-y)**2 > 100 for x, y in anchors))
@@ -244,6 +251,8 @@ class World:
         if not self.walkable(x, y):
             raise ValueError("Spawn requires walkable land")
         entity = Organism(self.next_id, species, x, y)
+        if self.ecology == c.BEHAVIOR_ECOLOGY and not c.is_patch(species, self.founder_species):
+            entity.mind = field_behavior.Mind(fatigue=(entity.id % 13)*.018)
         self.next_id += 1
         acquired = None
         if parent:
@@ -316,6 +325,10 @@ class World:
     def _weather_step(self):
         weather_update = (self.tick - 1) % c.STEPS_PER_SEASON == 0
         if self.ecology in c.FIXED_BIOME_ECOLOGIES:
+            if self.ecology == c.BEHAVIOR_ECOLOGY and self.evolution and self.evolution.scenario != "temperate":
+                season = c.SEASONS[((self.tick - 1) // c.STEPS_PER_SEASON) % 4]
+                self.weather = evo.scenario_weather(self.evolution, self.tick,
+                                                    replace(self.natural_weather, season=season))
             if weather_update:
                 self.emit("weather", **asdict(self.weather))
             return
@@ -414,6 +427,8 @@ class World:
 
     def movement_speed(self, animal):
         speed = c.species_spec(animal.species, self.founder_species).speed * animal.genes[0]
+        if animal.mind:
+            speed *= field_behavior.movement_scale(animal.species, animal.mind.fatigue, animal.action)
         if animal.species == "beetle":
             speed /= 1 + c.ability_strength("beetle", self.ecology) * animal.genes[5]
         if self.ecology in c.HUNTING_ECOLOGIES:
@@ -432,6 +447,10 @@ class World:
             speed *= variant.snow
         return speed
 
+    def night_vision(self, animal):
+        return (animal.species == c.FOUNDER and self.evolution is not None
+                and "night_vision" in self.evolution.genome[:animal.invested])
+
     def snow_at(self, x, y):
         return self.weather.snow or (self.ecology in c.BIOME_ECOLOGIES and .46 <= self.tile(x, y).cover < .67)
 
@@ -447,6 +466,9 @@ class World:
         if not length:
             return
         speed = self.movement_speed(animal)
+        if animal.mind:
+            dx, dy, speed = field_behavior.steer(animal, self.tick, dx, dy, speed)
+            length = math.hypot(dx, dy)
         swimmer = self.can_swim(animal)
         if swimmer and self.tile(animal.x, animal.y).water:
             speed *= .75
@@ -467,6 +489,8 @@ class World:
             dx, dy = match
         animal.x += dx
         animal.y += dy
+        if animal.mind:
+            animal.mind.motion = dx, dy, self.tick
         if swimmer and self.tile(animal.x, animal.y).water:
             animal.action = "SWIM"
             if not self.walkable(x, y):
@@ -525,21 +549,41 @@ class World:
                 predator.cooldown = 5
         if prey.species == "beetle":
             damage /= 1 + c.ability_strength("beetle", self.ecology) * prey.genes[5]
+            if prey.mind and prey.action == "BRACE":
+                damage *= .82
         if prey.species == "boar" and (not rules or distance(predator, prey) < rules.boar_defense_range):
             predator.health -= c.ability_strength("boar", self.ecology) * prey.genes[5]
         if prey.invested:
             damage *= self.effects(prey).damage
         prey.health -= damage
+        if prey.mind:
+            prey.mind.remember("danger", prey.x, prey.y, self.tick)
         prey.danger = (prey.x, prey.y, self.tick + 8)
         self.emit("attack", predator, target=prey.id, target_species=prey.species,
                   x=prey.x, y=prey.y, damage=round(damage, 4))
         if prey.health <= 0:
             reward = prey.energy * .64 + .29
+            surplus = max(0., predator.energy + reward*rules.predator_gain - 1.) if predator.mind else 0.
             predator.energy = min(1., predator.energy + reward * rules.predator_gain) if rules else min(
                 1., predator.energy + prey.energy * .64 + .29)
             prey.energy *= .36
             self.kill(prey, "predation", predator=predator.id)
             self.emit("feed", predator, food=prey.species, target=prey.id)
+            if predator.mind:
+                predator.mind.remember("hunt", predator.x, predator.y, self.tick)
+                if species == "wolf" and surplus > .04:
+                    for peer in neighbors:
+                        if (peer is predator or peer.species != "wolf" or peer.id not in self.entities
+                                or distance(predator, peer) >= 3. or peer.energy >= .75):
+                            continue
+                        portion = min(.75-peer.energy, surplus)
+                        peer.energy += portion
+                        surplus -= portion
+                        peer.satiety = max(peer.satiety, round(portion*30))
+                        peer.mind.remember("hunt", prey.x, prey.y, self.tick)
+                        self.emit("feed", peer, food=prey.species, target=prey.id, shared=True)
+                        if surplus <= .04:
+                            break
 
     def _graze(self, animal, patch):
         portion = min(.20, patch.energy * self.rules.graze_fraction) if self.rules else min(.20, patch.energy)
@@ -558,6 +602,8 @@ class World:
         if self.rules and self.rules.fungal_defense and patch.species == "glowcap":
             animal.health -= self.rules.fungal_defense * patch.genes[5]
         self.emit("feed", animal, food=patch.species, target=patch.id)
+        if animal.mind:
+            animal.mind.remember("food", patch.x, patch.y, self.tick)
         if patch.energy <= .045:
             self.kill(patch, "grazing", grazer=animal.id)
 
@@ -777,6 +823,9 @@ class World:
         version = self.version
         for row in rows:
             row["genes"] = row["genes"].copy()
+            mind = row.pop("mind")
+            if mind:
+                row["mind"] = mind.snapshot()
             if version < c.EVOLUTION_VERSION:
                 del row["invested"]
             if version < c.SPATIAL_VERSION:
@@ -837,7 +886,12 @@ class World:
         world.tiles = [Tile(**tile) for tile in state["tiles"]]
         if c.terrain_size(world.tiles) != (world.width, world.height):
             raise ValueError("Snapshot dimensions do not match its terrain")
-        world.entities = {e["id"]: Organism(**{**e, "genes": list(e["genes"])}) for e in state["entities"]}
+        world.entities = {}
+        for row in state["entities"]:
+            values = {**row, "genes": list(row["genes"])}
+            if "mind" in row:
+                values["mind"] = field_behavior.Mind.restore(row["mind"])
+            world.entities[row["id"]] = Organism(**values)
         world.streams = {label: Random(0) for label in state["random"]}
         for label, value in state["random"].items():
             world.streams[label].setstate(random_state(value))
@@ -853,6 +907,11 @@ class World:
             frame["detritus"] = round(sum(tile.detritus for tile in self.tiles if not tile.water), 2)
         if self.founder_species:
             frame["founder_species"] = self.founder_species
+        if self.ecology == c.BEHAVIOR_ECOLOGY and self.evolution:
+            frame["founder_behavior"] = self.evolution.behavior.copy()
+            for row in frame["entities"]:
+                if row["species"] == c.FOUNDER:
+                    row["night_vision"] = self.night_vision(self.entities[row["id"]])
         if resources:
             frame["resources"] = [[round(tile.moisture, 3), round(tile.detritus, 3)] for tile in self.tiles]
         return frame

@@ -329,3 +329,9 @@ Across years 51–100 of the eight runs, mean drake abundance fell from 16.675 w
 & .\.venv\Scripts\python.exe -m woodland calibrate --seeds 1601,1723,1847,1973 --ecologies food_web_burrows --years 100 --jobs 4 --out runs/burrows-heldout-100
 & .\.venv\Scripts\python.exe -m woodland calibrate --seeds 211,1301,593,947 --ecologies food_web_burrows --years 100 --jobs 4 --out runs/burrows-challenge-100
 ```
+
+## Pass 4B animal behavior
+
+The desktop opens a fresh `woodland_behavior` world with circadian activity, fatigue and sleep, persistent hunts, local groups, and bounded memories. The inspector can show each animal's objective, target, fatigue, nearby companions, and remembered locations. Playback can move backward within a rolling in-memory window and advance beyond the initial frames. The desktop writes no session files. Historical ecology presets and captures remain available through the research commands.
+
+All nine natives persisted to year 10 on seeds 5, 211, 593, and 947. All nine species thrived on seed 5. The other seeds each fell short for direwolves, so longer runs were deferred. A short offline winter matchup exercised the activity settings and inherited night vision. The viewer was checked in daylight, at night, during sleep, during a hunt, and with local group indicators enabled. See [behavior and controls](BEHAVIOR.md) and [calibration methods and results](CALIBRATION.md#pass-4b-behavioral-diagnostics).

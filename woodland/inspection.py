@@ -5,10 +5,24 @@ from statistics import mean
 from typing import NamedTuple
 
 from . import config as c
+from . import behavior as field_behavior
 from .ecology import PURSUIT_ACTIONS, sense_radius
 from .engine import PREDATORS
 
 BEHAVIOR = {
+    "APPROACH": "Closes quietly before pursuing a visible animal",
+    "TRACK": "Follows the last place it saw its prey",
+    "ABANDON": "Ends a hunt after losing the target or running low on stamina",
+    "RECOVER": "Stops briefly to regain enough stamina to move or hunt safely",
+    "SLEEP": "Recovers stamina and health with reduced awareness",
+    "WAKE": "Returns to activity after resting or an interruption",
+    "RETURN_SHELTER": "Returns to a nearby resting place before sleeping",
+    "FOLLOW_SCENT": "Revisits a remembered foraging or hunting location",
+    "SEEK_DAMP": "Moves toward nearby damp ground and litter",
+    "SEARCH_WATER": "Searches local damp ground for water beyond sensory reach",
+    "FOLLOW_PARENT": "Stays near a parent it can still see",
+    "DEFEND": "Uses its horns to protect its nearby offspring",
+    "BRACE": "Presents its armored shell when a predator gets too close",
     "SPAWN": "Newly introduced or recruited",
     "GROW": "Converts sunlight and moisture into biomass",
     "DECOMPOSE": "Consumes local detritus to grow",
@@ -73,7 +87,7 @@ def traits_text(genes):
 def organism_details(row, frame, lineage, *, snowfield=False):
     founder = frame.get("founder_species") if row["species"] == c.FOUNDER else None
     spec = c.species_spec(row["species"], founder)
-    field = c.FIELD_ROSTER.get(row["species"]) if frame.get("ecology") == c.FIELD_ECOLOGY else None
+    field = c.FIELD_ROSTER.get(row["species"]) if frame.get("ecology") in c.FIELD_ECOLOGIES else None
     strength = (field[2] / 100 if field else spec.ability)*row["genes"][5]
     special = f"{field[3]} · power {round(100*strength)}" if field else f"{SPECIAL[row['species']]} · strength {strength:.2f}"
     rules = c.ECOLOGIES.get(frame.get("ecology", "legacy"))
@@ -95,6 +109,8 @@ def organism_details(row, frame, lineage, *, snowfield=False):
         if row["species"] == "beetle":
             speed /= 1 + strength
         speed *= variant.speed * (variant.snow if frame["weather"]["snow"] or snowfield else 1.)
+        if row.get("mind"):
+            speed *= field_behavior.movement_scale(row["species"], row["mind"]["fatigue"], row["action"])
         reach = sense_radius(row["species"], frame.get("ecology"), row["genes"][2])
         lines.extend([
             ("Movement", f"Speed {speed:.2f} cells/tick · senses {reach:.2f} cells"),
@@ -102,6 +118,26 @@ def organism_details(row, frame, lineage, *, snowfield=False):
         ])
     action = row.get("action", "SPAWN")
     lines.append(("Behavior", f"{action} · {BEHAVIOR.get(action, 'No rule explanation recorded')}"))
+    mind = row.get("mind")
+    if mind and not death:
+        tick = frame["tick"]
+        settings = frame.get("founder_behavior", {}) if row["species"] == c.FOUNDER else {}
+        schedule = field_behavior.schedule(row["species"], settings)
+        lines.append(("Activity rhythm", f"{schedule} · {field_behavior.daylight(tick)[0]} now"))
+        if mind["home"]:
+            x, y = mind["home"]
+            lines.append(("Shelter", f"Preferred rest site at {x:.0f}, {y:.0f}"))
+        if mind["group"] is not None:
+            lines.append(("Nearby group", f"Local group around #{mind['group']}"))
+        memories = [f"{kind} {p[0]:.0f},{p[1]:.0f}"
+                    for kind, p in mind["memories"].items()
+                    if tick-p[2] < field_behavior.MEMORY_LIFETIME[kind]*row["genes"][2]]
+        if memories:
+            lines.append(("Remembered places", " · ".join(memories)))
+        if mind["recent"]:
+            lines.append(("Recent activity", " → ".join(name.replace("_", " ").title() for _, name in mind["recent"])))
+        tendencies = field_behavior.tendencies(row["genes"])
+        lines.append(("Behavioral tendencies", " · ".join(f"{name} {value:.2f}" for name, value in tendencies.items())))
     target_id = row.get("target")
     target = next((candidate for candidate in frame["entities"] if candidate["id"] == target_id), None) if target_id else None
     target_name = (f"{c.species_spec(target['species'], frame.get('founder_species')).name} #{target_id}"
@@ -223,7 +259,7 @@ def regional_events(life_events, frames, region_at):
                 continue
             name = region_at(event["x"], event["y"])
             if name is not None:
-                kind = "hunt" if event["kind"] == "attack" else event["kind"]
+                kind = "hunt" if event["kind"] in ("attack", "abandon") else event["kind"]
                 indexed[name, kind].append(event)
     return indexed
 

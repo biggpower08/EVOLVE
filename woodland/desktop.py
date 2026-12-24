@@ -90,7 +90,7 @@ def species_window(observation, assets):
 
 
 def prepare_field(seed, progress):
-    world = World(seed, c.FIELD_ECOLOGY)
+    world = World(seed, c.BEHAVIOR_ECOLOGY)
     terrain = [asdict(tile) for tile in world.tiles]
     frames, events = [world.frame()], []
     ticks = 2*c.YEAR
@@ -100,7 +100,7 @@ def prepare_field(seed, progress):
         frames.append(world.frame())
         events.extend(world.events)
         world.events.clear()
-    return terrain, seed, frames, events
+    return terrain, seed, frames, events, world
 
 
 def menu(assets=None, screenshot=None):

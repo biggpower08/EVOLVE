@@ -13,6 +13,8 @@ def decide(observation):
         priorities = ("cautious", "sense", "camouflage")
         if observation["recent"]["dry_share"] > .40:
             priorities = ("shelter", "water_storage", "metabolism")
+        elif "night_active" in choices and "night_vision" in choices:
+            priorities = ("night_active", "night_vision", "cautious")
         investments = []
         for name in priorities:
             if name in choices and choices[name]["cost"] <= budget:

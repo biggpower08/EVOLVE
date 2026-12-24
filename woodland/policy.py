@@ -51,7 +51,8 @@ EVOLUTION_STRATEGIES = ("passive", "random", *EVOLUTION_PROGRAMS, "python")
 def options(world):
     founders = [entity for entity in world.entities.values() if entity.species == c.FOUNDER]
     if world.evolution:
-        return evo.options(world.evolution, bool(founders))
+        return evo.options(world.evolution, bool(founders),
+                           world.ecology == c.BEHAVIOR_ECOLOGY and world.founder_species != "amberleaf")
     eligible = sum(not entity.variant for entity in founders)
     return {
         key: {"label": trait.label,

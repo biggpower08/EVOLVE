@@ -27,6 +27,8 @@ BEHAVIORS = {
     "shelter": ("range", "Explore less and use less energy while moving"),
     "browse": ("diet", "Prioritize plant and fungal patches"),
     "glean": ("diet", "Prioritize nearby understory forage"),
+    "day_active": ("clock", "Favor daylight activity and rest at night"),
+    "night_active": ("clock", "Favor dark activity and rest in daylight"),
 }
 PHYSIOLOGY = {
     "speed": (0, .10, "Faster movement with higher energy demand"),
@@ -44,24 +46,30 @@ ADAPTATIONS = {
                        speed=.88, upkeep=1.10, damage=.70),
     "light_frame": c.Variant("Light frame", "15% faster / 20% higher strike damage",
                              speed=1.15, upkeep=1.06, damage=1.20),
+    "night_vision": c.Variant("Night vision", "Better sight in dim light / 10% higher upkeep",
+                               upkeep=1.10),
 }
 INCOMPATIBLE = {"armor": "light_frame", "light_frame": "armor"}
 
 
-def options(evolution, living):
+def options(evolution, living, behavioral=False):
     legal = {"hold": {"label": "Hold", "cost": 0, "channel": "hold"}}
     if not living:
         return legal
     levels = Counter(evolution.genome)
     for name, (dial, description) in BEHAVIORS.items():
+        if dial == "clock" and not behavioral:
+            continue
         if evolution.behavior.get(dial) != name:
-            legal[name] = {"label": name.title(), "channel": "behavior", "cost": 1,
+            legal[name] = {"label": name.replace("_", " ").title(), "channel": "behavior", "cost": 1,
                            "group": dial, "tradeoff": description}
     for name, (_, delta, description) in PHYSIOLOGY.items():
         if levels[name] < 3:
             legal[name] = {"label": name.title(), "channel": "physiology", "cost": 1+levels[name],
                            "delta": delta, "tradeoff": description}
     for name, adaptation in ADAPTATIONS.items():
+        if name == "night_vision" and not behavioral:
+            continue
         if not levels[name] and not levels[INCOMPATIBLE.get(name)]:
             legal[name] = {"label": adaptation.label, "channel": "adaptation", "cost": 2,
                            "conflicts": INCOMPATIBLE.get(name), "tradeoff": adaptation.tradeoff}

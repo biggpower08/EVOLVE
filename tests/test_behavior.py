@@ -1,0 +1,144 @@
+from collections import Counter
+import json
+
+from woodland import behavior, config as c, evolution
+from woodland.ecology import animal_step
+from woodland.engine import World, digest
+from woodland.policy import apply, decision, options, validate
+from woodland.runs import Recorder, verify_recording
+
+
+def ground(world):
+    return next((x+.5, y+.5) for x, y in world.land
+                if world.tile(x, y).moisture > .37
+                and world.land_route(x+.5, y+.5, x+5.5, y+.5))
+
+
+def test_sleep_recovers_fatigue_and_threat_interrupts_it():
+    world = World(5, c.BEHAVIOR_ECOLOGY)
+    world.tick = 10
+    x, y = ground(world)
+    boar = world.spawn("boar", x, y)
+    world.tile(x, y).cover = .70
+    boar.energy, boar.mind.fatigue = .9, .72
+    counts = Counter({"boar": 1})
+    animal_step(world, boar, (), counts, set())
+    assert boar.action == "SLEEP" and boar.mind.home == (x, y)
+    fatigue = boar.mind.fatigue
+    animal_step(world, boar, (), counts, set())
+    assert boar.action == "SLEEP" and boar.mind.fatigue < fatigue
+    wolf = world.spawn("wolf", x+.25, y)
+    animal_step(world, boar, (wolf,), counts, set())
+    assert boar.action in ("FLEE", "BOLT") and boar.target == wolf.id
+    assert boar.mind.recalled("danger", world.tick)[:2] == (wolf.x, wolf.y)
+    assert any(event["kind"] == "wake" and event["reason"] == "danger" for event in world.events)
+
+
+def test_wolf_persists_in_a_hunt_then_abandons_lost_prey():
+    world = World(5, c.BEHAVIOR_ECOLOGY)
+    world.tick = 4
+    x, y = ground(world)
+    wolf, prey = world.spawn("wolf", x, y), world.spawn("boar", x+4, y)
+    for offset in range(5):
+        world.tile(x+offset, y).moisture = .7
+    wolf.energy = .65
+    world.life.random = lambda: 0.
+    counts = Counter({"wolf": 1, "boar": 25})
+    animal_step(world, wolf, (prey,), counts, set())
+    assert wolf.action == "APPROACH" and wolf.target == prey.id and wolf.mind.commitment > world.tick
+    animal_step(world, wolf, (prey,), counts, set())
+    assert wolf.target == prey.id
+    assert sum(e["kind"] == "hunt" for e in world.events) == 1
+    animal_step(world, wolf, (), counts, set())
+    assert wolf.action == "TRACK" and wolf.target == prey.id
+    world.tick += 4
+    animal_step(world, wolf, (), counts, set())
+    assert wolf.action == "ABANDON"
+    assert wolf.mind.recalled("failed hunt", world.tick)
+    assert any(event["kind"] == "abandon" and event["target"] == prey.id for event in world.events)
+
+
+def test_exhausted_hungry_wolf_can_recover_before_the_next_hunt():
+    world = World(5, c.BEHAVIOR_ECOLOGY)
+    x, y = ground(world)
+    wolf = world.spawn("wolf", x, y)
+    wolf.energy, wolf.mind.fatigue = .40, .97
+    counts = Counter({"wolf": 1})
+    animal_step(world, wolf, (), counts, set())
+    assert wolf.action == "RECOVER"
+    fatigue = wolf.mind.fatigue
+    animal_step(world, wolf, (), counts, set())
+    assert wolf.mind.fatigue < fatigue
+
+
+def test_thirsty_animal_searches_locally_when_shore_is_out_of_reach():
+    world = World(5, c.BEHAVIOR_ECOLOGY)
+    x, y = next((x+.5, y+.5) for x, y in world.land
+                if (x+.5-world.water_target[x, y][0])**2+(y+.5-world.water_target[x, y][1])**2 > 25**2
+                and world.land_route(x+.5, y+.5, x+6.5, y+.5))
+    world.tile(x, y).moisture = .1
+    boar = world.spawn("boar", x, y)
+    boar.hydration = .45
+    animal_step(world, boar, (), Counter({"boar": 1}), set())
+    assert boar.action == "SEARCH_WATER"
+    assert boar.destination != world.water_target[int(x), int(y)]
+
+
+def test_burst_steering_reuses_recent_motion():
+    world = World(5, c.BEHAVIOR_ECOLOGY)
+    wolf = world.spawn("wolf", *ground(world))
+    wolf.mind.motion = (1., 0., 6)
+    wolf.action = "INTERCEPT"
+    dx, dy, speed = behavior.steer(wolf, 7, 0., 6., 1.2)
+    assert dx > 0 and dy > dx and speed == 1.2
+    assert behavior.steer(wolf, 9, 0., 6., 1.2) == (0., 6., .98)
+
+
+def test_meal_creates_memory_and_nearby_wolves_form_a_local_group():
+    world = World(5, c.BEHAVIOR_ECOLOGY)
+    world.tick = 4
+    x, y = ground(world)
+    wolf = world.spawn("wolf", x, y)
+    peer = world.spawn("wolf", x+1, y)
+    prey = world.spawn("boar", x+.35, y)
+    prey.health, wolf.energy, peer.energy = .08, .64, .45
+    energy_available = wolf.energy+peer.energy+(prey.energy*.64+.29)*world.rules.predator_gain
+    counts = Counter({"wolf": 2, "boar": 30})
+    world.life.random = lambda: 0.
+    animal_step(world, wolf, (peer, prey), counts, set())
+    assert wolf.mind.group == wolf.id
+    assert prey.id not in world.entities and wolf.satiety
+    assert peer.energy > .45 and wolf.energy+peer.energy <= energy_available
+    assert any(event.get("shared") and event["id"] == peer.id for event in world.events)
+    assert wolf.mind.recalled("hunt", world.tick)
+    assert wolf.mind.recalled("hunt", world.tick+60) is None
+
+
+def test_clock_and_night_vision_use_existing_investment_and_inheritance():
+    world = World(5, c.BEHAVIOR_ECOLOGY)
+    world.evolution = evolution.Evolution("temperate", 0)
+    world.introduce(1, species="meadow_hare")
+    parent = next(row for row in world.entities.values() if row.species == c.FOUNDER)
+    parent.mind.remember("food", parent.x, parent.y, 0)
+    choices = options(world)
+    choice = {**decision("invest", "Use darkness"), "investments": ["night_active", "night_vision"]}
+    apply(world, validate(choice, {"evolution": {}, "choices": choices}))
+    child = world.spawn(c.FOUNDER, parent.x, parent.y, parent=parent)
+    assert behavior.schedule(c.FOUNDER, world.behavior(child)) == "Night"
+    assert not world.night_vision(parent) and world.night_vision(child)
+    assert world.effects(child).upkeep > world.effects(parent).upkeep
+    assert not child.mind.memories and child.mind.home is None
+    assert "night_active" not in evolution.options(world.evolution, True)
+
+
+def test_behavior_replays_and_all_species_remain_present_in_a_short_trial(tmp_path):
+    world = World(5, c.BEHAVIOR_ECOLOGY)
+    path = tmp_path / "behavior"
+    with Recorder(path, world, 5, "native", stride=c.YEAR) as recorder:
+        for _ in range(2*c.YEAR):
+            recorder.advance()
+        saved = json.loads(json.dumps(world.snapshot()))
+        restored = World.restore(saved)
+        assert digest(saved) == digest(restored.snapshot())
+        assert all(world.census()["population"][species] for species in c.NATIVES)
+    assert verify_recording(path) == digest(world.snapshot())

@@ -16,7 +16,7 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m woodland menu
 ```
 
-Choose **Start woodland** or press **Enter**. The game opens a fresh **160×112** map and lets you observe two simulated years of native wildlife. Rewind and playback work while the session is open. Leaving it discards the timeline from memory.
+Choose **Start woodland** or press **Enter**. The game opens a fresh **160×112** map and continues simulating as you watch. The current session keeps up to four simulated years in memory for rewind. Leaving it discards the timeline.
 
 Counts below are starting populations. Births, deaths, and food still determine what happens afterward. Power is the integer setting for each species' ability, in hundredths of the engine's unit. The roster lives in [woodland/config.py](woodland/config.py).
 
@@ -42,6 +42,7 @@ Counts below are starting populations. Births, deaths, and food still determine 
 - While following an animal, footprints show its route over the last 48 saved frames. Blue diamonds mark biome changes, amber dots name meals, and coral triangles mark hunts and strikes. Click a marker or its entry under **Recent trail** to replay the moment with the same animal in focus.
 - The heart marks animal health or plant vitality in the species color. The meat icon marks animal hunger in the exact inverse RGB color. Wolves intercept fleeing prey, basilisks ambush from cover, and drakes stalk and lunge. Adult drakes seek space from rivals before breeding. Boar bolt from approaching predators, and beetles can burrow and feed on fungi in dense litter. The inspector names the animal's current action and target. Use the **Targets** overlay to see where it is headed or what it is tracking.
 - Press **Tab** to see the native food-web census. Grass and thornbush are producers. Glowcap feeds on litter, and slime, boar, and beetles feed on plants, fungi, or litter according to their diets. Basilisks, direwolves, and drakes gain energy from prey and need a recent kill to reproduce.
+- The map passes through dawn, daylight, dusk, and night. Select an animal to see its current objective, fatigue, activity rhythm, and recent memories. The **Sense**, **Targets**, **Memory**, **Shelter**, and **Group** overlays show what the selected animal can detect, where it is headed, and what it remembers.
 
 ### Separate research tools
 
@@ -53,6 +54,16 @@ Strategy development uses a local Python file such as [woodland/policy_example.p
 ```
 
 The `food_web_burrows` regional preset uses the active hunting and refuge rules. See the [100-year native trials](BUILD_STATUS.md#burrow-refuges-and-year-100-results) for prosperity, extinction, and predator abundance.
+
+The desktop uses the Pass 4B `woodland_behavior` preset. To record a native run or test its behavioral investments offline:
+
+```powershell
+& $py -m woodland run --seed 5 --ecology woodland_behavior --years 3 --out runs/behavior-demo
+& $py -m woodland replay runs/behavior-demo
+& $py -m woodland compare --regional --behavioral --seeds 5 --strategies passive,python --policy woodland/policy_example.py --interval 1 --decisions 1 --out runs/behavior-policy-smoke
+```
+
+See [BEHAVIOR.md](BEHAVIOR.md) for mechanics, settings, and the difference between a behavioral cycle and the simulation calendar.
 
 Regional recordings store every simulation tick. Playback interpolates animal positions between the current and next samples in either direction. The regional backdrop and zoomed view are cached to reduce rendering hitches. Older recordings play at their saved sampling interval. Ranked comparisons and prior tournament recordings retain their original terrain and protocol. Development modes remain available through the CLI:
 

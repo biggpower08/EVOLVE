@@ -96,6 +96,8 @@ def parser():
                            help="enable offline Pass 4 investments and the selected matched environment")
     benchmark.add_argument("--regional", action="store_true",
                            help="compare offline investments in the current spectator ecology")
+    benchmark.add_argument("--behavioral", action="store_true",
+                           help="use the Pass 4B ecology with --regional")
     benchmark.add_argument("--allow-live", action="store_true", help="explicitly allow live Gemini requests")
     benchmark.add_argument("--rates", type=Path, help="dated USD-per-million model rate table JSON")
     calibration = sub.add_parser("calibrate", help="measure native persistence and prosperity without an introduction")
@@ -343,7 +345,7 @@ def main(argv=None):
             if args.counterfactual and args.counterfactual > preset.decisions:
                 raise ValueError("Counterfactual decision exceeds the decision count")
             compare(seeds, strategies, preset, output, setup_adapters(args, strategies), args.counterfactual,
-                    args.native_checkpoint, scenario, regional=args.regional)
+                    args.native_checkpoint, scenario, regional=args.regional, behavioral=args.behavioral)
     except (ValueError, OSError, KeyError) as error:
         cli.exit(2, f"woodland: {error}\n")
 

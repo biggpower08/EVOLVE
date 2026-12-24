@@ -439,10 +439,10 @@ def test_field_starts_with_the_configured_roster_and_keeps_frames_in_memory(tmp_
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(c, "YEAR", 1)
-    terrain, seed, frames, events = prepare_field(5, lambda *_: None)
+    terrain, seed, frames, events, world = prepare_field(5, lambda *_: None)
     assert seed == 5 and len(terrain) == 160*112
     assert [frame["tick"] for frame in frames] == [0, 1, 2]
-    assert all(frame["ecology"] == c.FIELD_ECOLOGY for frame in frames)
+    assert world.tick == 2 and all(frame["ecology"] == c.BEHAVIOR_ECOLOGY for frame in frames)
     for kind, (low, high, power, _) in c.FIELD_ROSTER.items():
         assert low <= frames[0]["population"][kind] <= high
         assert c.ability_strength(kind, c.FIELD_ECOLOGY) == power / 100

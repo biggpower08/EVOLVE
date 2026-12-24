@@ -2,6 +2,34 @@
 
 The default **Habitat** ecology sustained all nine natives through year 2,000 on seed 42. Eight met the prosperity criteria in years 1,951–2,000. The armored beetle passed the abundance, habitat spread, replacement and volatility checks and recovered from one of three drought setbacks, below the required 50%. All nine natives thrived on each of the four unseen seeds at year 500. The 2,000-year result covers one seed.
 
+## Pass 4B behavioral diagnostics
+
+`woodland_behavior` is a distinct 160×112 preset. The tiers, prosperity thresholds and Habitat protocol remain available under their existing configurations. The new preset uses the field roster and the same annual time step count. The cohort below was used for development and does not establish behavior on unseen seeds.
+
+| Seed | Year-10 survivors | Thriving | Wolf final count | Wolf births per death | CPU seconds |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 5 | 9 | 9 | 17 | 0.96 | 24.23 |
+| 211 | 9 | 8 | 3 | 0.414 | 23.64 |
+| 593 | 9 | 8 | 11 | 0.852 | 23.36 |
+| 947 | 9 | 8 | 3 | 0.500 | 22.11 |
+
+The matched `woodland_field` controls on seeds 5 and 211 each had nine thriving natives and used 20.94 and 19.38 CPU seconds. In the initial behavior trials both seeds lost wolves. A seed-5 trace recorded 425 exhausted wolf abandonments in four years when hunger suppressed ordinary rest. Allowing short recovery breaks, pursuing a limited last-seen cue, and sharing unused portions of kills improved persistence. In the final cohort the median number of tiles occupied by wolves ranged from 9.5 to 14, down from 20 and 21.5 in the matched controls. Wolf replacement still failed the prosperity threshold on three seeds. Longer-horizon validation remains open.
+
+During the final 10-year cohort, animals slept for 3.32–4.16% of observed animal-ticks. Mean fatigue was 0.349–0.368, and mean charged upkeep was 0.01265–0.01300 energy per animal-tick. Ten-year animal litter use on seeds 5 and 211 was 283.1 and 199.0 resource units, compared with 382.4 and 224.2 in the controls.
+
+A sequential seed-5 profile over four simulated years measured 7.53 CPU seconds in `woodland_field` and 7.20 in `woodland_behavior`. The control logged 286 hunts and 138 kills. The behavior run logged 466 starts, 99 kills, 11 shared feeds, and 223 explicit abandonments, including 12 after loss of contact. These are event totals, since a pursuit can end at the measurement boundary or be interrupted by another need. In the instrumented pilot, local perception and land checks dominated the behavior cost. Route checks now reuse the tile array and avoid repeated world lookups, and prey availability is computed once per species during an animal's scan. The 10-year samples cover different population trajectories and took longer than the matched controls.
+
+In a separate seed-5 diagnostic, the native arm retained all nine species through two drought years and two years after the drought ended. Horned boar rose from 25 to 33 after the dry interval, Glowcap from 191 to 214, and wolves remained at 10. That arm supplies one observed recovery trajectory.
+
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+& $py -m woodland calibrate --seeds 5,211 --ecologies woodland_field --years 10 --jobs 2 --out runs/4b-control
+& $py -m woodland calibrate --seeds 5,211,593,947 --ecologies woodland_behavior --years 10 --jobs 4 --out runs/4b-behavior
+& $py -m woodland compare --regional --behavioral --scenario drought --strategies passive --seeds 5 --interval 1 --decisions 4 --out runs/4b-drought
+```
+
+Subsequent headless extensions can use `--resume` with the original seed order and ecology, plus `--budget-seconds` for CPU-bounded checkpoints. The new preset has evidence through year 10. The completed 500- and 2,000-year trials below apply to Habitat.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |

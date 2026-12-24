@@ -30,6 +30,9 @@ MODE = {"FLEE": "move", "BOLT": "move", "WATER": "move", "AVOID_SHORE": "move", 
         "EXPLORE": "move", "PATROL": "move", "FEED": "feed",
         "GLEAN": "feed", "SCAVENGE": "feed", "ROOT": "feed", "DRINK": "feed", "ATTACK": "attack",
         "GRAZE": "feed", "BROWSE": "feed", "SEEK_COVER": "move", "REGROUP": "move", "SWIM": "move"}
+MODE.update(SLEEP="sleep", WAKE="wake", RETURN_SHELTER="move", FOLLOW_SCENT="move",
+            APPROACH="move", TRACK="move", SEEK_DAMP="move", SEARCH_WATER="move",
+            FOLLOW_PARENT="move", DEFEND="attack")
 EDGES = ((0, -1, (0, 0, 16, 2)), (0, 1, (0, 14, 16, 2)),
          (-1, 0, (0, 0, 2, 16)), (1, 0, (14, 0, 2, 16)))
 
@@ -134,9 +137,16 @@ class Assets:
         if patch:
             width = 10 if row["energy"] < .45 else 13
         width = max(1, round(width*zoom))
-        source = frames[0 if action == "idle" else (animation // 5) % len(frames)]
+        source = frames[0 if action in ("idle", "sleep", "wake") else (animation // 5) % len(frames)]
         if not patch:
-            step = (animation // 3 + row["id"]) % 4 if action == "move" and len(frames) == 1 else 0
+            gait = 2 if row["action"] in ("BOLT", "FLEE", "INTERCEPT") else 5 if row["action"] in ("STALK", "APPROACH") else 3
+            step = (animation // gait + row["id"]) % 4 if action == "move" and len(frames) == 1 else 0
+            if action == "sleep":
+                step = 6 if zoom >= 1.4 and (animation//24+row["id"]) % 2 else 4
+            elif action == "wake":
+                step = 5
+            elif action == "idle" and row["action"] == "REST" and zoom >= 1.6 and (animation//30+row["id"]) % 2:
+                step = 7
             image = self.animal_pose(*source, width, left, step)
         else:
             image = self.styled(*source, None, width, left)
@@ -150,6 +160,13 @@ class Assets:
 
     @lru_cache(maxsize=768)
     def animal_pose(self, sheet, index, width, left, step):
+        if step in (4, 5, 6, 7):
+            upright = self.styled(sheet, index, None, width, left)
+            height = max(1, {4: round(width*.67), 5: round(width*.84),
+                             6: round(width*.67)+1, 7: width-1}[step])
+            image = pg.Surface((width, width), pg.SRCALPHA)
+            image.blit(pg.transform.scale(upright, (width, height)), (0, width-height))
+            return image
         if step not in (1, 3):
             return self.styled(sheet, index, None, width, left)
         original = self.sprite(sheet, index)
@@ -160,6 +177,16 @@ class Assets:
         image.blit(original, foot.move(0, unit), foot)
         scaled = pg.transform.scale(image, (width, width))
         return pg.transform.flip(scaled, True, False) if left else scaled
+
+    @lru_cache(maxsize=192)
+    def outline(self, sprite, color):
+        width, height = sprite.get_size()
+        mask = pg.mask.from_surface(sprite).to_surface(setcolor=color, unsetcolor=(0, 0, 0, 0))
+        image = pg.Surface((width+2, height+2), pg.SRCALPHA)
+        for offset in ((0, 1), (1, 0), (2, 1), (1, 2)):
+            image.blit(mask, offset)
+        image.blit(sprite, (1, 1))
+        return image
 
 
 class Camera:
