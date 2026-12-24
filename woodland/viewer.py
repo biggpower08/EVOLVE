@@ -133,7 +133,6 @@ def observation_view(terrain, seed, assets, frames, events, ecology):
 def watch_field(terrain, seed, frames, events, *, assets=DEFAULT_ATLAS, screenshot=None):
     viewer, highlights = observation_view(terrain, seed, assets, frames, events, c.FIELD_ECOLOGY)
     viewer.observation_events = events
-    viewer.show_status_bars = False
     viewer.field_view = True
     return viewer.run(frames=frames, highlights=highlights, screenshot=screenshot,
                       replay_delay=120)
