@@ -20,7 +20,7 @@ def animal_diagnostics(flows):
     diagnostics = {}
     for key, count in flows.items():
         category, _, tail = key.partition(":")
-        if category not in ("repro", "rest", "sleep", "hunt"):
+        if category not in ("repro", "rest", "sleep", "hunt", "budget"):
             continue
         species, _, measure = tail.partition(":")
         series, _, suffix = measure.rpartition(":")
@@ -114,6 +114,8 @@ def trial(seed, ecology, years, loss_limit=0, checkpoint=None, checkpoint_years=
             elif species in PREDATORS:
                 if kind in ("hunt", "abandon"):
                     world.flows[f"hunt:{species}:{kind}"] += 1
+                    if kind == "abandon":
+                        world.flows[f"hunt:{species}:abandon:{event['reason']}"] += 1
                 elif kind == "feed" and event.get("target") and event.get("food") not in c.PATCHES:
                     source = "shared" if event.get("shared") else "kill"
                     world.flows[f"hunt:{species}:meal:{source}"] += 1

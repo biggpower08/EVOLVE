@@ -232,6 +232,18 @@ def sense_radius(species, ecology, gene):
     return reach*gene
 
 
+def pursuit_score(world, animal, prey, squared, availability):
+    # Travel and strikes both consume energy. Treat full-size prey and a long approach
+    # as a commitment even when they are plainly visible.
+    gap = math.sqrt(squared)
+    strikes = max(1., prey.health/world.rules.strike_damage)
+    risky = prey.species == "boar"
+    travel_cost = gap*(.009 if risky else .006)
+    strike_cost = strikes*(world.rules.attack_energy + (.035 if risky else .006))
+    value = (.29 + .64*prey.energy) * (.55 + .45*availability)
+    return (.025 + travel_cost + strike_cost)/value
+
+
 def select_contact(world, animal, near, counts, previous_target=None):
     species = animal.species
     food_web = world.ecology in c.FOOD_WEB_ECOLOGIES
@@ -239,6 +251,7 @@ def select_contact(world, animal, near, counts, previous_target=None):
     refuges = world.ecology in c.REFUGE_ECOLOGIES
     hunting = world.ecology in c.HUNTING_ECOLOGIES
     burrows = world.ecology in c.BURROW_ECOLOGIES
+    paced = world.ecology in c.PURSUIT_ECOLOGIES
     choose_land_food = tracking and species == "boar" or refuges and species == "beetle"
     patches, prey, threats = PATCH_DIETS[species], HUNTER_DIETS[species], DANGERS[species]
     if hunting and species == "drake" and animal.energy < .52:
@@ -259,6 +272,7 @@ def select_contact(world, animal, near, counts, previous_target=None):
                                            world.night_vision(animal))
     reach_sq = reach*reach
     seeking_prey = not animal.satiety and animal.energy < world.rules.hunt_threshold
+    hunting_metrics = world.flows if seeking_prey and species in PREDATORS else None
     food = target = danger = None
     best_food = best_target = best_danger = math.inf
     risk = world.behavior(animal).get("risk")
@@ -311,7 +325,8 @@ def select_contact(world, animal, near, counts, previous_target=None):
                 if key not in prey_odds:
                     prey_odds[key] = prey_availability(counts[key], carrying_capacity(world, key), food_web)
                 availability = prey_odds[key]
-                score = (squared+.8)/max(.01, availability)
+                score = (pursuit_score(world, animal, other, squared, availability) if paced
+                         else (squared+.8)/max(.01, availability))
                 if food_web and key in PREDATORS:
                     score *= 2
                 if animal.mind:
@@ -324,10 +339,17 @@ def select_contact(world, animal, near, counts, previous_target=None):
                         score *= 1.55
                 if tracking and other.id == previous_target:
                     score = -1
-                if score < best_target and (not tracking or world.land_route(animal.x, animal.y, other.x, other.y)):
-                    best_target, target = score, other
+                if score < best_target:
+                    if not tracking or world.land_route(animal.x, animal.y, other.x, other.y):
+                        best_target, target = score, other
+                    elif hunting_metrics is not None:
+                        hunting_metrics[f"hunt:{species}:route_rejections"] += 1
         elif key in threats and not other.satiety and other.energy < world.rules.hunt_threshold:
             pursuing = hunting and species in ("boar", "beetle") and other.target == animal.id
+            if (paced and pursuing and other.action == "APPROACH"
+                    and world.tile(other.x, other.y).cover >= .55):
+                # An approaching animal in cover has not exposed itself with a rush.
+                pursuing = False
             alert = 3.2*animal.genes[2] if pursuing else danger_range
             if squared < alert**2 and squared < best_danger:
                 best_danger, danger = squared, other
@@ -408,6 +430,7 @@ def animal_step(world, animal, near, counts, occupied):
     refuges = world.ecology in c.REFUGE_ECOLOGIES
     hunting = world.ecology in c.HUNTING_ECOLOGIES
     burrows = world.ecology in c.BURROW_ECOLOGIES
+    paced = world.ecology in c.PURSUIT_ECOLOGIES and predator
     shelter_forager = refuges and species == "beetle"
     upkeep_scale = (world.rules.predator_upkeep if food_web else .54) if predator else .58
     upkeep = spec.maintenance*animal.genes[1]*effects.upkeep*upkeep_scale
@@ -417,7 +440,8 @@ def animal_step(world, animal, near, counts, occupied):
     phase = None
     if mind:
         phase, _ = field_behavior.daylight(world.tick)
-        upkeep *= field_behavior.physiology(animal, weather, world.snow_at(animal.x, animal.y))
+        upkeep *= field_behavior.physiology(animal, weather, world.snow_at(animal.x, animal.y),
+                                           world.tick if paced else None)
         if world.flows is not None:
             world.flows["behavior_upkeep"] += upkeep
             world.flows["fatigue_sum"] += mind.fatigue
@@ -431,6 +455,8 @@ def animal_step(world, animal, near, counts, occupied):
     if weather.season == "Summer" or world.ecology in c.BIOME_ECOLOGIES and tile.cover < .34:
         thirst *= effects.summer_water
     animal.energy -= upkeep
+    if predator and world.flows is not None:
+        world.flows[f"budget:{species}:upkeep"] += upkeep
     animal.hydration = min(1., animal.hydration-thirst+(.012 if weather.rain else 0.))
     if swimming:
         animal.hydration = 1.
@@ -442,6 +468,8 @@ def animal_step(world, animal, near, counts, occupied):
     previous_target = animal.target
     previous_action = animal.action
     pursuit = previous_target if tracking and previous_action in PURSUIT_ACTIONS else None
+    if paced and pursuit not in world.entities:
+        pursuit = None
     animal.target = animal.destination = None
     if animal.danger and animal.danger[2] <= world.tick:
         animal.danger = None
@@ -578,7 +606,10 @@ def animal_step(world, animal, near, counts, occupied):
             animal.action, animal.target = "TRACK", pursuit
             world._move(animal, *trail[:2])
             return
-        expired = pursuit and (prey is None or mind.commitment <= world.tick or mind.fatigue > .93)
+        striking_range = 1.16 if species == "drake" else c.FEED_RANGE
+        gap = distance(animal, prey) if paced and prey is not None else math.inf
+        can_strike = gap <= striking_range and not animal.combat_cooldown
+        expired = pursuit and (prey is None or mind.commitment <= world.tick or mind.fatigue > .93 and not can_strike)
         if expired and pursuit in world.entities:
             mind.remember("failed hunt", animal.x, animal.y, world.tick)
             animal.action = "ABANDON"
@@ -586,6 +617,10 @@ def animal_step(world, animal, near, counts, occupied):
             reason = "exhausted" if mind.fatigue > .93 else "lost contact" if prey is None else "time limit"
             world.emit("abandon", animal, target=pursuit, target_species=world.entities[pursuit].species,
                        reason=reason, x=animal.x, y=animal.y)
+            return
+        if paced and not pursuit and mind.fatigue > .62 and animal.energy > .22 and (
+                prey is None or distance(animal, prey) > 3.):
+            animal.action = "RECOVER"
             return
         if not pursuit and field_behavior.choose_rest(world, animal, tile, phase, behavior, previous_action):
             if flows is not None:
@@ -613,6 +648,9 @@ def animal_step(world, animal, near, counts, occupied):
         availability = prey_availability(counts[prey.species], carrying_capacity(world, prey.species), food_web)
         if prey.id == pursuit or world.life.random() < availability:
             if previous_action not in PURSUIT_ACTIONS or previous_target != prey.id:
+                if flows is not None:
+                    flows[f"hunt:{species}:start_distance"] += distance(animal, prey)
+                    flows[f"hunt:{species}:start_fatigue"] += mind.fatigue if mind else 0.
                 world.emit("hunt", animal, target=prey.id, target_species=prey.species,
                            x=animal.x, y=animal.y)
                 if mind:
@@ -621,7 +659,9 @@ def animal_step(world, animal, near, counts, occupied):
             if mind and species == "wolf":
                 mind.remember("trail", prey.x, prey.y, world.tick)
             gap = distance(animal, prey)
-            if mind and species == "wolf" and not pursuit and gap > 3.:
+            if paced and gap > (4.2 if species == "wolf" else 4.8):
+                animal.action = "APPROACH"
+            elif mind and species == "wolf" and not paced and not pursuit and gap > 3.:
                 animal.action = "APPROACH"
             elif hunting and species == "basilisk" and tile.cover > .66 and 2.2 < gap < 4.8:
                 if previous_action != "AMBUSH":
@@ -637,7 +677,11 @@ def animal_step(world, animal, near, counts, occupied):
             x, y = prey.x, prey.y
             if hunting and species == "wolf" and prey.action in ("BOLT", "FLEE") and prey.destination:
                 tx, ty = prey.destination
-                if world.land_route(animal.x, animal.y, tx, ty) and distance(animal, prey) > 1.6:
+                if paced:
+                    stride = math.hypot(tx-prey.x, ty-prey.y)
+                    lead = min(1., world.movement_speed(prey)/stride) if stride else 0.
+                    tx, ty = prey.x + (tx-prey.x)*lead, prey.y + (ty-prey.y)*lead
+                if (not paced or gap <= 4.2) and gap > 1.6 and world.land_route(animal.x, animal.y, tx, ty):
                     animal.action = "INTERCEPT"
                     animal.energy -= .006
                     x, y = tx, ty
@@ -777,6 +821,16 @@ def advance(world):
                     wanted = wanted | {c.FOUNDER}
                 relevant[group] = [other for other in neighborhoods[key] if other.species in wanted]
             previous = entity.action
+            observe = world.flows is not None and entity.species in PREDATORS
+            if observe:
+                x0, y0, energy0 = entity.x, entity.y, entity.energy
             animal_step(world, entity, relevant[group], counts, occupied)
+            if observe and entity.id in world.entities:
+                budget = f"budget:{entity.species}:{entity.action}"
+                world.flows[f"{budget}:ticks"] += 1
+                world.flows[f"{budget}:distance"] += math.hypot(entity.x-x0, entity.y-y0)
+                world.flows[f"{budget}:net"] += entity.energy-energy0
+                if entity.mind:
+                    world.flows[f"{budget}:fatigue"] += entity.mind.fatigue
             if entity.mind and previous != entity.action and entity.id in world.entities:
                 entity.mind.recent = (*entity.mind.recent[-3:], (world.tick, entity.action))

@@ -88,6 +88,49 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m woodland calibrate --seeds 5,211,593,947 --ecologies woodland_nutrition,woodland_behavior,woodland_field --years 50 --jobs 4 --stop-on-loss --resume --out runs/repro-followup
 ```
 
+## Pass 4C predator energy and pursuit
+
+`woodland_pursuit` is an opt-in research preset. The desktop starts the existing behavior preset. All four year-10 world hashes matched the preceding pass for each of the Field, Behavior, and Nutrition controls. The cohort of seeds 5, 211, 593, and 947 is a development cohort.
+
+| Pooled wolf metric through year 10 | Field | Behavior | Nutrition | Pursuit |
+| --- | ---: | ---: | ---: | ---: |
+| Hunt starts | 1,151 | 1,722 | 1,875 | 1,913 |
+| Kills | 458 | 243 | 281 | 417 |
+| Energy credited to the killer | 229.27 | 113.47 | 133.25 | 194.70 |
+| Energy credited to sharing packmates | 0 | 16.61 | 17.31 | 29.19 |
+| Upkeep charged | 213.17 | 144.80 | 152.92 | 202.36 |
+| Combat energy charged | 25.96 | 13.90 | 16.24 | 23.12 |
+| Wolf deaths from starvation | 34 | 78 | 80 | 45 |
+| Of those, adults | 30 | 62 | 66 | 40 |
+| All nine natives persisted | 4/4 | 4/4 | 4/4 | 4/4 |
+| All nine natives thrived | 4/4 | 1/4 | 1/4 | 2/4 |
+
+Behavior wolves started at mean fatigue 0.50 and logged 890 exhaustion abandonments, 20 deadline abandonments, and 10 explicit contact losses. Pursuit wolves started at mean fatigue 0.26 and logged 125 exhaustion abandonments, 274 deadline abandonments, and nine contact losses. The original wolves traveled 2,628 tile lengths while intercepting and lost 35.02 energy net on those ticks. The revised wolves traveled 1,737 tile lengths in interception and lost 22.53 energy. Pooled patrol cost rose from 22.83 to 26.28 energy as wolf exposure increased. The budget includes each charge separately from the per-action net; adding the net and individual charges would double count. Hunt starts and kills are event counts, and some hunts end through other priority actions.
+
+The first paced-approach probe cut sprint distance and raised kills to 270, but still lost 59 wolves to starvation. A stationary mid-hunt recovery probe recorded a drake extinction and was rejected. The final model ties movement effort to actual travel and lets effort below normal walking pace clear fatigue debt. Wolves keep a short-range intercept, and dense cover can conceal their approach. Hunting uses the existing perception radius, route checks, deadlines, pursuit memory, strike energetics, prey defenses and reproduction. Acquired meals are still the source of the observed energy gains.
+
+Raw contact checks rejected 1,886 route candidates in Behavior and 5,109 in Pursuit. These count rejected candidate evaluations, which may recur for the same prey. The larger number reflects a different target ranking and heavier candidate exposure, and is compatible with persistent accessibility costs along water. Each model had five unaffordable wolf strikes. Population data and the energy report show a remaining meal shortfall relative to Field even as starvation declined. Mean animal fatigue fell from 0.358 to 0.318. Overall sleep occupancy was 3.45% in Pursuit versus 3.62% in Behavior. Wolf sleep occupancy was 1.43% versus 3.41%.
+
+| Seed | Pursuit species thriving at year 10 | Wolf final count | Wolf births per death | CPU seconds |
+| --- | ---: | ---: | ---: | ---: |
+| 5 | 7 | 15 | 0.897 | 26.02 |
+| 211 | 8 | 8 | 0.600 | 26.41 |
+| 593 | 9 | 21 | 1.261 | 25.88 |
+| 947 | 9 | 21 | 1.115 | 24.25 |
+
+The new `budget` and `hunt` measures appear under `animal_diagnostics` in `calibration.json`. They cover upkeep, combat charges, credited meals, movement, fatigue, route rejections, and abandonments by reason. Pursuit CPU time was 24–26 seconds per 10 simulated years on this machine, within the matched Behavior control's 24–27 seconds.
+
+Seeds 593 and 947 qualified for a year-50 continuation. All nine natives thrived at year 50 on 593. Seed 947 stopped at tick 1717 (year 35.77) after drakes disappeared. Drakes lost 51 to starvation and had 1,207 end-of-tick lunge actions with no recorded strike on that tick, costing a net 23.06 energy. That exposed a separate inefficiency from wolf exhaustion.
+
+Seed 593 qualified for year 100. Wolves were lost at tick 2969 (year 61.85), so the run stopped at the first loss. The pursuit changes delayed first loss on these two seeds compared with the original Behavior screen. Neither trajectory reached year 100 with all nine natives.
+
+```powershell
+$py = ".\.venv\Scripts\python.exe"
+& $py -m woodland calibrate --seeds 5,211,593,947 --ecologies woodland_pursuit,woodland_behavior,woodland_field,woodland_nutrition --years 10 --jobs 4 --out runs/pursuit-matched
+& $py -m woodland calibrate --seeds 593,947 --ecologies woodland_pursuit --years 50 --jobs 2 --stop-on-loss --out runs/pursuit-screen50
+& $py -m woodland calibrate --seeds 593 --ecologies woodland_pursuit --years 100 --jobs 1 --stop-on-loss --out runs/pursuit-screen100
+```
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |

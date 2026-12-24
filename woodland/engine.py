@@ -428,7 +428,10 @@ class World:
     def movement_speed(self, animal):
         speed = c.species_spec(animal.species, self.founder_species).speed * animal.genes[0]
         if animal.mind:
-            speed *= field_behavior.movement_scale(animal.species, animal.mind.fatigue, animal.action)
+            gait = animal.action
+            if self.ecology in c.PURSUIT_ECOLOGIES and gait == "APPROACH":
+                gait = "PATROL"
+            speed *= field_behavior.movement_scale(animal.species, animal.mind.fatigue, gait)
         if animal.species == "beetle":
             speed /= 1 + c.ability_strength("beetle", self.ecology) * animal.genes[5]
         if self.ecology in c.HUNTING_ECOLOGIES:
@@ -520,11 +523,15 @@ class World:
         rules = self.rules
         if rules:
             if predator.combat_cooldown or predator.energy <= rules.attack_energy:
+                if self.flows is not None:
+                    self.flows[f"hunt:{species}:unaffordable_strike"] += predator.energy <= rules.attack_energy
                 predator.action = "STALK"
                 return
             predator.action = "ATTACK"
             predator.combat_cooldown = rules.attack_interval
             predator.energy -= rules.attack_energy
+            if self.flows is not None:
+                self.flows[f"budget:{species}:strike_cost"] += rules.attack_energy
         damage = rules.strike_damage if rules else .24
         if species == "basilisk":
             prey.venom = max(prey.venom, strength)
@@ -545,6 +552,8 @@ class World:
         if use_heat:
             damage += strength
             predator.energy -= .085
+            if self.flows is not None:
+                self.flows[f"budget:{species}:strike_cost"] += .085
             if not rules:
                 predator.cooldown = 5
         if prey.species == "beetle":
@@ -562,11 +571,14 @@ class World:
         self.emit("attack", predator, target=prey.id, target_species=prey.species,
                   x=prey.x, y=prey.y, damage=round(damage, 4))
         if prey.health <= 0:
+            before_meal = predator.energy
             reward = prey.energy * .64 + .29
             surplus = max(0., predator.energy + reward*rules.predator_gain - 1.) if predator.mind else 0.
             predator.energy = min(1., predator.energy + reward * rules.predator_gain) if rules else min(
                 1., predator.energy + prey.energy * .64 + .29)
             prey.energy *= .36
+            if self.flows is not None:
+                self.flows[f"budget:{species}:kill_intake"] += predator.energy-before_meal
             self.kill(prey, "predation", predator=predator.id)
             self.emit("feed", predator, food=prey.species, target=prey.id)
             if predator.mind:
@@ -582,6 +594,8 @@ class World:
                         peer.satiety = max(peer.satiety, round(portion*30))
                         peer.mind.remember("hunt", prey.x, prey.y, self.tick)
                         self.emit("feed", peer, food=prey.species, target=prey.id, shared=True)
+                        if self.flows is not None:
+                            self.flows[f"budget:{species}:shared_intake"] += portion
                         if surplus <= .04:
                             break
 

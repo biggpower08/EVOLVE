@@ -3,7 +3,7 @@ import json
 
 from woodland import behavior, config as c, evolution
 from woodland.calibration import animal_diagnostics
-from woodland.ecology import animal_step
+from woodland.ecology import animal_step, select_contact
 from woodland.engine import World, digest
 from woodland.policy import apply, decision, options, validate
 from woodland.runs import Recorder, verify_recording
@@ -103,6 +103,51 @@ def test_diagnostics_count_overlapping_blocks_before_rest():
     assert report["repro:before:cooldown+fatigue+parent_reserve"] == 1
     assert report["repro:rest:RECOVER:cooldown+fatigue+parent_reserve"] == 1
     assert not any(key.startswith("repro:reached") for key in report)
+
+
+def test_pursuit_prefers_attainable_meal_over_risky_prey():
+    world = World(5, c.HUNT_ECOLOGY)
+    x, y = ground(world)
+    wolf = world.spawn("wolf", x, y)
+    boar = world.spawn("boar", x+1.5, y)
+    slime = world.spawn("slime", x+3.5, y)
+    for prey in (boar, slime):
+        prey.health, prey.energy = .8, .8
+    wolf.energy = .65
+    contacts = (boar, slime)
+    counts = Counter({"wolf": 1, "boar": 28, "slime": 28})
+    assert select_contact(world, wolf, contacts, counts)[1] is slime
+    assert select_contact(world, wolf, contacts, counts, previous_target=boar.id)[1] is boar
+
+
+def test_hungry_wolf_recovers_before_starting_a_long_pursuit():
+    world = World(5, c.HUNT_ECOLOGY)
+    world.tick = 3
+    x, y = ground(world)
+    wolf = world.spawn("wolf", x, y)
+    prey = world.spawn("slime", x+4.5, y)
+    wolf.mind.fatigue, wolf.energy = .64, .56
+    world.tile(x, y).moisture = .70
+    world.life.random = lambda: 0.
+    counts = Counter({"wolf": 1, "slime": 28})
+    animal_step(world, wolf, (prey,), counts, set())
+    assert wolf.action == "RECOVER" and wolf.target is None
+    world.tick += 1
+    animal_step(world, wolf, (prey,), counts, set())
+    assert wolf.action == "APPROACH" and wolf.target == prey.id
+
+
+def test_paced_exertion_tracks_distance_actually_traveled():
+    world = World(5, c.HUNT_ECOLOGY)
+    wolf = world.spawn("wolf", *ground(world))
+    wolf.action = "INTERCEPT"
+    wolf.mind.fatigue = .35
+    behavior.physiology(wolf, world.weather, False, 8)
+    stopped = wolf.mind.fatigue
+    wolf.mind.motion = (1., 0., 7)
+    wolf.mind.fatigue = .35
+    behavior.physiology(wolf, world.weather, False, 8)
+    assert stopped < .35 < wolf.mind.fatigue
 
 
 def test_thirsty_animal_searches_locally_when_shore_is_out_of_reach():

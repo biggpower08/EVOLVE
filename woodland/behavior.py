@@ -20,6 +20,8 @@ PROFILE = {
 }
 EFFORT = {"BOLT": .10, "LUNGE": .10, "ATTACK": .09, "INTERCEPT": .08,
           "HUNT": .052, "FLEE": .065, "FORAGE": .038, "PATROL": .038}
+HUNT_LOCOMOTION = ("APPROACH", "STALK", "TRACK", "HUNT", "INTERCEPT", "LUNGE", "PATROL")
+WALK_EFFORT = .023
 MEMORY_LIFETIME = {"food": 48, "water": 84, "danger": 18, "hunt": 42, "failed hunt": 24, "trail": 3}
 REST_GATES = ("hunger", "thirst", "venom", "recent_danger", "below_fatigue_threshold", "emergency_recovery")
 
@@ -109,7 +111,7 @@ def perception(species, fatigue, asleep, light, adverse=False, adapted=False):
     return modifier*(.80 if adverse else 1.)*(1.-(.12 if species == "wolf" else .20)*fatigue)
 
 
-def physiology(animal, weather, cold):
+def physiology(animal, weather, cold, tick=None):
     mind = animal.mind
     action = animal.action
     if action == "SLEEP":
@@ -121,8 +123,16 @@ def physiology(animal, weather, cold):
     if action in ("REST", "HIDE", "BURROW", "AMBUSH", "WAKE"):
         mind.fatigue = max(0., mind.fatigue-.085)
         return 1.
-    effort = EFFORT.get(action, .023) + (.013 if weather.dry or weather.snow or cold else 0.)
-    mind.fatigue = min(1., mind.fatigue+effort*animal.genes[1])
+    effort = EFFORT.get(action, WALK_EFFORT)
+    if tick is not None and action in HUNT_LOCOMOTION:
+        motion = mind.motion
+        stride = hypot(*motion[:2]) if motion and motion[2] == tick-1 else 0.
+        # The gait sets the cost per unit distance. Standing near prey still costs upkeep.
+        pace = c.SPECIES[animal.species].speed*animal.genes[0]
+        effort *= .20 + .80*min(1., stride/pace)
+    effort += .013 if weather.dry or weather.snow or cold else 0.
+    load = effort-WALK_EFFORT if tick is not None else effort
+    mind.fatigue = min(1., max(0., mind.fatigue+load*animal.genes[1]))
     return 1.+.35*effort
 
 
