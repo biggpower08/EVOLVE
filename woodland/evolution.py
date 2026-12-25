@@ -50,29 +50,46 @@ ADAPTATIONS = {
                                upkeep=1.10),
 }
 INCOMPATIBLE = {"armor": "light_frame", "light_frame": "armor"}
+WEB_ADAPTATIONS = {
+    "fruiting": ("amberleaf", "Invest more biomass in nutritious fruit and leave tougher, less nutritious foliage"),
+    "saprotrophy": ("sporecap", "Process litter faster and compete for the same organic stock"),
+    "fruit_digest": ("animal", "Shift digestive capacity from the strongest alternative toward fruit"),
+    "carrion_digest": ("animal", "Shift digestive capacity from the strongest alternative toward carrion"),
+}
 
 
-def options(evolution, living, behavioral=False):
+def options(evolution, living, behavioral=False, *, web_lineage=None):
     legal = {"hold": {"label": "Hold", "cost": 0, "channel": "hold"}}
     if not living:
         return legal
     levels = Counter(evolution.genome)
+    rooted = web_lineage in ("amberleaf", "sporecap")
     for name, (dial, description) in BEHAVIORS.items():
-        if dial == "clock" and not behavioral:
+        if rooted or dial == "clock" and not behavioral:
             continue
         if evolution.behavior.get(dial) != name:
             legal[name] = {"label": name.replace("_", " ").title(), "channel": "behavior", "cost": 1,
                            "group": dial, "tradeoff": description}
     for name, (_, delta, description) in PHYSIOLOGY.items():
+        if rooted and name not in ("metabolism", "fertility"):
+            continue
         if levels[name] < 3:
             legal[name] = {"label": name.title(), "channel": "physiology", "cost": 1+levels[name],
                            "delta": delta, "tradeoff": description}
     for name, adaptation in ADAPTATIONS.items():
         if name == "night_vision" and not behavioral:
             continue
+        if (rooted and name not in ("water_storage", "insulation")) or (web_lineage is not None and name == "scavenging"):
+            continue
         if not levels[name] and not levels[INCOMPATIBLE.get(name)]:
             legal[name] = {"label": adaptation.label, "channel": "adaptation", "cost": 2,
                            "conflicts": INCOMPATIBLE.get(name), "tradeoff": adaptation.tradeoff}
+    if web_lineage is not None:
+        lineage = web_lineage if rooted else "animal"
+        for name, (eligible, description) in WEB_ADAPTATIONS.items():
+            if lineage == eligible and not levels[name]:
+                legal[name] = {"label": name.replace("_", " ").title(), "channel": "adaptation", "cost": 2,
+                               "tradeoff": description}
     return legal
 
 

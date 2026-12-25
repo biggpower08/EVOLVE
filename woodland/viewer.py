@@ -21,7 +21,7 @@ from . import behavior as field_behavior
 from .art import Assets, Camera, CELL, DEFAULT_ATLAS, Landscape, REGION_TINTS, inverse_color, status_icon, status_bars
 from .ecology import sense_radius
 from .engine import PREDATORS
-from .inspection import (TrailPoint, family, organism_details, regional_census, regional_events,
+from .inspection import (TrailPoint, family, food_notes, organism_details, regional_census, regional_events,
                          species_details, trail_moments, traits_text)
 from .policy import DIRECTIONS, METRICS, PROGRAMS, Gemini, Program, choose, decision, mock_transport
 from .sandbox import Sandbox, sandbox_command
@@ -970,9 +970,10 @@ class Viewer:
             return family(self.current_session.recorder.lineage, identifier, tick)
         if identifier not in self.kin:
             records = read_jsonl(self.event_path) if self.event_path else self.observation_events
+            kinds = ("birth", "death", "feed", "seed_dispersal") if self.ecology in c.DIET_ECOLOGIES else ("birth", "death")
             self.kin[identifier] = tuple(event for event in records if
-                                         event["kind"] in ("birth", "death")
-                                         and (event["id"] == identifier or event.get("parent") == identifier))
+                                         event["kind"] in kinds
+                                         and (event.get("id") == identifier or event.get("parent") == identifier))
             if len(self.kin) > 32:
                 self.kin.popitem(last=False)
         return family(self.kin[identifier], identifier, tick)
@@ -1002,6 +1003,8 @@ class Viewer:
                     tile = self.terrain[int(row["y"])*self.landscape.width+int(row["x"])]
                     snowfield = c.region(tile["water"], tile["cover"], True) == "Snowfield"
                 lines = organism_details(row, frame, (birth, death, children), snowfield=snowfield)
+                if self.ecology in c.DIET_ECOLOGIES:
+                    lines.extend(food_notes(row, self.kin.get(self.selected, ()), frame["tick"]))
                 if row.get("parent") is not None:
                     parent, _, _ = self.lineage(row["parent"], frame["tick"])
                     if parent:

@@ -187,23 +187,29 @@ def plant_step(world, plant, occupied, counts):
     water = tile.moisture
     canopy = tile.cover
     fertile = world.soil is not None
+    fungal = c.is_fungus(species, world.founder_species)
     soil_cell = int(plant.y)*world.width+int(plant.x)
     if fertile:
         water = min(1., water*(.82+.18*plant.genes[3]))
-    if species == "glowcap":
+    if fungal:
         water *= .74 + .5*canopy
-    if species == c.FOUNDER and plant.variant == "water_storage":
+    if species == c.FOUNDER and (plant.variant == "water_storage" or
+                                 world.ecology == c.COEVOLUTION_ECOLOGY and world.has_investment(plant, "water_storage")):
         water = min(1., water*1.24)
     dormant = fertile and water < .23 and plant.energy < .44
     capacity = .51 + .49*min(1., water*1.36)
     growth = .28*plant.energy*(1.-plant.energy/capacity)*plant.genes[5]
+    if fungal and world.has_investment(plant, "saprotrophy"):
+        growth *= 1.22
     if world.ecology in c.FIELD_ECOLOGIES and species in ("grass", "glowcap"):
         growth *= c.ability_strength(species, world.ecology)
     if species == c.FOUNDER and world.snow_at(plant.x, plant.y):
-        growth *= .84 if plant.variant == "insulation" else .64
+        insulated = (plant.variant == "insulation" or
+                     world.ecology == c.COEVOLUTION_ECOLOGY and world.has_investment(plant, "insulation"))
+        growth *= .84 if insulated else .64
     if dormant:
         growth = min(0., growth)
-    if species == "glowcap" and growth > 0:
+    if fungal and growth > 0:
         if fertile:
             growth = min(growth, .68*tile.detritus)
             consumed = growth/.68
@@ -224,14 +230,20 @@ def plant_step(world, plant, occupied, counts):
             world.flows["plant_soil_uptake"] += uptake
     if world.flows is not None and growth > 0:
         world.flows[f"growth_{species}"] += growth
-    plant.energy = min(1., plant.energy + growth - (.12 if dormant else .32)*spec.maintenance*plant.genes[1])
+    upkeep = (.12 if dormant else .32)*spec.maintenance*plant.genes[1]
+    if world.ecology == c.COEVOLUTION_ECOLOGY and not dormant:
+        defense = .003*plant.genes[5] if species == "thorn" else .06*nutrition.fungal_defense(plant) if fungal else 0.
+        upkeep += defense
+        if world.flows is not None and defense:
+            world.flows[f"plant_defense_{species}"] += defense
+    plant.energy = min(1., plant.energy + growth - upkeep)
     cell = (species, int(plant.x), int(plant.y))
     if plant.energy <= .045 or plant.age >= spec.lifespan:
         occupied.remove(cell)
         counts[species] -= 1
         world.kill(plant, "depletion" if plant.energy <= .045 else "aging")
         return
-    plant.action = "DORMANT" if dormant else "DECOMPOSE" if species == "glowcap" else "GROW"
+    plant.action = "DORMANT" if dormant else "DECOMPOSE" if fungal else "GROW"
     if dormant:
         return
     if plant.fruit is not None and plant.age >= spec.maturity:
@@ -240,7 +252,7 @@ def plant_step(world, plant, occupied, counts):
             or world.life.random() >= .47*density_factor(counts[species], c.CARRYING_CAPACITIES[species],
                                                         world.rules.density_power)):
         return
-    wx, wy = world.weather.wind if species == "glowcap" else (0, 0)
+    wx, wy = world.weather.wind if fungal else (0, 0)
     span = max(1, round(2*plant.genes[0])) if fertile else 2
     x, y = cell[1]+wx+world.life.randint(-span, span), cell[2]+wy+world.life.randint(-span, span)
     child_cell = (species, x, y)
@@ -267,8 +279,9 @@ def disperse_seed(world, animal, occupied, counts):
     if not viable and world.tick < seed.expires:
         return
     animal.seed = None
-    if viable and world.life.random() < density_factor(counts[seed.species], c.CARRYING_CAPACITIES[seed.species],
-                                                        world.rules.density_power):
+    if world.flows is not None:
+        world.flows["seed_attempts" if viable else "seed_expired"] += 1
+    if viable and world.life.random() < seed_establishment(world, seed, x, y, occupied, counts):
         child = world.spawn(seed.species, x+.5, y+.5, seed)
         child.energy = seed.stock
         occupied.add(cell)
@@ -281,6 +294,14 @@ def disperse_seed(world, animal, occupied, counts):
         world.tile(animal.x, animal.y).detritus += seed.stock
         if world.flows is not None:
             world.flows["seed_to_litter"] += seed.stock
+
+
+def seed_establishment(world, seed, x, y, occupied, counts):
+    if world.ecology == c.COEVOLUTION_ECOLOGY:
+        neighbors = sum((seed.species, x+dx, y+dy) in occupied
+                        for dy in range(-2, 3) for dx in range(-2, 3))
+        return density_factor(neighbors, 4., 3)
+    return density_factor(counts[seed.species], c.CARRYING_CAPACITIES[seed.species], world.rules.density_power)
 
 
 def sense_radius(species, ecology, gene):
@@ -323,12 +344,14 @@ def select_contact(world, animal, near, counts, previous_target=None):
         threats = threats | {"drake"}
     if species == c.FOUNDER and world.founder_species:
         patches = c.FOUNDER_SPECIES[world.founder_species].spec.diet
-    if world.founder_species == "amberleaf":
+    rooted_founder = c.is_patch(c.FOUNDER, world.founder_species)
+    if rooted_founder:
         prey = tuple(key for key in prey if key != c.FOUNDER)
         if species in ("boar", "beetle"):
             patches = (*patches, c.FOUNDER)
-    if animal.digestion is not None:
-        patches = (*c.PATCHES, c.FOUNDER) if world.founder_species == "amberleaf" else c.PATCHES
+    digestion = nutrition.efficiencies(animal) if animal.digestion is not None else None
+    if digestion is not None:
+        patches = (*c.PATCHES, c.FOUNDER) if rooted_founder else c.PATCHES
     reach = sense_radius(species, world.ecology, animal.genes[2])
     if animal.mind:
         _, light = field_behavior.daylight(world.tick)
@@ -337,7 +360,7 @@ def select_contact(world, animal, near, counts, previous_target=None):
                                            world.night_vision(animal))
     reach_sq = reach*reach
     seeking_prey = (not animal.satiety and animal.energy < world.rules.hunt_threshold
-                    and (animal.digestion is None or nutrition.efficiency(animal, nutrition.MEAT) > 0.))
+                    and (digestion is None or digestion[nutrition.MEAT] > 0.))
     hunting_metrics = world.flows if seeking_prey and species in PREDATORS else None
     food = target = danger = None
     best_food = best_target = best_danger = math.inf
@@ -360,7 +383,7 @@ def select_contact(world, animal, near, counts, previous_target=None):
         if key == species:
             density += squared < 10.24
         elif key in patches and squared < reach_sq and other.energy > .13:
-            digestibility = nutrition.efficiency(animal, nutrition.plant_resource(animal, other)) if animal.digestion else 1.
+            digestibility = digestion[nutrition.plant_resource(world, digestion, other)] if digestion else 1.
             if not digestibility:
                 continue
             score = squared/(.12 + digestibility*other.energy)**2
@@ -755,6 +778,13 @@ def animal_step(world, animal, near, counts, occupied):
         counts[species] += 1
         return
     if animal.digestion is not None and animal.energy < .78 and not pursuit:
+        if (world.ecology == c.COEVOLUTION_ECOLOGY and species == "beetle" and not animal.combat_cooldown
+                and nutrition.efficiency(animal, nutrition.MEAT) >= .22):
+            host = next((other for other in near if other.species == "boar" and other.id in world.entities
+                         and other.energy > .30 and other.health > .35 and distance(animal, other) <= .65), None)
+            if host:
+                nutrition.parasite_feed(world, animal, host)
+                return
         carcass = nutrition.find_carrion(world, animal)
         if carcass and (prey is None or distance(animal, prey) > 2.2):
             cell, x, y = carcass
@@ -871,6 +901,8 @@ def animal_step(world, animal, near, counts, occupied):
             yield_energy *= 1.25
         consume_litter(world, animal, tile, yield_energy, preferred_cover)
         animal.action = "ROOT" if rooting else "SCAVENGE" if litter_fungi or effects.detritus or species == "slime" else "GLEAN"
+        if rooting and world.ecology == c.COEVOLUTION_ECOLOGY:
+            nutrition.turn_soil(world, animal, tile)
         if litter_fungi and animal.digestion is None:
             world.emit("feed", animal, food="litter fungi")
         elif animal.digestion is None and world.tick % 4 == animal.id % 4:
@@ -969,8 +1001,10 @@ def advance(world):
                     wanted = wanted | {c.FOUNDER}
                 if entity.digestion is not None:
                     wanted = wanted | set(c.PATCHES)
-                    if founder == "amberleaf":
+                    if c.is_patch(c.FOUNDER, founder):
                         wanted.add(c.FOUNDER)
+                    if world.ecology == c.COEVOLUTION_ECOLOGY and entity.species == "beetle":
+                        wanted.add("boar")
                 relevant[group] = [other for other in neighborhoods[key] if other.species in wanted]
             previous = entity.action
             observe = world.flows is not None and entity.species in PREDATORS

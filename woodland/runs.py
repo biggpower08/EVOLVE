@@ -9,7 +9,7 @@ from pathlib import Path
 from statistics import mean, median
 from time import perf_counter
 
-from . import config as c, evolution as evo
+from . import config as c, evolution as evo, food_web
 from .engine import World, digest
 from .policy import apply, choose, options, validate
 
@@ -54,6 +54,7 @@ class Recorder:
         self.parents = {}
         self.lineage = deque(maxlen=4096)
         self.weather = []
+        self.food_edges = {} if world.carcasses is not None else None
         self.first_losses = {}
         self.api_calls = 0
         self.billed_usd = self.estimated_usd = 0.
@@ -94,6 +95,16 @@ class Recorder:
         for event in self.world.events:
             self.events.write(json.dumps(event, separators=(",", ":")) + "\n")
             kind = event["kind"]
+            if self.food_edges is not None and ((kind == "feed" and event.get("resource")) or kind == "seed_dispersal"):
+                source = event.get("food") or event["plant"]
+                interaction = event.get("interaction") or event.get("resource") or kind
+                key = f"{event['species']}:{source}:{interaction}"
+                edge = self.food_edges.setdefault(key, {"actor": event["species"], "source": source,
+                                                        "interaction": interaction, "events": 0,
+                                                        "material": 0., "energy": 0.})
+                edge["events"] += 1
+                edge["material"] += event["material"]
+                edge["energy"] += event.get("energy_gain", 0.)
             if kind == "birth":
                 species = event["species"]
                 self.births[species] += 1
@@ -134,13 +145,16 @@ class Recorder:
             self.year_end()
 
     def pending_ledger(self):
-        return {
+        ledger = {
             "opening": self.opening, "births": self.births, "deaths": self.deaths,
             "causes": self.causes, "birth_variants": self.birth_variants, "weather": self.weather,
             "death_ages": self.death_ages, "aged_deaths": self.aged_deaths, "mutated": self.mutated,
             "parents": {species: sorted(identifiers) for species, identifiers in self.parents.items()},
             "first_losses": self.first_losses,
         }
+        if self.food_edges is not None:
+            ledger["food_edges"] = self.food_edges
+        return ledger
 
     def restore_ledger(self, ledger):
         self.opening = ledger["opening"]
@@ -151,6 +165,8 @@ class Recorder:
         self.weather = ledger["weather"]
         self.parents = {species: set(identifiers) for species, identifiers in ledger["parents"].items()}
         self.first_losses = ledger["first_losses"]
+        if self.food_edges is not None:
+            self.food_edges = ledger.get("food_edges", {})
 
     def year_end(self):
         census = self.world.census()
@@ -180,6 +196,15 @@ class Recorder:
         for species in c.SPECIES:
             if self.opening[species] + self.births[species] - self.deaths[species] != closing[species]:
                 raise RuntimeError(f"Population ledger mismatch for {species} at {self.world.tick}")
+        if self.food_edges is not None:
+            row["food_web"] = {
+                "interactions": list(self.food_edges.values()),
+                "digestion": food_web.profiles(self.world),
+                "carrion": round(sum(self.world.carcasses.values()), 4),
+            }
+            if self.world.soil is not None:
+                row["food_web"]["soil_nutrients"] = round(sum(self.world.soil), 4)
+            self.food_edges = {}
         self.history.append(row)
         if self.world.sandbox and len(self.history) > 240:
             del self.history[0]

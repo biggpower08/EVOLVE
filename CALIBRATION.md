@@ -203,6 +203,52 @@ The two-year Web pilot kept all nine natives present on seeds 5, 593, and 947. E
 & $py -m woodland calibrate --seeds 5,593,947 --ecologies woodland_web --years 2 --jobs 3 --out runs/web-pilot
 ```
 
+## Coevolution validation
+
+In a four-year fork from the same seed 947 checkpoint, a whole-map density rule rejected the single carried seed that reached suitable habitat. The local-density rule established two seedlings and transferred 0.1091 units of carried seed biomass into living offspring. This comparison used the same plant and animal stock at its start. It motivated the destination-based rule used by `woodland_coevolution`.
+
+The development cohort is 5, 211, 593, and 947. Seeds 2203, 2243, 2293, and 2333 were reserved from 4C development to compare Coevolution with the matched Search control. Each qualifying continuation uses the saved native-only state and unchanged prosperity checks. The unscored introduction experiments separately compare an inherited investment, a matched passive newcomer, and a native-only arm under the same climate schedule.
+
+| Seed | Cohort | Search thriving at 10 | Coevolution thriving at 10 | Coevolution prosperity miss |
+| --- | --- | ---: | ---: | --- |
+| 5 | Development | 8 | 8 | Wolf |
+| 211 | Development | 8 | 8 | Wolf |
+| 593 | Development | 9 | 8 | Wolf |
+| 947 | Development | 9 | 8 | Wolf |
+| 2203 | Validation | 8 | 8 | Boar |
+| 2243 | Validation | 9 | 9 | |
+| 2293 | Validation | 9 | 8 | Wolf |
+| 2333 | Validation | 8 | 8 | Wolf |
+
+All nine natives persisted on all eight Coevolution seeds and their Search controls. Plant counts exceeded primary-consumer counts, which exceeded predator counts, at all 80 Coevolution annual samples. Glowcap was tracked separately as a decomposer in that comparison. Wolves fell short of replacement on six Coevolution seeds. Seed 2243 had median wolf abundance 19, wolf births per death of 1.125, and wolf volatility of 0.0765.
+
+The eight integrated trials recorded 66 viable deposition attempts, 61 carried-seed expirations, and 3.020 material units germinated into seedlings. All eight recorded establishment from fruit carriers. Wolf scavenging yielded 68.88 energy units across the cohort. On 2243, measured mean wolf carrion efficiency was 0.42731 at year 10, compared with 0.43077 for the founding wolves. The observation establishes variation in a live food web. Strong selection for a new digestive specialty remains unproven over this window.
+
+The ten-year integrated profiles used 66–77 CPU seconds per seed. Matched held-out Search samples used 42–48 CPU seconds. A one-year integrated profiler sample located the largest cost in local contact selection and plant food ranking. The final code computes digestive efficiencies once per scan so candidate foods can reuse them.
+
+### Introduced lineage probes
+
+The seed 593 Sporecap probe started with 14 founders. Both the saprotrophy arm and its passive introduction finished the two-year introduction window with 102. The directed lineage recorded 56 newborn acquisitions of saprotrophy. Native slimes obtained 3.038 energy from introduced fungus in the directed arm and 2.247 in the passive arm. All nine natives remained present in both arms and the native-only reference. The result measures a functional food link. Long-term integration and the cumulative native effect require a qualified longer trial.
+
+The seed 947 drought probe started both Amberleaf arms with 14 founders. The fruiting arm reached 114 in four years and the passive arm reached 110. Fruiting was acquired at 58 births. Boar recovered from 7 to 13 after the second dry year in the fruiting arm, from 7 to 9 in the passive arm, and from 2 to 10 in the native-only arm. All nine natives remained present. Boars dispersed native thornbush seeds in all three arms. The recorded recipients of introduced Amberleaf tissue were beetles, and no carried Amberleaf seed established in this four-year probe. The controlled fixture verifies the introduced fruit-to-seed path when an eligible carrier reaches a ripe crop.
+
+Both directed replays reproduced their final hashes. All three arms in each experiment recorded zero API calls. These were unscored experiments. The drought run supplies one matched resilience observation. Warning-signal mimicry was outside the implemented mechanisms.
+
+```powershell
+& $py -m woodland calibrate --seeds 5,211,593,947,2203,2243,2293,2333 --ecologies woodland_coevolution --years 10 --jobs 4 --out runs/coevolution-10
+& $py -m woodland calibrate --seeds 2203,2243,2293,2333 --ecologies woodland_search --years 10 --jobs 4 --out runs/coevolution-controls
+```
+
+### Resuming a qualified long run
+
+Keep the original ordered seed list, ecology profile, `plan.json`, and checkpoints together. Each continuation includes the existing demographic and resource history. Give a qualified subset its own run directory with the corresponding checkpoints and a plan containing exactly that subset. Extend only the completed and qualifying trajectories. For a qualified 500-year cohort, the existing CLI supports a CPU-bounded 2,000-year run:
+
+```powershell
+& $py -m woodland calibrate --seeds $qualifiedSeeds --ecologies woodland_coevolution --years 2000 --jobs 2 --resume --stop-on-loss --checkpoint-years 10 --budget-seconds 180 --out $qualifiedRun
+```
+
+Repeat the same command to continue from the latest full year saved for each seed. This experiment is gated on the native results. Competitive strategy scores are outside these trials.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |

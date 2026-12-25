@@ -52,7 +52,9 @@ def options(world):
     founders = [entity for entity in world.entities.values() if entity.species == c.FOUNDER]
     if world.evolution:
         return evo.options(world.evolution, bool(founders),
-                           world.ecology in c.BEHAVIOR_ECOLOGIES and world.founder_species != "amberleaf")
+                           world.ecology in c.BEHAVIOR_ECOLOGIES and not c.is_patch(c.FOUNDER, world.founder_species),
+                           web_lineage=(world.founder_species or c.FOUNDER)
+                           if world.ecology == c.COEVOLUTION_ECOLOGY else None)
     eligible = sum(not entity.variant for entity in founders)
     return {
         key: {"label": trait.label,
@@ -77,11 +79,16 @@ def introduction_observation(world):
     census = world.census()
     choices = {}
     for key, profile in c.FOUNDER_SPECIES.items():
+        if key == "sporecap" and world.ecology != c.COEVOLUTION_ECOLOGY:
+            continue
         resources = {food: census["biomass"][food] for food in profile.spec.diet if food in c.PATCHES}
         moisture = [tile.moisture for tile in world.tiles if not tile.water and .34 <= tile.cover < .46] if (
             profile.kind == "Producer") else []
         availability = (sum(moisture)/len(moisture) if moisture else
                         sum(amount/c.CARRYING_CAPACITIES[food] for food, amount in resources.items()))
+        if key == "sporecap":
+            litter = [tile.detritus for tile in world.tiles if not tile.water and tile.cover >= .53]
+            availability = sum(litter)/max(1, len(litter))
         choices[key] = {
             "label": profile.spec.name, "class": profile.kind, "niche": profile.niche, "diet": profile.spec.diet,
             "speed": profile.spec.speed, "maintenance": profile.spec.maintenance,

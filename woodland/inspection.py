@@ -6,6 +6,7 @@ from typing import NamedTuple
 
 from . import config as c
 from . import behavior as field_behavior
+from . import food_web
 from .ecology import PURSUIT_ACTIONS, sense_radius
 from .engine import PREDATORS
 
@@ -82,6 +83,29 @@ def family(events, identifier, tick=None):
 
 def traits_text(genes):
     return ", ".join(f"{name} {value:.2f}" for name, value in zip(c.TRAITS, genes))
+
+
+def food_notes(row, events, tick):
+    lines = []
+    if row.get("digestion"):
+        lines.append(("Digestive efficiency", " · ".join(
+            f"{food} {food_web.assimilation(value):.0%}" for food, value in zip(food_web.FOODS, row["digestion"]))))
+        feeds = [event for event in events if event["kind"] == "feed" and event.get("resource")
+                 and event.get("id") == row["id"] and tick-c.YEAR <= event["tick"] <= tick]
+        if feeds:
+            chosen = Counter(event["resource"] for event in feeds).most_common(3)
+            lines.append(("Observed food choices", " · ".join(f"{resource} {count}" for resource, count in chosen)))
+            meal = feeds[-1]
+            lines.append(("Latest meal", f"{meal['food']} · {meal['material']:.3f} material · +{meal['energy_gain']:.3f} energy"))
+    if row.get("seed"):
+        seed = row["seed"]
+        lines.append(("Seed carried", f"{seed['species']} from #{seed['id']} · {seed['stock']:.3f} material"))
+    if row.get("fruit") is not None:
+        lines.append(("Fruit and seeds", f"{row['fruit']:.2f} crop biomass · seed coat {row['genes'][0]:.2f}"))
+        propagated = sum(event["kind"] == "seed_dispersal" and event.get("parent") == row["id"]
+                         and event["tick"] <= tick for event in events)
+        lines.append(("Recorded dispersed offspring", str(propagated)))
+    return lines
 
 
 def organism_details(row, frame, lineage, *, snowfield=False):
@@ -162,7 +186,8 @@ def organism_details(row, frame, lineage, *, snowfield=False):
         elif row["energy"] < threshold or (not patch and row["hydration"] <= (.50 if rules and rules.feedback else .67)):
             repro = "Energy or hydration is below the recruitment threshold"
         elif row["species"] in PREDATORS and frame.get("ecology") in c.FOOD_WEB_ECOLOGIES and not row.get("satiety"):
-            repro = "Predators need a recent meal from a successful hunt"
+            repro = ("Predators need a substantial recent meal" if row.get("digestion") else
+                     "Predators need a recent meal from a successful hunt")
         elif action == "DORMANT":
             repro = "Dormant patches cannot recruit"
         else:

@@ -135,8 +135,10 @@ def test_offline_programs_and_replay(tmp_path):
 def test_opening_species_choice_changes_habitat_and_behavior(tmp_path):
     native = World(42)
     opening = introduction_observation(native)
+    assert set(opening["choices"]) == {"meadow_hare", "bramble_boar", "lantern_slug", "amberleaf"}
     seen = []
-    for key, profile in c.FOUNDER_SPECIES.items():
+    for key in opening["choices"]:
+        profile = c.FOUNDER_SPECIES[key]
         world = World.restore(native.snapshot())
         choice, telemetry = choose("python", opening, world.streams["strategy"],
                                    lambda observation: decision(key, "Test the selected niche."))

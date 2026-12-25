@@ -15,6 +15,10 @@ def decide(observation):
             priorities = ("shelter", "water_storage", "metabolism")
         elif "night_active" in choices and "night_vision" in choices:
             priorities = ("night_active", "night_vision", "cautious")
+        ecology = next((name for name in ("fruiting", "saprotrophy", "fruit_digest", "carrion_digest")
+                        if name in choices), None)
+        if ecology:
+            priorities = (ecology, *priorities)
         investments = []
         for name in priorities:
             if name in choices and choices[name]["cost"] <= budget:

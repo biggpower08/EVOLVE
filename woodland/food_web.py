@@ -64,8 +64,16 @@ def inherit(world, animal, parent):
     return tuple(alleles)
 
 
+def assimilation(allele):
+    return min(1., max(0., (allele-ACTIVATION)/.65))
+
+
 def efficiency(animal, resource):
-    return min(1., max(0., (animal.digestion[resource]-ACTIVATION)/.65))
+    return assimilation(animal.digestion[resource])
+
+
+def efficiencies(animal):
+    return tuple(map(assimilation, animal.digestion))
 
 
 def maintenance(animal):
@@ -73,27 +81,33 @@ def maintenance(animal):
     return 1.+.017*sum(value > ACTIVATION for value in animal.digestion)
 
 
-def tissue(animal, patch):
-    if patch.species == "glowcap":
+def tissue(world, digestibility, patch):
+    if c.is_fungus(patch.species, world.founder_species):
         return FUNGI
-    return ROOTS if efficiency(animal, ROOTS) > efficiency(animal, LEAVES) else LEAVES
+    return ROOTS if digestibility[ROOTS] > digestibility[LEAVES] else LEAVES
 
 
-def plant_quality(patch, resource):
+def plant_quality(world, patch, resource):
     quality = .81+.19*patch.genes[5]
+    if world.has_investment(patch, "fruiting"):
+        quality *= 1.55 if resource == FRUIT else .68 if resource in (LEAVES, ROOTS) else 1.
     return .68*quality if patch.species == "thorn" and resource in (LEAVES, ROOTS) else quality
 
 
-def plant_resource(animal, patch):
-    resource = tissue(animal, patch)
+def fungal_defense(patch):
+    return .11*max(0., patch.genes[2]-.68)
+
+
+def plant_resource(world, digestibility, patch):
+    resource = tissue(world, digestibility, patch)
     if not patch.fruit:
         return resource
     harvest = min(.20, patch.fruit)
     values = {
-        resource: min(.20, patch.energy)*efficiency(animal, resource)*plant_quality(patch, resource)
+        resource: min(.20, patch.energy)*digestibility[resource]*plant_quality(world, patch, resource)
         - (.035 if patch.species == "thorn" else 0.),
-        FRUIT: .78*harvest*efficiency(animal, FRUIT)*plant_quality(patch, FRUIT),
-        SEEDS: .60*harvest*efficiency(animal, SEEDS)*plant_quality(patch, SEEDS),
+        FRUIT: .78*harvest*digestibility[FRUIT]*plant_quality(world, patch, FRUIT),
+        SEEDS: .60*harvest*digestibility[SEEDS]*plant_quality(world, patch, SEEDS),
     }
     return max(values, key=values.get)
 
@@ -185,8 +199,11 @@ def compost(world, cell, tile):
 
 
 def new_fruit(world, plant):
+    production = .028*max(0., plant.genes[2]-.65)
+    if world.has_investment(plant, "fruiting"):
+        production *= 1.55
     allocation = min(FRUIT_CROP-plant.fruit, max(0., plant.energy-.53),
-                     .028*max(0., plant.genes[2]-.65))
+                     production)
     plant.fruit += allocation
     plant.energy -= allocation
     if world.flows is not None:
@@ -207,8 +224,39 @@ def eat_fruit(world, animal, plant, resource):
         world.emit("seed_pickup", animal, parent=plant.id, plant=plant.species, material=round(reserve, 6))
         if world.flows is not None:
             world.flows["seed_carried"] += reserve
-    transfer(world, animal, resource, portion, plant.species, plant.id, quality=plant_quality(plant, resource))
+    transfer(world, animal, resource, portion, plant.species, plant.id, quality=plant_quality(world, plant, resource))
     animal.mind.remember("food", plant.x, plant.y, world.tick)
+
+
+def directed_digestion(digestion, investment):
+    recipient = {"fruit_digest": FRUIT, "carrion_digest": CARRION}.get(investment)
+    if recipient is None:
+        return digestion
+    donor = max((index for index in range(len(FOODS)) if index != recipient), key=digestion.__getitem__)
+    moved = max(0., min(.12, digestion[donor]-LATENT, .95-digestion[recipient]))
+    values = list(digestion)
+    values[donor] -= moved
+    values[recipient] += moved
+    return tuple(values)
+
+
+def turn_soil(world, animal, tile):
+    moved = min(.025, .20*tile.detritus)
+    tile.detritus -= moved
+    cell = int(animal.y)*world.width+int(animal.x)
+    world.soil[cell] += moved
+    if world.flows is not None:
+        world.flows[f"food:{animal.species}:soil_mixed"] += moved
+
+
+def parasite_feed(world, animal, host):
+    portion = min(.055, host.energy-.30)
+    host.energy -= portion
+    host.health -= .025
+    animal.combat_cooldown = 5
+    animal.action, animal.target = "FORAGE", host.id
+    transfer(world, animal, MEAT, portion, host.species, host.id, interaction="parasitism")
+    world.emit("parasitism", animal, target=host.id, target_species=host.species, material=round(portion, 6))
 
 
 def find_carrion(world, animal):

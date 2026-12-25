@@ -3,9 +3,10 @@ import json
 
 import pytest
 
-from woodland import config as c, food_web as food
-from woodland.ecology import disperse_seed, plant_step, select_contact
+from woodland import config as c, evolution, food_web as food
+from woodland.ecology import animal_step, disperse_seed, plant_step, seed_establishment, select_contact
 from woodland.engine import World, digest
+from woodland.policy import apply, decision, introduction_observation, options
 from woodland.runs import Recorder, verify_recording
 
 
@@ -130,3 +131,82 @@ def test_fungi_and_compost_transfer_litter_into_finite_soil():
     before = world.soil[cell]
     plant_step(world, grass, set(), Counter({"grass": 1}))
     assert before-world.soil[cell] == pytest.approx(world.flows["plant_soil_uptake"])
+
+
+@pytest.mark.parametrize(("lineage", "investment", "other"), (
+    ("amberleaf", "fruiting", "saprotrophy"),
+    ("sporecap", "saprotrophy", "fruiting"),
+    ("meadow_hare", "fruit_digest", "fruiting"),
+))
+def test_coevolution_investments_only_reach_eligible_founder_newborns(lineage, investment, other):
+    world = World(5, c.COEVOLUTION_ECOLOGY)
+    assert "sporecap" in introduction_observation(world)["choices"]
+    world.evolution = evolution.Evolution("temperate", 0)
+    world.introduce(1, species=lineage)
+    parent = next(entity for entity in world.entities.values() if entity.species == c.FOUNDER)
+    assert investment in options(world) and other not in options(world)
+    apply(world, {**decision("invest", "Test offspring allocation"), "investments": [investment]})
+    native = world.spawn("thorn", *site(world))
+    child = world.spawn(c.FOUNDER, parent.x, parent.y, parent=parent)
+    assert world.has_investment(child, investment)
+    assert not world.has_investment(native, investment) and not world.has_investment(parent, investment)
+    if lineage == "amberleaf":
+        parent.energy = child.energy = .90
+        parent.genes, child.genes = [1.]*len(c.TRAITS), [1.]*len(c.TRAITS)
+        food.new_fruit(world, parent)
+        food.new_fruit(world, child)
+        assert child.fruit > parent.fruit and child.fruit+child.energy == pytest.approx(.90)
+        for _ in range(24):
+            food.new_fruit(world, child)
+        carrier = world.spawn("boar", child.x, child.y)
+        carrier.energy = .4
+        world.life.random = lambda: 0.
+        world._graze(carrier, child)
+        assert carrier.seed and carrier.seed.id == child.id and carrier.energy > .4
+    elif lineage == "sporecap":
+        assert child.digestion is None and c.is_fungus(child.species, world.founder_species)
+        legacy = World(5, c.SEARCH_ECOLOGY)
+        assert "sporecap" not in introduction_observation(legacy)["choices"]
+        with pytest.raises(ValueError, match="Sporecap requires"):
+            legacy.introduce(1, species="sporecap")
+    else:
+        assert child.digestion[food.FRUIT] > parent.digestion[food.FRUIT]
+        assert sum(child.digestion) == pytest.approx(sum(parent.digestion))
+
+
+def test_parasitic_meal_debits_a_living_host_and_leaves_it_alive():
+    world = World(5, c.COEVOLUTION_ECOLOGY)
+    x, y = site(world)
+    beetle, boar = world.spawn("beetle", x, y), world.spawn("boar", x+.4, y)
+    beetle.digestion = food.allocation(meat=.55, fungi=.58, leaves=.35)
+    beetle.energy = .38
+    boar.energy = .70
+    counts = Counter({"beetle": 1, "boar": 1})
+    animal_step(world, beetle, (boar,), counts, set())
+    event = next(event for event in world.events if event["kind"] == "parasitism")
+    assert event["material"] == pytest.approx(.70-boar.energy)
+    assert boar.id in world.entities and boar.health < 1. and beetle.energy > .38
+
+
+def test_seed_escape_reduces_local_competition_and_defense_costs_biomass():
+    world = World(5, c.COEVOLUTION_ECOLOGY)
+    world.flows = Counter()
+    x, y = site(world)
+    patch = world.spawn("glowcap", x, y)
+    patch.genes[2] = 1.40
+    tile = world.tile(x, y)
+    tile.moisture = .7
+    before = patch.energy
+    plant_step(world, patch, set(), Counter({"glowcap": 1}))
+    defense = world.flows["plant_defense_glowcap"]
+    assert defense > 0.
+    assert patch.energy == pytest.approx(before+world.flows["growth_glowcap"]-.32*c.SPECIES["glowcap"].maintenance-defense)
+    slime = world.spawn("slime", x, y)
+    world._graze(slime, patch)
+    assert slime.health <= 1.-food.fungal_defense(patch)
+
+    seed = food.Seed(4, "thorn", 0, (1.,)*len(c.TRAITS), "", "", 0, x, y, 4, 24, .06)
+    crowded = {("thorn", cx, cy) for cx in range(22, 27) for cy in range(22, 27)}
+    counts = Counter(thorn=400)
+    assert seed_establishment(world, seed, 24, 24, crowded, counts) < .10
+    assert seed_establishment(world, seed, 50, 50, crowded, counts) == 1.

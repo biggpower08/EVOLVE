@@ -67,6 +67,8 @@ def parser():
     experiment.set_defaults(controller=None, automatic=True)
     experiment.add_argument("--headless", action="store_true", help="record an offline automated experiment without a window")
     experiment.add_argument("--regional", action="store_true", help="record a 160×112 spectator experiment")
+    experiment.add_argument("--food-web", action="store_true", help="use the opt-in coevolution ecology with --regional")
+    experiment.add_argument("--scenario", choices=evo.SCENARIOS, help="set the matched environment for --food-web")
     sandbox = sub.add_parser("sandbox", help="edit and save an unrestricted, unscored woodland")
     live_arguments(sandbox)
     sandbox.add_argument("--introduce", action="store_true", help="introduce the population immediately")
@@ -177,6 +179,10 @@ def run_live(args, output, progress=None):
     if not 0 <= args.budget <= 100:
         raise ValueError("Evolutionary budget must be between 0 and 100")
     regional = getattr(args, "regional", False)
+    food_web = getattr(args, "food_web", False)
+    scenario = getattr(args, "scenario", None)
+    if (food_web and (not regional or args.allow_live)) or (scenario and not food_web):
+        raise ValueError("Coevolution experiments require --regional and offline execution")
     if args.controller is None:
         args.controller = "passive" if regional else "heuristic"
     founders = args.founders or (c.SPECTATOR_FOUNDER_COUNT if regional else c.FOUNDER_COUNT)
@@ -189,7 +195,7 @@ def run_live(args, output, progress=None):
         print(f"  Native warm-up | {preset.warmup} years")
         if args.screenshot or headless or regional:
             total = c.YEAR*(preset.warmup+preset.interval*preset.decisions)
-            ecology = c.BURROW_ECOLOGY if regional else c.DEFAULT_ECOLOGY
+            ecology = c.COEVOLUTION_ECOLOGY if food_web else c.BURROW_ECOLOGY if regional else c.DEFAULT_ECOLOGY
             warmup_progress = (lambda tick, _: progress(tick, total)) if progress else None
             world, warmup, failures = native_start(args.seed, preset, output / "warmup", warmup_progress, ecology)
         else:
@@ -199,6 +205,9 @@ def run_live(args, output, progress=None):
                 return
             world, warmup, failures = result
         write_json(output / "eligibility.json", {"scored": False, "warmup_failures": failures})
+        if food_web:
+            world.evolution = evo.Evolution(scenario or "temperate", world.tick)
+            native_state = world.snapshot()
         world.variant_slots = args.budget
         observation = introduction_observation(world)
         if args.controller == "human" and not args.screenshot:
@@ -242,6 +251,9 @@ def run_live(args, output, progress=None):
             else:
                 return play(*sessions, args.seed, assets, args.controller, adapters, args.automatic, args.screenshot,
                             opening={"kind": "species_choice", "choice": selection})
+        if food_web:
+            with Recorder(output / "native", World.restore(native_state), args.seed, "native", c.YEAR) as native:
+                simulate(native, preset.interval*preset.decisions)
         if regional and not headless:
             from .viewer import replay
             replay(recording, assets=assets)

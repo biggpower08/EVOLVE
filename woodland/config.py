@@ -28,7 +28,9 @@ AMBUSH_ECOLOGY = "woodland_ambush"
 SEARCH_ECOLOGY = "woodland_search"
 DIET_ECOLOGY = "woodland_diets"
 WEB_ECOLOGY = "woodland_web"
-DIET_ECOLOGIES = (DIET_ECOLOGY, WEB_ECOLOGY)
+COEVOLUTION_ECOLOGY = "woodland_coevolution"
+CYCLE_ECOLOGIES = (WEB_ECOLOGY, COEVOLUTION_ECOLOGY)
+DIET_ECOLOGIES = (DIET_ECOLOGY, *CYCLE_ECOLOGIES)
 SEARCH_ECOLOGIES = (SEARCH_ECOLOGY, *DIET_ECOLOGIES)
 AMBUSH_ECOLOGIES = (AMBUSH_ECOLOGY, *SEARCH_ECOLOGIES)
 STRIKE_ECOLOGIES = (STRIKE_ECOLOGY, *AMBUSH_ECOLOGIES)
@@ -129,6 +131,10 @@ FOUNDER_SPECIES = {
     "amberleaf": FounderSpecies(
         Species("Amberleaf", "#f6bf68", FOUNDER_COUNT, 0., 224, 12, .015, .77),
         "thorn", .41, 0., "Rooted wetland producer. Grows from moisture and light, and feeds local grazers.", "Producer"),
+    "sporecap": FounderSpecies(
+        Species("Sporecap", "#77d1bb", FOUNDER_COUNT, 0., 210, 12, .016, .79),
+        "glowcap", .73, 0., "Rooted fungal decomposer. Converts litter into tissue and releases soil nutrients.",
+        "Fungus"),
 }
 
 DISPLAY_SIZE = {"slime": .72, "beetle": .72, "boar": 1.18, "wolf": 1.12, "drake": 1.36,
@@ -136,7 +142,11 @@ DISPLAY_SIZE = {"slime": .72, "beetle": .72, "boar": 1.18, "wolf": 1.12, "drake"
 
 
 def is_patch(species, founder_species=None):
-    return species in PATCHES or species == FOUNDER and founder_species == "amberleaf"
+    return species in PATCHES or species == FOUNDER and founder_species in ("amberleaf", "sporecap")
+
+
+def is_fungus(species, founder_species=None):
+    return species == "glowcap" or species == FOUNDER and founder_species == "sporecap"
 
 
 def species_spec(species, founder_species=None):
@@ -299,6 +309,7 @@ ECOLOGIES[AMBUSH_ECOLOGY] = ECOLOGIES[STRIKE_ECOLOGY]
 ECOLOGIES[SEARCH_ECOLOGY] = ECOLOGIES[AMBUSH_ECOLOGY]
 ECOLOGIES[DIET_ECOLOGY] = ECOLOGIES[SEARCH_ECOLOGY]
 ECOLOGIES[WEB_ECOLOGY] = ECOLOGIES[DIET_ECOLOGY]
+ECOLOGIES[COEVOLUTION_ECOLOGY] = ECOLOGIES[WEB_ECOLOGY]
 DEFAULT_ECOLOGY = "habitat"
 
 

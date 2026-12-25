@@ -355,3 +355,7 @@ The `woodland_search` follow-up guides patrols with local terrain cues and keeps
 ## Pass 4C plant and nutrient cycle checkpoint
 
 `woodland_web` adds finite fruit crops, carried seeds, funded seedling establishment, fungal mineral release and soil uptake. All nine natives persisted on the three two-year pilot seeds. Viable seed pickup occurred in each run. A controlled test verified establishment after the parent died. Integrated long-horizon prosperity and comparative lineage selection remain open. See [the nutrient and reproduction pilot](CALIBRATION.md#plant-and-nutrient-cycle-pilot).
+
+## Pass 4C coevolution checkpoint
+
+`woodland_coevolution` adds local seed establishment, inherited plant and fungal investments, native soil mixing and resource-funded host feeding. The offline experiment can branch animal, plant, and fungal introductions against matched passive and native-only arms. Recorded field notes and annual reports show diet and interspecies transfers. All eight integrated seeds kept all nine natives through year 10. Seed 2243 qualified for a longer trial. See [integrated results and horizons](CALIBRATION.md#coevolution-validation).

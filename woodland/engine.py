@@ -118,7 +118,7 @@ class World:
             ]
         self.weather = Weather(season=None) if self.ecology in c.BIOME_ECOLOGIES else Weather()
         self.soil = ([.16+.25*tile.cover if not tile.water else 0. for tile in self.tiles]
-                     if self.ecology == c.WEB_ECOLOGY else None)
+                     if self.ecology in c.CYCLE_ECOLOGIES else None)
         self.natural_weather = self.weather
         self.entities = {}
         self.next_id = 1
@@ -221,6 +221,8 @@ class World:
 
     def habitat(self, species, x, y):
         if species == c.FOUNDER:
+            if c.is_fungus(species, self.founder_species):
+                return self.walkable(x, y) and self.tile(x, y).cover >= .53 and self.tile(x, y).moisture >= .34
             return self.walkable(x, y) and .32 <= self.tile(x, y).cover < .53
         low, high = c.PATCH_HABITAT[species]
         if self.rules and self.rules.feedback:
@@ -285,6 +287,8 @@ class World:
                 entity.energy = self.rules.juvenile_energy
         if self.carcasses is not None and not c.is_patch(species, self.founder_species):
             entity.digestion = food_web.inherit(self, entity, parent)
+            if acquired and self.ecology == c.COEVOLUTION_ECOLOGY:
+                entity.digestion = food_web.directed_digestion(entity.digestion, acquired)
         if self.soil is not None and (species == "thorn" or species == c.FOUNDER and self.founder_species == "amberleaf"):
             entity.fruit = 0.
         self.entities[entity.id] = entity
@@ -307,6 +311,8 @@ class World:
         if species is not None:
             if species not in c.FOUNDER_SPECIES or not self.rules or not self.rules.feedback:
                 raise ValueError("Founder species requires a supported species and feedback ecology")
+            if species == "sporecap" and self.ecology != c.COEVOLUTION_ECOLOGY:
+                raise ValueError("Sporecap requires the coevolution ecology")
             profile = c.FOUNDER_SPECIES[species]
             food = [(e.x-.5, e.y-.5) for e in self.entities.values() if e.species in profile.spec.diet]
             occupied = {(int(e.x), int(e.y)) for e in self.entities.values() if e.species not in c.PATCHES}
@@ -472,8 +478,11 @@ class World:
         return speed
 
     def night_vision(self, animal):
-        return (animal.species == c.FOUNDER and self.evolution is not None
-                and "night_vision" in self.evolution.genome[:animal.invested])
+        return self.has_investment(animal, "night_vision")
+
+    def has_investment(self, organism, name):
+        return (organism.species == c.FOUNDER and self.evolution is not None
+                and name in self.evolution.genome[:organism.invested])
 
     def snow_at(self, x, y):
         return self.weather.snow or (self.ecology in c.BIOME_ECOLOGIES and .46 <= self.tile(x, y).cover < .67)
@@ -624,17 +633,19 @@ class World:
                             break
 
     def _graze(self, animal, patch):
-        resource = food_web.plant_resource(animal, patch) if animal.digestion is not None else None
+        resource = (food_web.plant_resource(self, food_web.efficiencies(animal), patch)
+                    if animal.digestion is not None else None)
         if resource in (food_web.FRUIT, food_web.SEEDS) and food_web.efficiency(animal, resource) > 0.:
             food_web.eat_fruit(self, animal, patch, resource)
             animal.action = "FEED"
             return
         portion = min(.20, patch.energy * self.rules.graze_fraction) if self.rules else min(.20, patch.energy)
-        if self.rules and patch.species == "glowcap":
+        fungal = c.is_fungus(patch.species, self.founder_species)
+        if self.rules and fungal:
             portion *= self.rules.fungal_graze
         patch.energy -= portion
         if animal.digestion is not None:
-            quality = food_web.plant_quality(patch, resource) if self.soil is not None else 1.
+            quality = food_web.plant_quality(self, patch, resource) if self.soil is not None else 1.
             food_web.transfer(self, animal, resource, portion, patch.species, patch.id, quality=quality)
             animal.action = "FEED"
         else:
@@ -647,8 +658,10 @@ class World:
             self.flows[f"grazed_{patch.species}"] += portion
         if patch.species == "thorn":
             animal.health -= c.ability_strength("thorn", self.ecology) * patch.genes[5]
-        if self.rules and self.rules.fungal_defense and patch.species == "glowcap":
+        if self.rules and self.rules.fungal_defense and fungal:
             animal.health -= self.rules.fungal_defense * patch.genes[5]
+        if fungal and self.ecology == c.COEVOLUTION_ECOLOGY:
+            animal.health -= food_web.fungal_defense(patch)
         if animal.digestion is None:
             self.emit("feed", animal, food=patch.species, target=patch.id)
         if animal.mind:
@@ -933,7 +946,8 @@ class World:
         world.evolution = None
         world.founder_species = state.get("founder_species")
         if world.founder_species is not None and (
-                world.founder_species not in c.FOUNDER_SPECIES or not world.rules or not world.rules.feedback):
+                world.founder_species not in c.FOUNDER_SPECIES or not world.rules or not world.rules.feedback
+                or (world.founder_species == "sporecap" and world.ecology != c.COEVOLUTION_ECOLOGY)):
             raise ValueError("Unsupported founder species or ecology")
         if state["version"] == c.EVOLUTION_VERSION:
             world.evolution = evo.Evolution(**deepcopy(state["evolution"]))
@@ -944,7 +958,7 @@ class World:
         world.override_until = state.get("override_until", 0)
         world.flows = None
         world.carcasses = dict(state.get("carcasses", ())) if world.ecology in c.DIET_ECOLOGIES else None
-        world.soil = list(state["soil"]) if world.ecology == c.WEB_ECOLOGY else None
+        world.soil = list(state["soil"]) if world.ecology in c.CYCLE_ECOLOGIES else None
         world.tiles = [Tile(**tile) for tile in state["tiles"]]
         if c.terrain_size(world.tiles) != (world.width, world.height):
             raise ValueError("Snapshot dimensions do not match its terrain")

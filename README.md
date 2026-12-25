@@ -141,6 +141,14 @@ The `woodland_pursuit` research profile tests energetically paced hunting agains
 
 Use `woodland_search` as the behavioral control for the opt-in `woodland_diets` experiment. Calibration reports separate edible material from energy gained and show species-level digestion across years. See the [matched diet pilot](CALIBRATION.md#flexible-diet-pilot).
 
+For coevolution, use an offline regional experiment. The opening policy choice can introduce an animal, Amberleaf, or Sporecap. The recording includes the chosen policy arm, the same newcomer left to natural selection, and a native-only reference. Open the observation replay to inspect food choices and seed transport. Strategies remain in their local Python files.
+
+```powershell
+& $py -m woodland experiment --regional --headless --food-web --seed 947 --scenario drought --controller python --policy woodland/policy_example.py --interval 1 --decisions 4 --out runs/coevolution-demo
+& $py -m woodland replay runs/coevolution-demo/observation
+& $py -m woodland verify runs/coevolution-demo/observation
+```
+
 ```powershell
 & $py -m woodland calibrate --seeds 1,2,3,42 --years 50 --ecologies habitat --jobs 4 --stop-on-loss --out runs/native-calibration
 & $py -m woodland calibrate --seeds 1,2,3,42 --years 100 --ecologies habitat --jobs 4 --stop-on-loss --resume --out runs/native-calibration
