@@ -347,3 +347,7 @@ The `woodland_strike` follow-up limits drake lunges to current strike reach. All
 The `woodland_ambush` follow-up changed when a concealed basilisk waits, approaches, or lunges. A four-year fork from the exact Strike year-50 checkpoint on seed 947 finished with seven basilisks, while the original arm lost all three. Fresh year-50 screens still lost a predator before year 50 on both qualifying seeds. The fork verifies the local behavior change and leaves the native ecosystem gate open.
 
 The `woodland_search` follow-up guides patrols with local terrain cues and keeps routes across fatigue breaks. The verified action fix keeps walking effort distinct from stationary recovery. All nine natives persisted through year 10 on four matched seeds. Seeds 593 and 947 met all-nine prosperity through year 50 and provide behavioral controls for food-web experiments.
+
+## Pass 4C flexible diet checkpoint
+
+`woodland_diets` adds heritable digestive allocation, context-dependent food choice, prey switching, and finite carcass transfers. All nine natives persisted on the three matched two-year pilot seeds. Conservation, mutation, and replay round-trip tests pass. Search seed 947 subsequently met all-nine prosperity at year 100. Search seed 593 lost basilisks before that horizon. See [diet measurements and commands](CALIBRATION.md#flexible-diet-pilot).

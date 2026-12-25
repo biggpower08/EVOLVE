@@ -170,10 +170,24 @@ A regression test invalidated the first Search probe. An animal resuming patrol 
 
 Both qualifying seeds, 593 and 947, reached year 50 with all nine natives thriving. This is the behavioral control for the food-web experiments. It establishes prosperity on the two qualifying trajectories and leaves seeds 5 and 211 unqualified for extension.
 
+Seed 947 reached year 100 with all nine natives thriving. Seed 593 stopped at tick 2762 (year 57.54) when the basilisk lineage disappeared.
+
 ```powershell
 & $py -m woodland calibrate --seeds 5,211,593,947 --ecologies woodland_search --years 10 --jobs 4 --out runs/search-matched
 & $py -m woodland calibrate --seeds 593,947 --ecologies woodland_search --years 50 --jobs 2 --stop-on-loss --out runs/search-screen50
 & $py -m woodland calibrate --seeds 593,947 --ecologies woodland_search --years 100 --jobs 2 --stop-on-loss --resume --out runs/search-screen50
+```
+
+## Flexible diet pilot
+
+`woodland_diets` starts from the separately verified Search control. Inherited capacity is redistributed between food types through small mutations. Food availability, route cost, prey risk, and current energy affect which food an animal seeks. Carcasses carry finite material from an actual death. Feeding debits that material, and decay transfers the remaining stock to litter.
+
+All nine natives persisted through year 2 on seeds 5, 593, and 947 in Diets and the matched Search controls. This short window produced no nine-species prosperity passes in either preset. Diets recorded 12.69, 18.38, and 19.18 units of carcass deposit over the three runs. Wolves gained 1.70, 1.92, and 1.20 energy by scavenging and completed 2, 6, and 3 prey switches, respectively. On seed 947 the wolves' mean carrion efficiency moved from 0.43077 in the founding profile to 0.42713 at year 2. This is observed inherited variation in one short run.
+
+`animal_diagnostics` reports material and energy by food type. `annual_resources` records carcass stock and mean digestive efficiency by species. These measurements complement the unchanged demographic criteria.
+
+```powershell
+& $py -m woodland calibrate --seeds 5,593,947 --ecologies woodland_diets,woodland_search --years 2 --jobs 3 --out runs/diet-pilot
 ```
 
 ## Pass 3A measurements

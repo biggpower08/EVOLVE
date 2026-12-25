@@ -8,7 +8,7 @@ import json
 import math
 from random import Random
 
-from . import behavior as field_behavior, config as c, evolution as evo
+from . import behavior as field_behavior, config as c, evolution as evo, food_web
 
 
 def digest(value):
@@ -59,6 +59,7 @@ class Organism:
     satiety: int = 0
     invested: int = 0
     mind: field_behavior.Mind | None = None
+    digestion: tuple[float, ...] | None = None
 
 
 ENTITY_FIELDS = tuple(item.name for item in fields(Organism))
@@ -92,6 +93,7 @@ class World:
         self.weather_override = {}
         self.override_until = 0
         self.flows = None
+        self.carcasses = {} if self.ecology in c.DIET_ECOLOGIES else None
         self.streams = {
             label: Random(f"{seed}:{label}") for label in ("terrain", "weather", "life", "strategy")
         }
@@ -277,6 +279,8 @@ class World:
                 acquired = evo.inherit(self.evolution, parent, entity)
             if self.rules and not c.is_patch(species, self.founder_species):
                 entity.energy = self.rules.juvenile_energy
+        if self.carcasses is not None and not c.is_patch(species, self.founder_species):
+            entity.digestion = food_web.inherit(self, entity, parent)
         self.entities[entity.id] = entity
         details = {}
         if self.rules:
@@ -314,9 +318,14 @@ class World:
             founder = self.spawn(c.FOUNDER, x + .5, y + .5)
             founder.age = self.maturity(c.FOUNDER)
 
-    def kill(self, entity, cause, **details):
+    def kill(self, entity, cause, *, carcass_mass=None, **details):
         del self.entities[entity.id]
-        self.tile(entity.x, entity.y).detritus += max(0., entity.energy) * .55 + .08
+        if entity.digestion is not None:
+            carcass_mass = food_web.edible_mass(entity) if carcass_mass is None else carcass_mass
+            food_web.deposit(self, entity, carcass_mass)
+            details["carcass_mass"] = round(carcass_mass, 6)
+        else:
+            self.tile(entity.x, entity.y).detritus += max(0., entity.energy) * .55 + .08
         if self.rules:
             details.update(age=entity.age, x=entity.x, y=entity.y, generation=entity.generation,
                            parent=entity.parent, genes=entity.genes.copy(), origin=entity.variant_origin)
@@ -571,6 +580,9 @@ class World:
         self.emit("attack", predator, target=prey.id, target_species=prey.species,
                   x=prey.x, y=prey.y, damage=round(damage, 4))
         if prey.health <= 0:
+            if predator.digestion is not None:
+                food_web.predation(self, predator, prey, neighbors)
+                return
             before_meal = predator.energy
             reward = prey.energy * .64 + .29
             surplus = max(0., predator.energy + reward*rules.predator_gain - 1.) if predator.mind else 0.
@@ -604,18 +616,23 @@ class World:
         if self.rules and patch.species == "glowcap":
             portion *= self.rules.fungal_graze
         patch.energy -= portion
-        gain = 1.35 if animal.variant == "scavenging" else 1.5
-        if self.rules:
-            gain = self.effects(animal).food * self.rules.food_gain / 1.5
+        if animal.digestion is not None:
+            food_web.transfer(self, animal, food_web.tissue(animal, patch), portion, patch.species, patch.id)
             animal.action = "FEED"
-        animal.energy = min(1., animal.energy + portion * gain)
+        else:
+            gain = 1.35 if animal.variant == "scavenging" else 1.5
+            if self.rules:
+                gain = self.effects(animal).food * self.rules.food_gain / 1.5
+                animal.action = "FEED"
+            animal.energy = min(1., animal.energy + portion * gain)
         if self.flows is not None:
             self.flows[f"grazed_{patch.species}"] += portion
         if patch.species == "thorn":
             animal.health -= c.ability_strength("thorn", self.ecology) * patch.genes[5]
         if self.rules and self.rules.fungal_defense and patch.species == "glowcap":
             animal.health -= self.rules.fungal_defense * patch.genes[5]
-        self.emit("feed", animal, food=patch.species, target=patch.id)
+        if animal.digestion is None:
+            self.emit("feed", animal, food=patch.species, target=patch.id)
         if animal.mind:
             animal.mind.remember("food", patch.x, patch.y, self.tick)
         if patch.energy <= .045:
@@ -837,6 +854,8 @@ class World:
         version = self.version
         for row in rows:
             row["genes"] = row["genes"].copy()
+            if row["digestion"] is None:
+                del row["digestion"]
             mind = row.pop("mind")
             if mind:
                 row["mind"] = mind.snapshot()
@@ -869,6 +888,8 @@ class World:
             state["evolution"] = asdict(self.evolution)
         if self.founder_species:
             state["founder_species"] = self.founder_species
+        if self.carcasses is not None:
+            state["carcasses"] = sorted(self.carcasses.items())
         return state
 
     @classmethod
@@ -897,6 +918,7 @@ class World:
         world.weather_override = state.get("override", {}).copy()
         world.override_until = state.get("override_until", 0)
         world.flows = None
+        world.carcasses = dict(state.get("carcasses", ())) if world.ecology in c.DIET_ECOLOGIES else None
         world.tiles = [Tile(**tile) for tile in state["tiles"]]
         if c.terrain_size(world.tiles) != (world.width, world.height):
             raise ValueError("Snapshot dimensions do not match its terrain")
@@ -905,6 +927,8 @@ class World:
             values = {**row, "genes": list(row["genes"])}
             if "mind" in row:
                 values["mind"] = field_behavior.Mind.restore(row["mind"])
+            if "digestion" in row:
+                values["digestion"] = tuple(row["digestion"])
             world.entities[row["id"]] = Organism(**values)
         world.streams = {label: Random(0) for label in state["random"]}
         for label, value in state["random"].items():
@@ -921,6 +945,8 @@ class World:
             frame["detritus"] = round(sum(tile.detritus for tile in self.tiles if not tile.water), 2)
         if self.founder_species:
             frame["founder_species"] = self.founder_species
+        if self.carcasses is not None:
+            frame["carrion"] = round(sum(self.carcasses.values()), 3)
         if self.ecology in c.BEHAVIOR_ECOLOGIES and self.evolution:
             frame["founder_behavior"] = self.evolution.behavior.copy()
             for row in frame["entities"]:

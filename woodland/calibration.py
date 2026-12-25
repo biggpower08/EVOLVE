@@ -8,7 +8,7 @@ import json
 from statistics import mean, median, pstdev
 from time import perf_counter, process_time
 
-from . import config as c
+from . import config as c, food_web
 from .behavior import REST_GATES
 from .ecology import REPRODUCTIVE_GATES
 from .engine import PREDATORS, World
@@ -20,7 +20,7 @@ def animal_diagnostics(flows):
     diagnostics = {}
     for key, count in flows.items():
         category, _, tail = key.partition(":")
-        if category not in ("repro", "rest", "sleep", "hunt", "budget"):
+        if category not in ("repro", "rest", "sleep", "hunt", "budget", "food"):
             continue
         species, _, measure = tail.partition(":")
         series, _, suffix = measure.rpartition(":")
@@ -112,11 +112,12 @@ def trial(seed, ecology, years, loss_limit=0, checkpoint=None, checkpoint_years=
             elif kind == "attack":
                 attacks[species] += 1
             elif species in PREDATORS:
-                if kind in ("hunt", "abandon"):
+                if kind in ("hunt", "abandon", "switch_prey"):
                     world.flows[f"hunt:{species}:{kind}"] += 1
                     if kind == "abandon":
                         world.flows[f"hunt:{species}:abandon:{event['reason']}"] += 1
-                elif kind == "feed" and event.get("target") and event.get("food") not in c.PATCHES:
+                elif (kind == "feed" and event.get("resource", "meat") == "meat"
+                      and event.get("target") and event.get("food") not in c.PATCHES):
                     source = "shared" if event.get("shared") else "kill"
                     world.flows[f"hunt:{species}:meal:{source}"] += 1
         for species in dead_this_tick:
@@ -135,6 +136,9 @@ def trial(seed, ecology, years, loss_limit=0, checkpoint=None, checkpoint_years=
                 "mean_detritus": round(sum(tile.detritus for tile in world.tiles if not tile.water)/len(world.land), 4),
                 "mean_moisture": round(sum(tile.moisture for tile in world.tiles if not tile.water)/len(world.land), 4),
             })
+            if world.carcasses is not None:
+                resource_samples[-1].update(carrion=round(sum(world.carcasses.values()), 5),
+                                            digestion=food_web.profiles(world))
             for species in c.NATIVES:
                 samples[species].append(counts[species])
                 ranges[species].append(len(concentrations[species]))

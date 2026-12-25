@@ -139,6 +139,8 @@ Gemini can also run in the desktop experiment via `experiment --controller gemin
 
 The `woodland_pursuit` research profile tests energetically paced hunting against the Field, Behavior, and Nutrition controls. It uses the same desktop artwork in recordings and adds pursuit and predator-energy measurements to headless calibration. See the [Pass 4C diagnostics](CALIBRATION.md#pass-4c-predator-energy-and-pursuit).
 
+Use `woodland_search` as the behavioral control for the opt-in `woodland_diets` experiment. Calibration reports separate edible material from energy gained and show species-level digestion across years. See the [matched diet pilot](CALIBRATION.md#flexible-diet-pilot).
+
 ```powershell
 & $py -m woodland calibrate --seeds 1,2,3,42 --years 50 --ecologies habitat --jobs 4 --stop-on-loss --out runs/native-calibration
 & $py -m woodland calibrate --seeds 1,2,3,42 --years 100 --ecologies habitat --jobs 4 --stop-on-loss --resume --out runs/native-calibration

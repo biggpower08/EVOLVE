@@ -5,6 +5,7 @@ import math
 
 from . import config as c
 from . import behavior as field_behavior
+from . import food_web as nutrition
 from .engine import PREDATORS, Tile, distance
 from .evolution import forage_capacity
 
@@ -173,6 +174,8 @@ def renew(world):
         produced += max(0., increment)
     if world.flows is not None:
         world.flows["canopy_litter"] += produced
+    if world.carcasses:
+        nutrition.decay(world)
 
 
 def plant_step(world, plant, occupied, counts):
@@ -264,6 +267,8 @@ def select_contact(world, animal, near, counts, previous_target=None):
         prey = tuple(key for key in prey if key != c.FOUNDER)
         if species in ("boar", "beetle"):
             patches = (*patches, c.FOUNDER)
+    if animal.digestion is not None:
+        patches = (*c.PATCHES, c.FOUNDER) if world.founder_species == "amberleaf" else c.PATCHES
     reach = sense_radius(species, world.ecology, animal.genes[2])
     if animal.mind:
         _, light = field_behavior.daylight(world.tick)
@@ -271,7 +276,8 @@ def select_contact(world, animal, near, counts, previous_target=None):
                                            world.weather.rain or world.weather.snow,
                                            world.night_vision(animal))
     reach_sq = reach*reach
-    seeking_prey = not animal.satiety and animal.energy < world.rules.hunt_threshold
+    seeking_prey = (not animal.satiety and animal.energy < world.rules.hunt_threshold
+                    and (animal.digestion is None or nutrition.efficiency(animal, nutrition.MEAT) > 0.))
     hunting_metrics = world.flows if seeking_prey and species in PREDATORS else None
     food = target = danger = None
     best_food = best_target = best_danger = math.inf
@@ -294,7 +300,10 @@ def select_contact(world, animal, near, counts, previous_target=None):
         if key == species:
             density += squared < 10.24
         elif key in patches and squared < reach_sq and other.energy > .13:
-            score = squared/(.12 + other.energy)**2
+            digestibility = nutrition.efficiency(animal, nutrition.tissue(animal, other)) if animal.digestion else 1.
+            if not digestibility:
+                continue
+            score = squared/(.12 + digestibility*other.energy)**2
             if tracking and species == "boar" and key == "thorn":
                 score *= 1.6
             if refuges and species == "beetle" and world.tile(other.x, other.y).cover > .66:
@@ -338,7 +347,7 @@ def select_contact(world, animal, near, counts, previous_target=None):
                     if failed and (other.x-failed[0])**2+(other.y-failed[1])**2 < 9.:
                         score *= 1.55
                 if tracking and other.id == previous_target:
-                    score = -1
+                    score = .63*score if animal.digestion else -1
                 if score < best_target:
                     if not tracking or world.land_route(animal.x, animal.y, other.x, other.y):
                         best_target, target = score, other
@@ -357,7 +366,7 @@ def select_contact(world, animal, near, counts, previous_target=None):
 
 
 def patrol(world, animal, previous_destination):
-    guided = world.ecology == c.SEARCH_ECOLOGY and animal.species in PREDATORS
+    guided = world.ecology in c.SEARCH_ECOLOGIES and animal.species in PREDATORS
     if previous_destination and (animal.action == "PATROL" or guided and animal.action == "RECOVER"):
         x, y = previous_destination
         dx, dy = x-animal.x, y-animal.y
@@ -407,6 +416,17 @@ def lunge_reaches(world, animal, prey, gap, strike_range):
 def consume_litter(world, animal, tile, yield_energy, preferred_cover):
     suitability = .53 + .47*(1.-abs(tile.cover-preferred_cover))
     portion = min(.15, tile.detritus)
+    if animal.digestion is not None:
+        resource = nutrition.litter_food(animal)
+        portion *= suitability
+        if nutrition.efficiency(animal, resource) <= 0.:
+            return
+        tile.detritus -= portion
+        nutrition.transfer(world, animal, resource, portion, nutrition.FOODS[resource])
+        animal.mind.remember("food", animal.x, animal.y, world.tick)
+        if world.flows is not None:
+            world.flows["animal_detritus"] += portion
+        return
     tile.detritus -= portion
     animal.energy = min(1., animal.energy + portion/.15 * yield_energy * suitability)
     if world.flows is not None:
@@ -460,12 +480,14 @@ def animal_step(world, animal, near, counts, occupied):
     behavior = world.behavior(animal)
     movement = behavior.get("range")
     upkeep *= 1.16 if movement == "roam" else .88 if movement == "shelter" else 1.
+    if animal.digestion is not None:
+        upkeep *= nutrition.maintenance(animal)
     phase = None
     if mind:
         phase, _ = field_behavior.daylight(world.tick)
         upkeep *= field_behavior.physiology(animal, weather, world.snow_at(animal.x, animal.y),
                                            world.tick if paced else None,
-                                           sustained_walk=paced and world.ecology == c.SEARCH_ECOLOGY
+                                           sustained_walk=paced and world.ecology in c.SEARCH_ECOLOGIES
                                            and animal.action == "PATROL")
         if world.flows is not None:
             world.flows["behavior_upkeep"] += upkeep
@@ -555,7 +577,8 @@ def animal_step(world, animal, near, counts, occupied):
             if animal.energy < .60 and tile.detritus > .13:
                 yield_energy, preferred_cover = HABITAT_FOOD[species]
                 consume_litter(world, animal, tile, yield_energy*.38, preferred_cover)
-                world.emit("feed", animal, food="litter fungi")
+                if animal.digestion is None:
+                    world.emit("feed", animal, food="litter fungi")
             return
         if mind and species == "beetle" and distance(animal, threat) < .8:
             animal.action, animal.target = "BRACE", threat.id
@@ -645,7 +668,7 @@ def animal_step(world, animal, near, counts, occupied):
             return
         if paced and not pursuit and mind.fatigue > .62 and animal.energy > .22 and (
                 prey is None or distance(animal, prey) > 3.):
-            if world.ecology == c.SEARCH_ECOLOGY and previous_action in ("PATROL", "RECOVER"):
+            if world.ecology in c.SEARCH_ECOLOGIES and previous_action in ("PATROL", "RECOVER"):
                 animal.destination = previous_destination
             animal.action = "RECOVER"
             return
@@ -671,10 +694,23 @@ def animal_step(world, animal, near, counts, occupied):
         world.spawn(species, *world.nursery(animal), animal)
         counts[species] += 1
         return
+    if animal.digestion is not None and animal.energy < .78 and not pursuit:
+        carcass = nutrition.find_carrion(world, animal)
+        if carcass and (prey is None or distance(animal, prey) > 2.2):
+            cell, x, y = carcass
+            animal.action = "SCAVENGE"
+            world._move(animal, x, y)
+            if math.hypot(animal.x-x, animal.y-y) <= c.FEED_RANGE:
+                nutrition.scavenge(world, animal, cell)
+            return
+        if food and prey and distance(animal, food) <= c.FEED_RANGE and distance(animal, prey) > 2.2:
+            prey = None
     if prey and (food_web or not animal.combat_cooldown):
         availability = prey_availability(counts[prey.species], carrying_capacity(world, prey.species), food_web)
         if prey.id == pursuit or world.life.random() < availability:
             if previous_action not in PURSUIT_ACTIONS or previous_target != prey.id:
+                if animal.digestion and pursuit and pursuit != prey.id:
+                    world.emit("switch_prey", animal, previous=pursuit, target=prey.id, target_species=prey.species)
                 if flows is not None:
                     flows[f"hunt:{species}:start_distance"] += distance(animal, prey)
                     flows[f"hunt:{species}:start_fatigue"] += mind.fatigue if mind else 0.
@@ -747,6 +783,8 @@ def animal_step(world, animal, near, counts, occupied):
     fungal_cover = .51 if hunting else .66
     litter_fungi = shelter_forager and tile.cover > fungal_cover and animal.energy < .60
     can_glean = not food_web or not predator and ("detritus" in spec.diet or effects.detritus)
+    if animal.digestion is not None:
+        can_glean = nutrition.efficiency(animal, nutrition.litter_food(animal)) >= .30
     glean_first = can_glean and diet == "glean" and tile.detritus > .13 and animal.energy < .77
     close_food = (food and (tracking and species == "boar" or shelter_forager or
                             distance(animal, food) < (3.7 if diet == "browse" else 2.8)))
@@ -773,9 +811,9 @@ def animal_step(world, animal, near, counts, occupied):
             yield_energy *= 1.25
         consume_litter(world, animal, tile, yield_energy, preferred_cover)
         animal.action = "ROOT" if rooting else "SCAVENGE" if litter_fungi or effects.detritus or species == "slime" else "GLEAN"
-        if litter_fungi:
+        if litter_fungi and animal.digestion is None:
             world.emit("feed", animal, food="litter fungi")
-        elif world.tick % 4 == animal.id % 4:
+        elif animal.digestion is None and world.tick % 4 == animal.id % 4:
             world.emit("feed", animal, food="litter invertebrates" if rooting else "understory")
         return
     if animal.health < .95 and animal.energy > .39:
@@ -869,6 +907,10 @@ def advance(world):
                     wanted = {c.FOUNDER, *DANGERS[c.FOUNDER], *c.FOUNDER_SPECIES[world.founder_species].spec.diet}
                 elif founder == "amberleaf" and entity.species in ("boar", "beetle"):
                     wanted = wanted | {c.FOUNDER}
+                if entity.digestion is not None:
+                    wanted = wanted | set(c.PATCHES)
+                    if founder == "amberleaf":
+                        wanted.add(c.FOUNDER)
                 relevant[group] = [other for other in neighborhoods[key] if other.species in wanted]
             previous = entity.action
             observe = world.flows is not None and entity.species in PREDATORS
