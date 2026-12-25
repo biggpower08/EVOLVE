@@ -1,5 +1,6 @@
 """Heritable digestion and finite transfers of edible material."""
 
+from dataclasses import dataclass
 from math import hypot
 
 from . import config as c
@@ -10,6 +11,23 @@ MEAT, CARRION, FRUIT, SEEDS, LEAVES, ROOTS, FUNGI, INSECTS, DETRITUS = range(len
 LATENT = .06
 ACTIVATION = .15
 MUTATION_STEP = .045
+FRUIT_CROP = .24
+
+
+@dataclass(frozen=True)
+class Seed:
+    id: int
+    species: str
+    generation: int
+    genes: tuple[float, ...]
+    variant: str
+    variant_origin: str
+    invested: int
+    x: float
+    y: float
+    ready: int
+    expires: int
+    stock: float
 
 
 def allocation(**specialties):
@@ -61,6 +79,25 @@ def tissue(animal, patch):
     return ROOTS if efficiency(animal, ROOTS) > efficiency(animal, LEAVES) else LEAVES
 
 
+def plant_quality(patch, resource):
+    quality = .81+.19*patch.genes[5]
+    return .68*quality if patch.species == "thorn" and resource in (LEAVES, ROOTS) else quality
+
+
+def plant_resource(animal, patch):
+    resource = tissue(animal, patch)
+    if not patch.fruit:
+        return resource
+    harvest = min(.20, patch.fruit)
+    values = {
+        resource: min(.20, patch.energy)*efficiency(animal, resource)*plant_quality(patch, resource)
+        - (.035 if patch.species == "thorn" else 0.),
+        FRUIT: .78*harvest*efficiency(animal, FRUIT)*plant_quality(patch, FRUIT),
+        SEEDS: .60*harvest*efficiency(animal, SEEDS)*plant_quality(patch, SEEDS),
+    }
+    return max(values, key=values.get)
+
+
 def litter_food(animal):
     return max((INSECTS, FUNGI, DETRITUS), key=lambda resource: animal.digestion[resource])
 
@@ -69,8 +106,8 @@ def edible_mass(animal):
     return .29+.64*max(0., animal.energy)
 
 
-def transfer(world, animal, resource, amount, food, target=None, **details):
-    gain = min(max(0., 1.-animal.energy), amount*efficiency(animal, resource))
+def transfer(world, animal, resource, amount, food, target=None, *, quality=1., **details):
+    gain = min(max(0., 1.-animal.energy), amount*min(1., efficiency(animal, resource)*quality))
     animal.energy += gain
     if animal.species in ("wolf", "basilisk", "drake") and resource != MEAT:
         animal.satiety = max(animal.satiety, round(gain*30))
@@ -134,6 +171,44 @@ def decay(world):
         world.tiles[cell].detritus += lost
         if world.flows is not None:
             world.flows["carrion_decomposed"] += lost
+
+
+def compost(world, cell, tile):
+    portion = tile.detritus*(.018+.026*tile.moisture)
+    tile.detritus -= portion
+    world.soil[cell] += portion
+    runoff = max(0., world.soil[cell]-.85)*.20
+    world.soil[cell] -= runoff
+    if world.flows is not None:
+        world.flows["litter_to_soil"] += portion
+        world.flows["soil_runoff"] += runoff
+
+
+def new_fruit(world, plant):
+    allocation = min(FRUIT_CROP-plant.fruit, max(0., plant.energy-.53),
+                     .028*max(0., plant.genes[2]-.65))
+    plant.fruit += allocation
+    plant.energy -= allocation
+    if world.flows is not None:
+        world.flows["fruit_investment"] += allocation
+
+
+def eat_fruit(world, animal, plant, resource):
+    portion = min(.20 if resource == FRUIT else .12, plant.fruit)
+    plant.fruit -= portion
+    reserve = .043+.012*plant.genes[0]
+    viability = min(.9, .66*plant.genes[0]/(1.+.55*efficiency(animal, FRUIT)))
+    if (resource == FRUIT and animal.seed is None and portion >= 2*reserve
+            and world.life.random() < viability):
+        animal.seed = Seed(plant.id, plant.species, plant.generation, tuple(plant.genes), plant.variant,
+                           plant.variant_origin, plant.invested, plant.x, plant.y,
+                           world.tick+4, world.tick+24, reserve)
+        portion -= reserve
+        world.emit("seed_pickup", animal, parent=plant.id, plant=plant.species, material=round(reserve, 6))
+        if world.flows is not None:
+            world.flows["seed_carried"] += reserve
+    transfer(world, animal, resource, portion, plant.species, plant.id, quality=plant_quality(plant, resource))
+    animal.mind.remember("food", plant.x, plant.y, world.tick)
 
 
 def find_carrion(world, animal):

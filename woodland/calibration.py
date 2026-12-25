@@ -139,6 +139,9 @@ def trial(seed, ecology, years, loss_limit=0, checkpoint=None, checkpoint_years=
             if world.carcasses is not None:
                 resource_samples[-1].update(carrion=round(sum(world.carcasses.values()), 5),
                                             digestion=food_web.profiles(world))
+            if world.soil is not None:
+                resource_samples[-1].update(soil_nutrients=round(sum(world.soil), 5),
+                                            fruit=round(sum(entity.fruit or 0. for entity in world.entities.values()), 5))
             for species in c.NATIVES:
                 samples[species].append(counts[species])
                 ranges[species].append(len(concentrations[species]))

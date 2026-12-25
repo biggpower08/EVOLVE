@@ -158,7 +158,7 @@ def renew(world):
         water_delta = -.045 if world.ecology in c.BEHAVIOR_ECOLOGIES and weather.dry else 0.
     produced = 0.
     forage = forage_capacity(world.evolution, world.tick)
-    for tile in world.tiles:
+    for cell, tile in enumerate(world.tiles):
         if tile.water:
             continue
         # Deep woodland holds soil moisture between rainfall events.
@@ -172,6 +172,8 @@ def renew(world):
         increment = .10*(capacity-tile.detritus)
         tile.detritus += increment
         produced += max(0., increment)
+        if world.soil is not None:
+            nutrition.compost(world, cell, tile)
     if world.flows is not None:
         world.flows["canopy_litter"] += produced
     if world.carcasses:
@@ -184,43 +186,101 @@ def plant_step(world, plant, occupied, counts):
     spec = c.species_spec(species, world.founder_species)
     water = tile.moisture
     canopy = tile.cover
+    fertile = world.soil is not None
+    soil_cell = int(plant.y)*world.width+int(plant.x)
+    if fertile:
+        water = min(1., water*(.82+.18*plant.genes[3]))
     if species == "glowcap":
         water *= .74 + .5*canopy
     if species == c.FOUNDER and plant.variant == "water_storage":
         water = min(1., water*1.24)
+    dormant = fertile and water < .23 and plant.energy < .44
     capacity = .51 + .49*min(1., water*1.36)
     growth = .28*plant.energy*(1.-plant.energy/capacity)*plant.genes[5]
     if world.ecology in c.FIELD_ECOLOGIES and species in ("grass", "glowcap"):
         growth *= c.ability_strength(species, world.ecology)
     if species == c.FOUNDER and world.snow_at(plant.x, plant.y):
         growth *= .84 if plant.variant == "insulation" else .64
+    if dormant:
+        growth = min(0., growth)
     if species == "glowcap" and growth > 0:
-        growth = min(growth, .32*tile.detritus)
-        tile.detritus -= .28*growth
+        if fertile:
+            growth = min(growth, .68*tile.detritus)
+            consumed = growth/.68
+            tile.detritus -= consumed
+            world.soil[soil_cell] += consumed-growth
+            if world.flows is not None:
+                world.flows["fungal_litter_uptake"] += consumed
+                world.flows["fungal_mineral_release"] += consumed-growth
+        else:
+            growth = min(growth, .32*tile.detritus)
+            tile.detritus -= .28*growth
+    elif fertile and growth > 0:
+        growth = min(growth, world.soil[soil_cell]/.24)
+        uptake = .24*growth
+        world.soil[soil_cell] -= uptake
+        tile.moisture = max(.02, tile.moisture-.09*growth)
+        if world.flows is not None:
+            world.flows["plant_soil_uptake"] += uptake
     if world.flows is not None and growth > 0:
         world.flows[f"growth_{species}"] += growth
-    plant.energy = min(1., plant.energy + growth - .32*spec.maintenance*plant.genes[1])
+    plant.energy = min(1., plant.energy + growth - (.12 if dormant else .32)*spec.maintenance*plant.genes[1])
     cell = (species, int(plant.x), int(plant.y))
     if plant.energy <= .045 or plant.age >= spec.lifespan:
         occupied.remove(cell)
         counts[species] -= 1
         world.kill(plant, "depletion" if plant.energy <= .045 else "aging")
         return
-    plant.action = "DECOMPOSE" if species == "glowcap" else "GROW"
+    plant.action = "DORMANT" if dormant else "DECOMPOSE" if species == "glowcap" else "GROW"
+    if dormant:
+        return
+    if plant.fruit is not None and plant.age >= spec.maturity:
+        nutrition.new_fruit(world, plant)
     if (plant.age < spec.maturity or plant.energy < .63*spec.reproduction*plant.genes[4]
             or world.life.random() >= .47*density_factor(counts[species], c.CARRYING_CAPACITIES[species],
                                                         world.rules.density_power)):
         return
     wx, wy = world.weather.wind if species == "glowcap" else (0, 0)
-    x, y = cell[1]+wx+world.life.randint(-2, 2), cell[2]+wy+world.life.randint(-2, 2)
+    span = max(1, round(2*plant.genes[0])) if fertile else 2
+    x, y = cell[1]+wx+world.life.randint(-span, span), cell[2]+wy+world.life.randint(-span, span)
     child_cell = (species, x, y)
     if child_cell not in occupied and world.habitat(species, x, y):
-        plant.energy -= .17
+        investment = .17*plant.genes[4] if fertile else .17
+        plant.energy -= investment
         plant.action = "RECRUIT"
         child = world.spawn(species, x+.5, y+.5, plant)
-        child.energy = .40
+        child.energy = investment if fertile else .40
+        if fertile and world.flows is not None:
+            world.flows["local_seed_investment"] += investment
         occupied.add(child_cell)
         counts[species] += 1
+
+
+def disperse_seed(world, animal, occupied, counts):
+    seed = animal.seed
+    if seed is None or seed.ready > world.tick:
+        return
+    x, y = int(animal.x), int(animal.y)
+    cell = (seed.species, x, y)
+    viable = (world.tick < seed.expires and math.hypot(animal.x-seed.x, animal.y-seed.y) >= 3.
+              and cell not in occupied and world.habitat(seed.species, x, y))
+    if not viable and world.tick < seed.expires:
+        return
+    animal.seed = None
+    if viable and world.life.random() < density_factor(counts[seed.species], c.CARRYING_CAPACITIES[seed.species],
+                                                        world.rules.density_power):
+        child = world.spawn(seed.species, x+.5, y+.5, seed)
+        child.energy = seed.stock
+        occupied.add(cell)
+        counts[seed.species] += 1
+        world.emit("seed_dispersal", animal, parent=seed.id, target=child.id, plant=seed.species,
+                   x=child.x, y=child.y, material=round(seed.stock, 6))
+        if world.flows is not None:
+            world.flows["seed_germinated"] += seed.stock
+    else:
+        world.tile(animal.x, animal.y).detritus += seed.stock
+        if world.flows is not None:
+            world.flows["seed_to_litter"] += seed.stock
 
 
 def sense_radius(species, ecology, gene):
@@ -300,7 +360,7 @@ def select_contact(world, animal, near, counts, previous_target=None):
         if key == species:
             density += squared < 10.24
         elif key in patches and squared < reach_sq and other.energy > .13:
-            digestibility = nutrition.efficiency(animal, nutrition.tissue(animal, other)) if animal.digestion else 1.
+            digestibility = nutrition.efficiency(animal, nutrition.plant_resource(animal, other)) if animal.digestion else 1.
             if not digestibility:
                 continue
             score = squared/(.12 + digestibility*other.energy)**2
@@ -917,6 +977,8 @@ def advance(world):
             if observe:
                 x0, y0, energy0 = entity.x, entity.y, entity.energy
             animal_step(world, entity, relevant[group], counts, occupied)
+            if entity.seed and entity.id in world.entities:
+                disperse_seed(world, entity, occupied, counts)
             if observe and entity.id in world.entities:
                 budget = f"budget:{entity.species}:{entity.action}"
                 world.flows[f"{budget}:ticks"] += 1

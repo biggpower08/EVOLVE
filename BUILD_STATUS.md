@@ -351,3 +351,7 @@ The `woodland_search` follow-up guides patrols with local terrain cues and keeps
 ## Pass 4C flexible diet checkpoint
 
 `woodland_diets` adds heritable digestive allocation, context-dependent food choice, prey switching, and finite carcass transfers. All nine natives persisted on the three matched two-year pilot seeds. Conservation, mutation, and replay round-trip tests pass. Search seed 947 subsequently met all-nine prosperity at year 100. Search seed 593 lost basilisks before that horizon. See [diet measurements and commands](CALIBRATION.md#flexible-diet-pilot).
+
+## Pass 4C plant and nutrient cycle checkpoint
+
+`woodland_web` adds finite fruit crops, carried seeds, funded seedling establishment, fungal mineral release and soil uptake. All nine natives persisted on the three two-year pilot seeds. Viable seed pickup occurred in each run. A controlled test verified establishment after the parent died. Integrated long-horizon prosperity and comparative lineage selection remain open. See [the nutrient and reproduction pilot](CALIBRATION.md#plant-and-nutrient-cycle-pilot).

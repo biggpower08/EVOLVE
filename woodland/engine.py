@@ -60,6 +60,8 @@ class Organism:
     invested: int = 0
     mind: field_behavior.Mind | None = None
     digestion: tuple[float, ...] | None = None
+    fruit: float | None = None
+    seed: food_web.Seed | None = None
 
 
 ENTITY_FIELDS = tuple(item.name for item in fields(Organism))
@@ -115,6 +117,8 @@ class World:
                 for y in range(self.height) for x in range(self.width)
             ]
         self.weather = Weather(season=None) if self.ecology in c.BIOME_ECOLOGIES else Weather()
+        self.soil = ([.16+.25*tile.cover if not tile.water else 0. for tile in self.tiles]
+                     if self.ecology == c.WEB_ECOLOGY else None)
         self.natural_weather = self.weather
         self.entities = {}
         self.next_id = 1
@@ -281,6 +285,8 @@ class World:
                 entity.energy = self.rules.juvenile_energy
         if self.carcasses is not None and not c.is_patch(species, self.founder_species):
             entity.digestion = food_web.inherit(self, entity, parent)
+        if self.soil is not None and (species == "thorn" or species == c.FOUNDER and self.founder_species == "amberleaf"):
+            entity.fruit = 0.
         self.entities[entity.id] = entity
         details = {}
         if self.rules:
@@ -320,6 +326,12 @@ class World:
 
     def kill(self, entity, cause, *, carcass_mass=None, **details):
         del self.entities[entity.id]
+        if entity.seed:
+            self.tile(entity.x, entity.y).detritus += entity.seed.stock
+            if self.flows is not None:
+                self.flows["seed_to_litter"] += entity.seed.stock
+        if entity.fruit:
+            self.tile(entity.x, entity.y).detritus += entity.fruit
         if entity.digestion is not None:
             carcass_mass = food_web.edible_mass(entity) if carcass_mass is None else carcass_mass
             food_web.deposit(self, entity, carcass_mass)
@@ -612,12 +624,18 @@ class World:
                             break
 
     def _graze(self, animal, patch):
+        resource = food_web.plant_resource(animal, patch) if animal.digestion is not None else None
+        if resource in (food_web.FRUIT, food_web.SEEDS) and food_web.efficiency(animal, resource) > 0.:
+            food_web.eat_fruit(self, animal, patch, resource)
+            animal.action = "FEED"
+            return
         portion = min(.20, patch.energy * self.rules.graze_fraction) if self.rules else min(.20, patch.energy)
         if self.rules and patch.species == "glowcap":
             portion *= self.rules.fungal_graze
         patch.energy -= portion
         if animal.digestion is not None:
-            food_web.transfer(self, animal, food_web.tissue(animal, patch), portion, patch.species, patch.id)
+            quality = food_web.plant_quality(patch, resource) if self.soil is not None else 1.
+            food_web.transfer(self, animal, resource, portion, patch.species, patch.id, quality=quality)
             animal.action = "FEED"
         else:
             gain = 1.35 if animal.variant == "scavenging" else 1.5
@@ -856,6 +874,11 @@ class World:
             row["genes"] = row["genes"].copy()
             if row["digestion"] is None:
                 del row["digestion"]
+            if row["fruit"] is None:
+                del row["fruit"]
+            seed = row.pop("seed")
+            if seed:
+                row["seed"] = asdict(seed)
             mind = row.pop("mind")
             if mind:
                 row["mind"] = mind.snapshot()
@@ -890,6 +913,8 @@ class World:
             state["founder_species"] = self.founder_species
         if self.carcasses is not None:
             state["carcasses"] = sorted(self.carcasses.items())
+        if self.soil is not None:
+            state["soil"] = self.soil.copy()
         return state
 
     @classmethod
@@ -919,6 +944,7 @@ class World:
         world.override_until = state.get("override_until", 0)
         world.flows = None
         world.carcasses = dict(state.get("carcasses", ())) if world.ecology in c.DIET_ECOLOGIES else None
+        world.soil = list(state["soil"]) if world.ecology == c.WEB_ECOLOGY else None
         world.tiles = [Tile(**tile) for tile in state["tiles"]]
         if c.terrain_size(world.tiles) != (world.width, world.height):
             raise ValueError("Snapshot dimensions do not match its terrain")
@@ -929,6 +955,8 @@ class World:
                 values["mind"] = field_behavior.Mind.restore(row["mind"])
             if "digestion" in row:
                 values["digestion"] = tuple(row["digestion"])
+            if "seed" in row:
+                values["seed"] = food_web.Seed(**{**row["seed"], "genes": tuple(row["seed"]["genes"])})
             world.entities[row["id"]] = Organism(**values)
         world.streams = {label: Random(0) for label in state["random"]}
         for label, value in state["random"].items():
@@ -947,6 +975,8 @@ class World:
             frame["founder_species"] = self.founder_species
         if self.carcasses is not None:
             frame["carrion"] = round(sum(self.carcasses.values()), 3)
+        if self.soil is not None:
+            frame["soil_nutrients"] = round(sum(self.soil), 3)
         if self.ecology in c.BEHAVIOR_ECOLOGIES and self.evolution:
             frame["founder_behavior"] = self.evolution.behavior.copy()
             for row in frame["entities"]:

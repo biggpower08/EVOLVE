@@ -186,8 +186,21 @@ All nine natives persisted through year 2 on seeds 5, 593, and 947 in Diets and 
 
 `animal_diagnostics` reports material and energy by food type. `annual_resources` records carcass stock and mean digestive efficiency by species. These measurements complement the unchanged demographic criteria.
 
+At year 10, all nine natives persisted on seeds 5, 211, 593, and 947. All nine thrived on 5 and 593, and wolf replacement fell short on 211 and 947. The pilot added digestive and carcass processing cost. The measured 10-year CPU samples were 58–60 seconds per seed on this machine, including diagnostic reporting.
+
 ```powershell
 & $py -m woodland calibrate --seeds 5,593,947 --ecologies woodland_diets,woodland_search --years 2 --jobs 3 --out runs/diet-pilot
+& $py -m woodland calibrate --seeds 5,211,593,947 --ecologies woodland_diets --years 10 --jobs 4 --out runs/diet-10
+```
+
+## Plant and nutrient cycle pilot
+
+`woodland_web` adds a finite soil pool and fruit paid for by plant biomass. Seed material is debited from fruit consumed by a carrier. Carried seeds preserve the source parent's genotype and can establish after the parent dies. Direct recruitment and dispersed seeds both carry funded starting biomass. Plants draw root moisture and soil nutrients. Fungi convert litter into body growth and soil nutrients, and compost and runoff change the soil stock. Dry, depleted plants can enter dormancy. See [the behavior rules](BEHAVIOR.md#observing-and-testing).
+
+The two-year Web pilot kept all nine natives present on seeds 5, 593, and 947. Each run invested 53.64–54.96 plant biomass units in fruit and recorded one viable seed pickup. No carried seeds germinated in this short pilot. Fungi released 132.17–139.06 soil units, while plants drew 156.86–173.56. Controlled regression tests verified fruit and seed debits, delayed establishment after a parent's death, and conservation through carcass decay and soil transfers.
+
+```powershell
+& $py -m woodland calibrate --seeds 5,593,947 --ecologies woodland_web --years 2 --jobs 3 --out runs/web-pilot
 ```
 
 ## Pass 3A measurements
