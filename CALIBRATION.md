@@ -197,6 +197,8 @@ At year 10, all nine natives persisted on seeds 5, 211, 593, and 947. All nine t
 
 `woodland_web` adds a finite soil pool and fruit paid for by plant biomass. Seed material is debited from fruit consumed by a carrier. Carried seeds preserve the source parent's genotype and can establish after the parent dies. Direct recruitment and dispersed seeds both carry funded starting biomass. Plants draw root moisture and soil nutrients. Fungi convert litter into body growth and soil nutrients, and compost and runoff change the soil stock. Dry, depleted plants can enter dormancy. See [the behavior rules](BEHAVIOR.md#observing-and-testing).
 
+Sunlight and canopy renewal are external inputs. Animal reserves and edible structural mass follow the existing biological abstraction. The conservation checks apply to individual transfers, including tissue consumption, carcass decay, fungal mineral release, and funded plant offspring.
+
 The two-year Web pilot kept all nine natives present on seeds 5, 593, and 947. Each run invested 53.64–54.96 plant biomass units in fruit and recorded one viable seed pickup. No carried seeds germinated in this short pilot. Fungi released 132.17–139.06 soil units, while plants drew 156.86–173.56. Controlled regression tests verified fruit and seed debits, delayed establishment after a parent's death, and conservation through carcass decay and soil transfers.
 
 ```powershell
@@ -225,6 +227,10 @@ All nine natives persisted on all eight Coevolution seeds and their Search contr
 The eight integrated trials recorded 66 viable deposition attempts, 61 carried-seed expirations, and 3.020 material units germinated into seedlings. All eight recorded establishment from fruit carriers. Wolf scavenging yielded 68.88 energy units across the cohort. On 2243, measured mean wolf carrion efficiency was 0.42731 at year 10, compared with 0.43077 for the founding wolves. The observation establishes variation in a live food web. Strong selection for a new digestive specialty remains unproven over this window.
 
 The ten-year integrated profiles used 66–77 CPU seconds per seed. Matched held-out Search samples used 42–48 CPU seconds. A one-year integrated profiler sample located the largest cost in local contact selection and plant food ranking. The final code computes digestive efficiencies once per scan so candidate foods can reuse them.
+
+Seed 2243 was the only integrated seed eligible to continue. At year 50, all nine natives thrived in both Coevolution and Search. Coevolution had median wolf abundance of 19, replacement of 0.993, and volatility of 0.153. Search had 20, 1.038, and 0.268 respectively. End-of-window boar counts were 37 and 13. The integrated run recorded 40 seed deposition attempts and converted 1.699 material units into dispersed seedlings. This is one validation trajectory that passed the longer gate.
+
+Both arms also met all-nine prosperity at year 100. In the final 50-year window both had median wolf abundance of 19. Wolf replacement was 1.007 in Coevolution and 0.973 in Search. Coevolution recorded 68 cumulative seed deposition attempts and established 2.898 units of seedling biomass. The matched 100-year CPU costs were 613 seconds for Coevolution and 343 for Search. The successful state hashes supplied the original checkpoints for the next continuation.
 
 ### Introduced lineage probes
 
