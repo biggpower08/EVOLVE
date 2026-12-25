@@ -131,6 +131,37 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m woodland calibrate --seeds 593 --ecologies woodland_pursuit --years 100 --jobs 1 --stop-on-loss --out runs/pursuit-screen100
 ```
 
+### Reach-checked drake lunges
+
+`woodland_strike` uses the pursuit rules and checks the drake's current acceleration and strike reach before spending energy on a lunge. It approaches at ordinary movement speed outside that reach. Once in range, the same attack cooldown, armor, defense, and heat rules apply.
+
+Across the matched four-seed, 10-year cohort, drakes ended 1,337 ticks in a lunge with no strike in Pursuit, versus zero in Strike. Drake kills rose from 303 to 351, and starvation deaths fell from 31 to 23. Wolf kills were 417 and 411, and wolf starvation deaths were 45 and 43. Basilisk starvation deaths fell from 53 to 41. The same nine natives survived on all four seeds, and seeds 211, 593, and 947 met the unchanged all-nine prosperity criteria. Wolves on seed 5 fell short with 0.679 births per death.
+
+At the year-50 screen, seed 211 first lost basilisks at tick 786 (year 16.38) and seed 593 first lost wolves at tick 1299 (year 27.06). Seed 947 had all nine thriving at year 50. The same seed first lost basilisks at tick 2511 (year 52.31) on the year-100 continuation. Global prey abundance remained healthy into the two earlier losses. For example, seed 211 had 48 slime and 45 beetles at its last annual sample. Seed 593 had 51 slime and 36 boar. These totals cannot establish that an individual predator had reachable prey.
+
+A local routing probe tested a bounded two-leg land detour around shore obstacles and resumed interrupted patrol headings. Hunters used detours on 24 decision ticks across four 10-year runs. Two seeds had all nine thriving, compared with three in Strike. The probe was removed. Large-scale habitat connectivity and local competition remain open questions.
+
+```powershell
+& $py -m woodland calibrate --seeds 5,211,593,947 --ecologies woodland_strike --years 10 --jobs 4 --out runs/strike-matched
+& $py -m woodland calibrate --seeds 211,593,947 --ecologies woodland_strike --years 50 --jobs 3 --stop-on-loss --out runs/strike-screen50
+& $py -m woodland calibrate --seeds 947 --ecologies woodland_strike --years 100 --jobs 1 --stop-on-loss --out runs/strike-screen100
+```
+
+### Basilisk ambush follow-up
+
+Tracing the seed 947 collapse from the year-50 Strike checkpoint found reachable prey on 153 of 188 hungry basilisk scans. Existing visibility and prey-selection rules returned a target on 68 of those scans. The last three basilisks spent 27 turns waiting in ambush and landed one strike. They died by aging or starvation. The old rule could restart the stationary wait after each out-of-range lunge.
+
+`woodland_ambush` lets a concealed basilisk wait briefly for approaching prey, then approach a moving target instead of restarting the wait. Both it and the drake use current lunge reach. In a controlled four-year fork from the exact year-50 checkpoint, the original Strike arm had no basilisks by year 54. The changed arm finished with seven, logged 23 attacks and 10 meals, and recorded one starvation death. This is a matched collapse replay, separate from the fresh-seed trials.
+
+Fresh Ambush runs kept all nine natives through year 10 on all four development seeds. All nine thrived on seeds 5 and 593. Direwolf replacement remained below target on 211 and 947. A one-year `cProfile` sample on seed 947 measured 2.95 seconds in Ambush and 3.53 in Behavior. Local contact selection dominated animal processing in both. This is a profiled one-seed sample with different population trajectories.
+
+Neither of the qualifying Ambush seeds reached year 50. Seed 5 lost drakes at tick 1691 (year 35.23), and seed 593 lost wolves at tick 762 (year 15.88). The measured rescue of the three basilisks in the checkpoint fork did not generalize to whole-ecosystem stability.
+
+```powershell
+& $py -m woodland calibrate --seeds 5,211,593,947 --ecologies woodland_ambush --years 10 --jobs 4 --out runs/ambush-matched
+& $py -m woodland calibrate --seeds 5,593 --ecologies woodland_ambush --years 50 --jobs 2 --stop-on-loss --out runs/ambush-screen50
+```
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |

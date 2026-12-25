@@ -341,3 +341,7 @@ The follow-up adds exact reproductive blocker combinations and sleep counters to
 ## Pass 4C predator checkpoint
 
 The opt-in `woodland_pursuit` preset adds candidate meal scoring, sustainable movement, short-range interception, and fatigue proportional to the traveled distance. Headless predator budgets showed 417 wolf kills and 45 wolf starvation deaths across four year-10 seeds, compared with 243 kills and 78 starvation deaths in Behavior. Seed 593 passed the year-50 prosperity gate and lost wolves before year 100. Seed 947 lost drakes before year 50. The desktop and original control rules retain their existing behavior. See [the matched pursuit results](CALIBRATION.md#pass-4c-predator-energy-and-pursuit).
+
+The `woodland_strike` follow-up limits drake lunges to current strike reach. All nine thrived on three of four year-10 seeds. Seed 947 reached year 50 with all nine thriving, then lost basilisks in year 52.31. The long-horizon stability gate remains open. Flexible diets, plant reproduction, nutrient cycling, and coevolution are still pending under the staged validation order.
+
+The `woodland_ambush` follow-up changed when a concealed basilisk waits, approaches, or lunges. A four-year fork from the exact Strike year-50 checkpoint on seed 947 finished with seven basilisks, while the original arm lost all three. Fresh year-50 screens still lost a predator before year 50 on both qualifying seeds. The fork verifies the local behavior change and leaves the native ecosystem gate open.

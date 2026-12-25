@@ -150,6 +150,44 @@ def test_paced_exertion_tracks_distance_actually_traveled():
     assert stopped < .35 < wolf.mind.fatigue
 
 
+def test_drake_lunges_only_when_it_can_reach_a_strike_this_tick():
+    world = World(5, c.STRIKE_ECOLOGY)
+    world.tick = 3
+    x, y = ground(world)
+    drake = world.spawn("drake", x, y)
+    boar = world.spawn("boar", x+4., y)
+    drake.energy = .65
+    world.life.random = lambda: 0.
+    counts = Counter({"drake": 1, "boar": 28})
+    animal_step(world, drake, (boar,), counts, set())
+    assert drake.action == "APPROACH" and drake.target == boar.id
+    assert drake.energy > .63
+    boar.x = drake.x + 1.65
+    world.tick += 1
+    animal_step(world, drake, (boar,), counts, set())
+    assert drake.action == "ATTACK"
+    assert boar.health < 1. and drake.energy < .63
+
+
+def test_basilisk_waits_once_then_closes_before_lunging():
+    world = World(5, c.AMBUSH_ECOLOGY)
+    world.tick = 3
+    x, y = ground(world)
+    basilisk = world.spawn("basilisk", x, y)
+    prey = world.spawn("slime", x+2.6, y)
+    prey.mind.motion = (-.4, 0., 2)
+    basilisk.energy = .65
+    world.tile(x, y).cover = .8
+    world.life.random = lambda: 0.
+    counts = Counter({"basilisk": 1, "slime": 30})
+    animal_step(world, basilisk, (prey,), counts, set())
+    assert basilisk.action == "AMBUSH" and basilisk.x == x
+    world.tick += 1
+    animal_step(world, basilisk, (prey,), counts, set())
+    assert basilisk.action == "APPROACH" and basilisk.x > x
+    assert basilisk.energy > .63 and basilisk.target == prey.id
+
+
 def test_thirsty_animal_searches_locally_when_shore_is_out_of_reach():
     world = World(5, c.BEHAVIOR_ECOLOGY)
     x, y = next((x+.5, y+.5) for x, y in world.land

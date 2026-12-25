@@ -194,3 +194,5 @@ The current research question is whether an introduced lineage can become self-s
 5. Validate on development and untouched native-only seeds. Progress through 10, 50, 100, and 500 years as the existing prosperity gates allow. Prepare resumable 2,000-year trials from qualified evidence.
 
 The desktop uses a single entry point and session-only spectator controls. Experimental policies and reports stay outside the desktop workflow. This pass uses offline simulation and excludes competitive tournaments. Track implementation and open gates in [BUILD_STATUS.md](BUILD_STATUS.md) and measured outcomes in [CALIBRATION.md](CALIBRATION.md).
+
+The predator checkpoint documents a remaining behavioral stability gate. Establish a stable behavioral control before layering new digestive traits and plant resource transfers. For long runs, the existing `calibrate --checkpoint-years` and `--resume` options preserve the exact world, seed order, ecology identity, and measurement history.

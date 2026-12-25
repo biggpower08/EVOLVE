@@ -379,6 +379,13 @@ def patrol(world, animal, previous_destination):
 
 
 PURSUIT_ACTIONS = ("HUNT", "STALK", "ATTACK", "AMBUSH", "LUNGE", "INTERCEPT", "APPROACH", "TRACK")
+DRAKE_STRIKE_RANGE = 1.16
+
+
+def lunge_reaches(world, animal, prey, gap, strike_range):
+    _, _, stride = field_behavior.steer(animal, world.tick, prey.x-animal.x, prey.y-animal.y,
+                                         world.movement_speed(animal))
+    return gap <= stride + strike_range
 
 
 def consume_litter(world, animal, tile, yield_energy, preferred_cover):
@@ -606,7 +613,7 @@ def animal_step(world, animal, near, counts, occupied):
             animal.action, animal.target = "TRACK", pursuit
             world._move(animal, *trail[:2])
             return
-        striking_range = 1.16 if species == "drake" else c.FEED_RANGE
+        striking_range = DRAKE_STRIKE_RANGE if species == "drake" else c.FEED_RANGE
         gap = distance(animal, prey) if paced and prey is not None else math.inf
         can_strike = gap <= striking_range and not animal.combat_cooldown
         expired = pursuit and (prey is None or mind.commitment <= world.tick or mind.fatigue > .93 and not can_strike)
@@ -663,6 +670,19 @@ def animal_step(world, animal, near, counts, occupied):
                 animal.action = "APPROACH"
             elif mind and species == "wolf" and not paced and not pursuit and gap > 3.:
                 animal.action = "APPROACH"
+            elif world.ecology == c.AMBUSH_ECOLOGY and species == "basilisk" and tile.cover > .66:
+                if gap > c.FEED_RANGE and not animal.combat_cooldown:
+                    animal.action = "LUNGE"
+                    if animal.energy > .12 and lunge_reaches(world, animal, prey, gap, c.FEED_RANGE):
+                        animal.energy -= .009
+                    else:
+                        motion = prey.mind.motion if prey.mind else None
+                        approaching = motion and motion[2] >= world.tick-1 and (
+                            motion[0]*(prey.x-animal.x) + motion[1]*(prey.y-animal.y) < 0.)
+                        if not pursuit and gap <= 3. and approaching:
+                            animal.action = "AMBUSH"
+                            return
+                        animal.action = "APPROACH"
             elif hunting and species == "basilisk" and tile.cover > .66 and 2.2 < gap < 4.8:
                 if previous_action != "AMBUSH":
                     animal.action = "AMBUSH"
@@ -671,9 +691,18 @@ def animal_step(world, animal, near, counts, occupied):
                 animal.energy -= .009
             elif hunting and species == "drake":
                 animal.action = "STALK"
-                if 1.16 < gap < 4.8 and not animal.combat_cooldown and animal.energy > .22:
-                    animal.action = "LUNGE"
-                    animal.energy -= .014
+                if DRAKE_STRIKE_RANGE < gap:
+                    if world.ecology in c.STRIKE_ECOLOGIES:
+                        animal.action = "APPROACH"
+                        if not animal.combat_cooldown and animal.energy > .22:
+                            animal.action = "LUNGE"
+                            if lunge_reaches(world, animal, prey, gap, DRAKE_STRIKE_RANGE):
+                                animal.energy -= .014
+                            else:
+                                animal.action = "APPROACH"
+                    elif gap < 4.8 and not animal.combat_cooldown and animal.energy > .22:
+                        animal.action = "LUNGE"
+                        animal.energy -= .014
             x, y = prey.x, prey.y
             if hunting and species == "wolf" and prey.action in ("BOLT", "FLEE") and prey.destination:
                 tx, ty = prey.destination
@@ -686,7 +715,8 @@ def animal_step(world, animal, near, counts, occupied):
                     animal.energy -= .006
                     x, y = tx, ty
             world._move(animal, x, y)
-            if not animal.combat_cooldown and distance(animal, prey) <= (1.16 if species == "drake" else c.FEED_RANGE):
+            if not animal.combat_cooldown and distance(animal, prey) <= (
+                    DRAKE_STRIKE_RANGE if species == "drake" else c.FEED_RANGE):
                 world._hit(animal, prey, [other for other in near if other.id in world.entities])
                 if prey.id not in world.entities:
                     counts[prey.species] -= 1
