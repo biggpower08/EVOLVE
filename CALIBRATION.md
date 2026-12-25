@@ -162,6 +162,20 @@ Neither of the qualifying Ambush seeds reached year 50. Seed 5 lost drakes at ti
 & $py -m woodland calibrate --seeds 5,593 --ecologies woodland_ambush --years 50 --jobs 2 --stop-on-loss --out runs/ambush-screen50
 ```
 
+### Habitat-aware predator searches
+
+During the first year of the seed 593 wolf collapse after year 24, 606 hungry scans yielded no reachable prey. The map's dry land was connected, including the river crossings. Scarcity therefore depended on where the wolves searched and the routes open from their positions. `woodland_search` lets predators compare ordinary walkable patrol directions using locally visible moisture and cover, with a preference for continuing forward. A recovery break can preserve a patrol destination. The rule receives no prey census or hidden path to food.
+
+A regression test invalidated the first Search probe. An animal resuming patrol could move while keeping the recovery action and its physiological discount. Those probe results are excluded. The tested rule changes the action back to patrol before moving and uses the same sustainable effort as an ordinary hunting approach. The corrected preset kept all nine natives present through year 10 on all four seeds. All nine thrived on 593 and 947. Wolves fell short of the replacement threshold on 5 and 211. Food discovery still depends on animal movement and available prey.
+
+Both qualifying seeds, 593 and 947, reached year 50 with all nine natives thriving. This is the behavioral control for the food-web experiments. It establishes prosperity on the two qualifying trajectories and leaves seeds 5 and 211 unqualified for extension.
+
+```powershell
+& $py -m woodland calibrate --seeds 5,211,593,947 --ecologies woodland_search --years 10 --jobs 4 --out runs/search-matched
+& $py -m woodland calibrate --seeds 593,947 --ecologies woodland_search --years 50 --jobs 2 --stop-on-loss --out runs/search-screen50
+& $py -m woodland calibrate --seeds 593,947 --ecologies woodland_search --years 100 --jobs 2 --stop-on-loss --resume --out runs/search-screen50
+```
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |

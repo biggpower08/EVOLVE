@@ -357,10 +357,12 @@ def select_contact(world, animal, near, counts, previous_target=None):
 
 
 def patrol(world, animal, previous_destination):
-    if previous_destination and animal.action == "PATROL":
+    guided = world.ecology == c.SEARCH_ECOLOGY and animal.species in PREDATORS
+    if previous_destination and (animal.action == "PATROL" or guided and animal.action == "RECOVER"):
         x, y = previous_destination
         dx, dy = x-animal.x, y-animal.y
         if math.hypot(dx, dy) > world.movement_speed(animal) and world.land_route(animal.x, animal.y, x, y):
+            animal.action = "PATROL"
             world._move(animal, x, y)
             return
         bearing = math.atan2(dy, dx) + world.life.uniform(-.55, .55)
@@ -368,14 +370,28 @@ def patrol(world, animal, previous_destination):
         bearing = world.life.uniform(-math.pi, math.pi)
     animal.action = "PATROL"
     # Carry a heading across multiple ticks. Change course before reaching water or the map edge.
-    for turn in (0, .8, -.8, 1.6, -1.6, math.pi):
-        dx, dy = math.cos(bearing+turn), math.sin(bearing+turn)
-        for stride in (14, 7):
-            x, y = animal.x+stride*dx, animal.y+stride*dy
-            if world.land_route(animal.x, animal.y, x, y):
-                world._move(animal, x, y)
-                return
-    animal.action = "REST"
+    def routes():
+        for turn in (0, .8, -.8, 1.6, -1.6, math.pi):
+            dx, dy = math.cos(bearing+turn), math.sin(bearing+turn)
+            for stride in (14, 7):
+                x, y = animal.x+stride*dx, animal.y+stride*dy
+                if world.land_route(animal.x, animal.y, x, y):
+                    yield x, y, turn
+
+    candidates = routes()
+    if guided:
+        preferred = field_behavior.PROFILE[animal.species][1]
+        def quality(route):
+            x, y, turn = route
+            tile = world.tile(x, y)
+            return tile.moisture - .5*abs(tile.cover-preferred) + .18*math.cos(turn)
+        destination = max(candidates, key=quality, default=None)
+    else:
+        destination = next(candidates, None)
+    if destination:
+        world._move(animal, *destination[:2])
+    else:
+        animal.action = "REST"
 
 
 PURSUIT_ACTIONS = ("HUNT", "STALK", "ATTACK", "AMBUSH", "LUNGE", "INTERCEPT", "APPROACH", "TRACK")
@@ -448,7 +464,9 @@ def animal_step(world, animal, near, counts, occupied):
     if mind:
         phase, _ = field_behavior.daylight(world.tick)
         upkeep *= field_behavior.physiology(animal, weather, world.snow_at(animal.x, animal.y),
-                                           world.tick if paced else None)
+                                           world.tick if paced else None,
+                                           sustained_walk=paced and world.ecology == c.SEARCH_ECOLOGY
+                                           and animal.action == "PATROL")
         if world.flows is not None:
             world.flows["behavior_upkeep"] += upkeep
             world.flows["fatigue_sum"] += mind.fatigue
@@ -627,6 +645,8 @@ def animal_step(world, animal, near, counts, occupied):
             return
         if paced and not pursuit and mind.fatigue > .62 and animal.energy > .22 and (
                 prey is None or distance(animal, prey) > 3.):
+            if world.ecology == c.SEARCH_ECOLOGY and previous_action in ("PATROL", "RECOVER"):
+                animal.destination = previous_destination
             animal.action = "RECOVER"
             return
         if not pursuit and field_behavior.choose_rest(world, animal, tile, phase, behavior, previous_action):
@@ -670,7 +690,7 @@ def animal_step(world, animal, near, counts, occupied):
                 animal.action = "APPROACH"
             elif mind and species == "wolf" and not paced and not pursuit and gap > 3.:
                 animal.action = "APPROACH"
-            elif world.ecology == c.AMBUSH_ECOLOGY and species == "basilisk" and tile.cover > .66:
+            elif world.ecology in c.AMBUSH_ECOLOGIES and species == "basilisk" and tile.cover > .66:
                 if gap > c.FEED_RANGE and not animal.combat_cooldown:
                     animal.action = "LUNGE"
                     if animal.energy > .12 and lunge_reaches(world, animal, prey, gap, c.FEED_RANGE):

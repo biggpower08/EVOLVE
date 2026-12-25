@@ -3,7 +3,7 @@ import json
 
 from woodland import behavior, config as c, evolution
 from woodland.calibration import animal_diagnostics
-from woodland.ecology import animal_step, select_contact
+from woodland.ecology import animal_step, patrol, select_contact
 from woodland.engine import World, digest
 from woodland.policy import apply, decision, options, validate
 from woodland.runs import Recorder, verify_recording
@@ -186,6 +186,25 @@ def test_basilisk_waits_once_then_closes_before_lunging():
     animal_step(world, basilisk, (prey,), counts, set())
     assert basilisk.action == "APPROACH" and basilisk.x > x
     assert basilisk.energy > .63 and basilisk.target == prey.id
+
+
+def test_habitat_search_chooses_a_reachable_patch_and_resumes_after_recovery():
+    world = World(5, c.SEARCH_ECOLOGY)
+    x, y = 60.5, 40.5
+    for ty in range(25, 56):
+        for tx in range(45, 76):
+            tile = world.tile(tx, ty)
+            tile.water, tile.moisture, tile.cover = False, .22, .63
+    world.tile(70, 50).moisture = .85
+    wolf = world.spawn("wolf", x, y)
+    world.life.uniform = lambda *_: 0.
+    patrol(world, wolf, None)
+    chosen = wolf.destination
+    assert world.tile(*chosen).moisture == .85
+    assert world.land_route(x, y, *chosen)
+    wolf.action = "RECOVER"
+    patrol(world, wolf, chosen)
+    assert wolf.destination == chosen and wolf.action == "PATROL"
 
 
 def test_thirsty_animal_searches_locally_when_shore_is_out_of_reach():

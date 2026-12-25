@@ -111,7 +111,7 @@ def perception(species, fatigue, asleep, light, adverse=False, adapted=False):
     return modifier*(.80 if adverse else 1.)*(1.-(.12 if species == "wolf" else .20)*fatigue)
 
 
-def physiology(animal, weather, cold, tick=None):
+def physiology(animal, weather, cold, tick=None, *, sustained_walk=False):
     mind = animal.mind
     action = animal.action
     if action == "SLEEP":
@@ -123,7 +123,7 @@ def physiology(animal, weather, cold, tick=None):
     if action in ("REST", "HIDE", "BURROW", "AMBUSH", "WAKE"):
         mind.fatigue = max(0., mind.fatigue-.085)
         return 1.
-    effort = EFFORT.get(action, WALK_EFFORT)
+    effort = WALK_EFFORT if sustained_walk else EFFORT.get(action, WALK_EFFORT)
     if tick is not None and action in HUNT_LOCOMOTION:
         motion = mind.motion
         stride = hypot(*motion[:2]) if motion and motion[2] == tick-1 else 0.
