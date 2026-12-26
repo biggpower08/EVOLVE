@@ -234,7 +234,42 @@ Both arms also met all-nine prosperity at year 100. In the final 50-year window 
 
 Both arms resumed from their exact year-100 checkpoints on seed 2243. Coevolution reached year 500 with all nine natives thriving and 1.007 wolf births per death over years 451–500. Search stopped at its first native loss, armored beetles at tick 9727 (year 202.65). It has no year-500 prosperity score. The cumulative CPU costs were 2,053 and 619 seconds, respectively. This is one qualifying held-out trajectory out of eight integrated seeds screened at year 10. The archived result and resumable checkpoints are in `runs/pass4c-final-2243-500`. No 2,000-year Coevolution trial was run.
 
-### Introduced lineage probes
+## Pass 4D direwolf meal acquisition
+
+One-year headless continuations began from the exact Pass 4C year-10 states. Each scan refers to a contact check by a mature wolf that was hungry and had no active satiety. Visibility uses the original habitat and light checks. Reachability requires a land route. A hunt can start before the observation window or end after it, and it can contain multiple strikes.
+
+| Seed | Hungry adult scans | With visible prey | With reachable prey | Pursuit starts | Strikes | Fresh-meat feeds | Carrion feeds | Adult starvation deaths |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 | 214 | 214 | 190 | 23 | 7 | 2 | 3 | 1 |
+| 211 | 207 | 207 | 207 | 27 | 6 | 2 | 7 | 1 |
+| 593 | 155 | 99 | 86 | 13 | 14 | 7 | 9 | 0 |
+| 947 | 222 | 30 | 30 | 4 | 4 | 2 | 8 | 2 |
+| 2243 | 337 | 213 | 213 | 22 | 12 | 5 | 11 | 2 |
+
+On 5 and 211, wolves usually found reachable prey. Seven hunts explicitly ended at the deadline, including five with no strike during that pursuit. On 947, every visible contact was reachable, but only 14% of hungry adult scans saw prey. That seed's wolves revisited tiles on 45 of 181 adult patrol ticks versus 14 of 126 on 2243, including steps that remained within a tile. The all-age energy ledger on 947 recorded 4.183 units of upkeep plus 0.220 for strikes, against 1.986 from kills and 0.019 from sharing. Carrion and other intake are separate from those kill credits.
+
+`woodland_stabilization` gives a wolf starting a distant pursuit a one-time allowance for the walk into sprint range, capped at its ordinary chase duration. Close pursuits retain the original timer, and the existing fatigue and lost-contact exits still apply. A hungry wolf patrolling without a usable route can reuse its recent movement heading and prefers longer walkable legs. The preset inherits the same food web, founders, upkeep, reproduction and food stocks. The new `hunt:adult_*_scans` entries under `animal_diagnostics` expose the discovery and reachability stages on instrumented calibration runs.
+
+### Matched ten-year screen
+
+All eight seeds ended with all nine natives alive under both presets. Full ten-year prosperity is reported separately. Wolf replacement is births per death over the observation window.
+
+| Seed | 4C thriving | 4D thriving | 4C wolf replacement | 4D wolf replacement | 4C adult wolf starvation | 4D adult wolf starvation |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 | 8 | 9 | 0.667 | 1.172 | 14 | 12 |
+| 211 | 8 | 8 | 0.700 | 0.690 | 13 | 13 |
+| 593 | 8 | 9 | 0.840 | 1.143 | 9 | 5 |
+| 947 | 8 | 9 | 0.875 | 1.083 | 8 | 10 |
+| 2203 | 8 | 9 | 1.083 | 1.045 | 13 | 15 |
+| 2243 | 9 | 9 | 1.125 | 1.160 | 11 | 7 |
+| 2293 | 8 | 9 | 0.714 | 0.929 | 15 | 9 |
+| 2333 | 8 | 8 | 0.893 | 0.862 | 13 | 16 |
+
+The chase-only pilot qualified on 5 and 593. It reduced development deadline abandonments from 193 to 53 and adult starvation deaths from 44 to 33. Adding the patrol change qualified 947 as well, with 54 deadline abandonments and 40 starvation deaths. Development kill meals rose from 303 in 4C to 360 in the combined preset, while exhaustion abandonments rose from 49 to 109. On the four held-out seeds, kill meals rose from 306 to 344, deadline abandonments fell from 262 to 39, and adult starvation fell from 52 to 47. Seed 211 performed worse than in the chase-only pilot, and 2333 still missed prosperity. The aggregate gains warrant a longer screen while the preset remains opt-in.
+
+The control archive is `runs/pass4c-integrated-final-10`. The chase-only development pilot, combined development cohort, and held-out cohort are in `runs/pass4d-deadline-10`, `runs/pass4d-search-10`, and `runs/pass4d-validation-10`. Reproduce the final cohorts with `python -m woodland calibrate --ecologies woodland_stabilization --seeds 5,211,593,947,2203,2243,2293,2333 --years 10 --jobs 4 --out runs/pass4d-repeat`.
+
+## Pass 4C introduced lineage probes
 
 The seed 593 Sporecap probe started with 14 founders. Both the saprotrophy arm and its passive introduction finished the two-year introduction window with 102. The directed lineage recorded 56 newborn acquisitions of saprotrophy. Native slimes obtained 3.038 energy from introduced fungus in the directed arm and 2.247 in the passive arm. All nine natives remained present in both arms and the native-only reference. The result measures a functional food link. Long-term integration and the cumulative native effect require a qualified longer trial.
 

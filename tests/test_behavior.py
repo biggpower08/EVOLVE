@@ -3,7 +3,7 @@ import json
 
 from woodland import behavior, config as c, evolution
 from woodland.calibration import animal_diagnostics
-from woodland.ecology import animal_step, patrol, select_contact
+from woodland.ecology import animal_step, patrol, pursuit_deadline, select_contact
 from woodland.engine import World, digest
 from woodland.policy import apply, decision, options, validate
 from woodland.runs import Recorder, verify_recording
@@ -13,6 +13,45 @@ def ground(world):
     return next((x+.5, y+.5) for x, y in world.land
                 if world.tile(x, y).moisture > .37
                 and world.land_route(x+.5, y+.5, x+5.5, y+.5))
+
+
+def test_distant_wolf_approach_gets_one_bounded_travel_allowance():
+    world = World(5, c.STABILIZATION_ECOLOGY)
+    world.tick = 4
+    x, y = ground(world)
+    wolf, prey = world.spawn("wolf", x, y), world.spawn("slime", x+5., y)
+    wolf.energy = .55
+    world.life.random = lambda: 0.
+    counts = Counter({"wolf": 1, "slime": 35})
+    close = world.spawn("slime", x+1., y)
+    assert pursuit_deadline(world, wolf, close) == world.tick+13
+    assert world.tick+13 < pursuit_deadline(world, wolf, prey) <= world.tick+26
+
+    animal_step(world, wolf, (prey,), counts, set())
+    assert wolf.action == "APPROACH" and wolf.target == prey.id
+    deadline = wolf.mind.commitment
+    world.tick += 1
+    animal_step(world, wolf, (prey,), counts, set())
+    assert wolf.target == prey.id and wolf.mind.commitment == deadline
+    world.tick = deadline
+    animal_step(world, wolf, (prey,), counts, set())
+    assert wolf.action == "ABANDON"
+
+
+def test_hungry_wolf_patrol_continues_recent_motion_on_walkable_ground():
+    world = World(5, c.STABILIZATION_ECOLOGY)
+    world.tick = 8
+    wolf = world.spawn("wolf", 40.5, 40.5)
+    wolf.energy = .45
+    wolf.action = "RECOVER"
+    wolf.mind.motion = (1., 0., world.tick-1)
+    world.life.uniform = lambda low, high: (low+high)/2
+    world.land_route = lambda x, y, tx, ty: ty == y and 0 < tx-x <= 7
+    destination = wolf.x+7, wolf.y
+
+    patrol(world, wolf, None)
+
+    assert wolf.action == "PATROL" and wolf.destination == destination
 
 
 def test_sleep_recovers_fatigue_and_threat_interrupts_it():

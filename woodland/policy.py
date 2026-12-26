@@ -54,7 +54,7 @@ def options(world):
         return evo.options(world.evolution, bool(founders),
                            world.ecology in c.BEHAVIOR_ECOLOGIES and not c.is_patch(c.FOUNDER, world.founder_species),
                            web_lineage=(world.founder_species or c.FOUNDER)
-                           if world.ecology == c.COEVOLUTION_ECOLOGY else None)
+                           if world.ecology in c.COEVOLUTION_ECOLOGIES else None)
     eligible = sum(not entity.variant for entity in founders)
     return {
         key: {"label": trait.label,
@@ -79,7 +79,7 @@ def introduction_observation(world):
     census = world.census()
     choices = {}
     for key, profile in c.FOUNDER_SPECIES.items():
-        if key == "sporecap" and world.ecology != c.COEVOLUTION_ECOLOGY:
+        if key == "sporecap" and world.ecology not in c.COEVOLUTION_ECOLOGIES:
             continue
         resources = {food: census["biomass"][food] for food in profile.spec.diet if food in c.PATCHES}
         moisture = [tile.moisture for tile in world.tiles if not tile.water and .34 <= tile.cover < .46] if (

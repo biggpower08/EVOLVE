@@ -11,6 +11,7 @@ from .evolution import forage_capacity
 
 CELL_SIZE = 5
 FOOD_WEB_HUNT_REACH = 16
+WOLF_APPROACH_RANGE = 4.2
 RENEWAL_SPAN = 4
 HABITAT_FOOD = {
     "slime": (.15, .55), "boar": (.14, .34), "beetle": (.15, .46),
@@ -194,7 +195,7 @@ def plant_step(world, plant, occupied, counts):
     if fungal:
         water *= .74 + .5*canopy
     if species == c.FOUNDER and (plant.variant == "water_storage" or
-                                 world.ecology == c.COEVOLUTION_ECOLOGY and world.has_investment(plant, "water_storage")):
+                                 world.ecology in c.COEVOLUTION_ECOLOGIES and world.has_investment(plant, "water_storage")):
         water = min(1., water*1.24)
     dormant = fertile and water < .23 and plant.energy < .44
     capacity = .51 + .49*min(1., water*1.36)
@@ -205,7 +206,7 @@ def plant_step(world, plant, occupied, counts):
         growth *= c.ability_strength(species, world.ecology)
     if species == c.FOUNDER and world.snow_at(plant.x, plant.y):
         insulated = (plant.variant == "insulation" or
-                     world.ecology == c.COEVOLUTION_ECOLOGY and world.has_investment(plant, "insulation"))
+                     world.ecology in c.COEVOLUTION_ECOLOGIES and world.has_investment(plant, "insulation"))
         growth *= .84 if insulated else .64
     if dormant:
         growth = min(0., growth)
@@ -231,7 +232,7 @@ def plant_step(world, plant, occupied, counts):
     if world.flows is not None and growth > 0:
         world.flows[f"growth_{species}"] += growth
     upkeep = (.12 if dormant else .32)*spec.maintenance*plant.genes[1]
-    if world.ecology == c.COEVOLUTION_ECOLOGY and not dormant:
+    if world.ecology in c.COEVOLUTION_ECOLOGIES and not dormant:
         defense = .003*plant.genes[5] if species == "thorn" else .06*nutrition.fungal_defense(plant) if fungal else 0.
         upkeep += defense
         if world.flows is not None and defense:
@@ -297,7 +298,7 @@ def disperse_seed(world, animal, occupied, counts):
 
 
 def seed_establishment(world, seed, x, y, occupied, counts):
-    if world.ecology == c.COEVOLUTION_ECOLOGY:
+    if world.ecology in c.COEVOLUTION_ECOLOGIES:
         neighbors = sum((seed.species, x+dx, y+dy) in occupied
                         for dy in range(-2, 3) for dx in range(-2, 3))
         return density_factor(neighbors, 4., 3)
@@ -362,6 +363,8 @@ def select_contact(world, animal, near, counts, previous_target=None):
     seeking_prey = (not animal.satiety and animal.energy < world.rules.hunt_threshold
                     and (digestion is None or digestion[nutrition.MEAT] > 0.))
     hunting_metrics = world.flows if seeking_prey and species in PREDATORS else None
+    wolf_scan = hunting_metrics is not None and species == "wolf" and animal.age >= world.maturity(species)
+    visible_prey = False
     food = target = danger = None
     best_food = best_target = best_danger = math.inf
     risk = world.behavior(animal).get("risk")
@@ -414,6 +417,8 @@ def select_contact(world, animal, near, counts, previous_target=None):
             if other.mind and other.action == "SLEEP":
                 visibility *= 1.18
             if squared < (reach*visibility)**2:
+                if wolf_scan:
+                    visible_prey = True
                 if key not in prey_odds:
                     prey_odds[key] = prey_availability(counts[key], carrying_capacity(world, key), food_web)
                 availability = prey_odds[key]
@@ -445,11 +450,17 @@ def select_contact(world, animal, near, counts, previous_target=None):
             alert = 3.2*animal.genes[2] if pursuing else danger_range
             if squared < alert**2 and squared < best_danger:
                 best_danger, danger = squared, other
+    if wolf_scan:
+        hunting_metrics["hunt:wolf:adult_hungry_scans"] += 1
+        hunting_metrics["hunt:wolf:adult_visible_scans"] += visible_prey
+        hunting_metrics["hunt:wolf:adult_reachable_scans"] += target is not None
     return food, target, danger, density
 
 
 def patrol(world, animal, previous_destination):
     guided = world.ecology in c.SEARCH_ECOLOGIES and animal.species in PREDATORS
+    searching = (world.ecology == c.STABILIZATION_ECOLOGY and animal.species == "wolf"
+                 and animal.energy < .52)
     if previous_destination and (animal.action == "PATROL" or guided and animal.action == "RECOVER"):
         x, y = previous_destination
         dx, dy = x-animal.x, y-animal.y
@@ -457,6 +468,9 @@ def patrol(world, animal, previous_destination):
             animal.action = "PATROL"
             world._move(animal, x, y)
             return
+        bearing = math.atan2(dy, dx) + world.life.uniform(-.55, .55)
+    elif searching and animal.mind.motion and world.tick-animal.mind.motion[2] <= c.BEHAVIOR_DAY_TICKS:
+        dx, dy, _ = animal.mind.motion
         bearing = math.atan2(dy, dx) + world.life.uniform(-.55, .55)
     else:
         bearing = world.life.uniform(-math.pi, math.pi)
@@ -476,7 +490,10 @@ def patrol(world, animal, previous_destination):
         def quality(route):
             x, y, turn = route
             tile = world.tile(x, y)
-            return tile.moisture - .5*abs(tile.cover-preferred) + .18*math.cos(turn)
+            score = tile.moisture - .5*abs(tile.cover-preferred) + .18*math.cos(turn)
+            if searching:
+                score += .03*math.hypot(x-animal.x, y-animal.y)
+            return score
         destination = max(candidates, key=quality, default=None)
     else:
         destination = next(candidates, None)
@@ -488,6 +505,16 @@ def patrol(world, animal, previous_destination):
 
 PURSUIT_ACTIONS = ("HUNT", "STALK", "ATTACK", "AMBUSH", "LUNGE", "INTERCEPT", "APPROACH", "TRACK")
 DRAKE_STRIKE_RANGE = 1.16
+
+
+def pursuit_deadline(world, animal, prey):
+    chase_ticks = round(13*animal.genes[5])
+    if world.ecology == c.STABILIZATION_ECOLOGY and animal.species == "wolf":
+        # A distant contact spends part of the hunt walking into sprint range.
+        # Charge that time once. Fatigue and lost contact can still end the hunt.
+        gap = max(0., distance(animal, prey)-WOLF_APPROACH_RANGE)
+        chase_ticks += min(chase_ticks, math.ceil(gap/world.movement_speed(animal)))
+    return world.tick+chase_ticks
 
 
 def lunge_reaches(world, animal, prey, gap, strike_range):
@@ -778,7 +805,7 @@ def animal_step(world, animal, near, counts, occupied):
         counts[species] += 1
         return
     if animal.digestion is not None and animal.energy < .78 and not pursuit:
-        if (world.ecology == c.COEVOLUTION_ECOLOGY and species == "beetle" and not animal.combat_cooldown
+        if (world.ecology in c.COEVOLUTION_ECOLOGIES and species == "beetle" and not animal.combat_cooldown
                 and nutrition.efficiency(animal, nutrition.MEAT) >= .22):
             host = next((other for other in near if other.species == "boar" and other.id in world.entities
                          and other.energy > .30 and other.health > .35 and distance(animal, other) <= .65), None)
@@ -807,12 +834,12 @@ def animal_step(world, animal, near, counts, occupied):
                 world.emit("hunt", animal, target=prey.id, target_species=prey.species,
                            x=animal.x, y=animal.y)
                 if mind:
-                    mind.commitment = world.tick + round(13*animal.genes[5])
+                    mind.commitment = pursuit_deadline(world, animal, prey)
             animal.action, animal.target = "HUNT", prey.id
             if mind and species == "wolf":
                 mind.remember("trail", prey.x, prey.y, world.tick)
             gap = distance(animal, prey)
-            if paced and gap > (4.2 if species == "wolf" else 4.8):
+            if paced and gap > (WOLF_APPROACH_RANGE if species == "wolf" else 4.8):
                 animal.action = "APPROACH"
             elif mind and species == "wolf" and not paced and not pursuit and gap > 3.:
                 animal.action = "APPROACH"
@@ -856,7 +883,7 @@ def animal_step(world, animal, near, counts, occupied):
                     stride = math.hypot(tx-prey.x, ty-prey.y)
                     lead = min(1., world.movement_speed(prey)/stride) if stride else 0.
                     tx, ty = prey.x + (tx-prey.x)*lead, prey.y + (ty-prey.y)*lead
-                if (not paced or gap <= 4.2) and gap > 1.6 and world.land_route(animal.x, animal.y, tx, ty):
+                if (not paced or gap <= WOLF_APPROACH_RANGE) and gap > 1.6 and world.land_route(animal.x, animal.y, tx, ty):
                     animal.action = "INTERCEPT"
                     animal.energy -= .006
                     x, y = tx, ty
@@ -901,7 +928,7 @@ def animal_step(world, animal, near, counts, occupied):
             yield_energy *= 1.25
         consume_litter(world, animal, tile, yield_energy, preferred_cover)
         animal.action = "ROOT" if rooting else "SCAVENGE" if litter_fungi or effects.detritus or species == "slime" else "GLEAN"
-        if rooting and world.ecology == c.COEVOLUTION_ECOLOGY:
+        if rooting and world.ecology in c.COEVOLUTION_ECOLOGIES:
             nutrition.turn_soil(world, animal, tile)
         if litter_fungi and animal.digestion is None:
             world.emit("feed", animal, food="litter fungi")
@@ -1003,7 +1030,7 @@ def advance(world):
                     wanted = wanted | set(c.PATCHES)
                     if c.is_patch(c.FOUNDER, founder):
                         wanted.add(c.FOUNDER)
-                    if world.ecology == c.COEVOLUTION_ECOLOGY and entity.species == "beetle":
+                    if world.ecology in c.COEVOLUTION_ECOLOGIES and entity.species == "beetle":
                         wanted.add("boar")
                 relevant[group] = [other for other in neighborhoods[key] if other.species in wanted]
             previous = entity.action

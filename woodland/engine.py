@@ -287,7 +287,7 @@ class World:
                 entity.energy = self.rules.juvenile_energy
         if self.carcasses is not None and not c.is_patch(species, self.founder_species):
             entity.digestion = food_web.inherit(self, entity, parent)
-            if acquired and self.ecology == c.COEVOLUTION_ECOLOGY:
+            if acquired and self.ecology in c.COEVOLUTION_ECOLOGIES:
                 entity.digestion = food_web.directed_digestion(entity.digestion, acquired)
         if self.soil is not None and (species == "thorn" or species == c.FOUNDER and self.founder_species == "amberleaf"):
             entity.fruit = 0.
@@ -311,7 +311,7 @@ class World:
         if species is not None:
             if species not in c.FOUNDER_SPECIES or not self.rules or not self.rules.feedback:
                 raise ValueError("Founder species requires a supported species and feedback ecology")
-            if species == "sporecap" and self.ecology != c.COEVOLUTION_ECOLOGY:
+            if species == "sporecap" and self.ecology not in c.COEVOLUTION_ECOLOGIES:
                 raise ValueError("Sporecap requires the coevolution ecology")
             profile = c.FOUNDER_SPECIES[species]
             food = [(e.x-.5, e.y-.5) for e in self.entities.values() if e.species in profile.spec.diet]
@@ -660,7 +660,7 @@ class World:
             animal.health -= c.ability_strength("thorn", self.ecology) * patch.genes[5]
         if self.rules and self.rules.fungal_defense and fungal:
             animal.health -= self.rules.fungal_defense * patch.genes[5]
-        if fungal and self.ecology == c.COEVOLUTION_ECOLOGY:
+        if fungal and self.ecology in c.COEVOLUTION_ECOLOGIES:
             animal.health -= food_web.fungal_defense(patch)
         if animal.digestion is None:
             self.emit("feed", animal, food=patch.species, target=patch.id)
@@ -947,7 +947,7 @@ class World:
         world.founder_species = state.get("founder_species")
         if world.founder_species is not None and (
                 world.founder_species not in c.FOUNDER_SPECIES or not world.rules or not world.rules.feedback
-                or (world.founder_species == "sporecap" and world.ecology != c.COEVOLUTION_ECOLOGY)):
+                or (world.founder_species == "sporecap" and world.ecology not in c.COEVOLUTION_ECOLOGIES)):
             raise ValueError("Unsupported founder species or ecology")
         if state["version"] == c.EVOLUTION_VERSION:
             world.evolution = evo.Evolution(**deepcopy(state["evolution"]))
