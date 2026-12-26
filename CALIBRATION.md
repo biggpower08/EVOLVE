@@ -232,6 +232,8 @@ Seed 2243 was the only integrated seed eligible to continue. At year 50, all nin
 
 Both arms also met all-nine prosperity at year 100. In the final 50-year window both had median wolf abundance of 19. Wolf replacement was 1.007 in Coevolution and 0.973 in Search. Coevolution recorded 68 cumulative seed deposition attempts and established 2.898 units of seedling biomass. The matched 100-year CPU costs were 613 seconds for Coevolution and 343 for Search. The successful state hashes supplied the original checkpoints for the next continuation.
 
+Both arms resumed from their exact year-100 checkpoints on seed 2243. Coevolution reached year 500 with all nine natives thriving and 1.007 wolf births per death over years 451–500. Search stopped at its first native loss, armored beetles at tick 9727 (year 202.65). It has no year-500 prosperity score. The cumulative CPU costs were 2,053 and 619 seconds, respectively. This is one qualifying held-out trajectory out of eight integrated seeds screened at year 10. The archived result and resumable checkpoints are in `runs/pass4c-final-2243-500`. No 2,000-year Coevolution trial was run.
+
 ### Introduced lineage probes
 
 The seed 593 Sporecap probe started with 14 founders. Both the saprotrophy arm and its passive introduction finished the two-year introduction window with 102. The directed lineage recorded 56 newborn acquisitions of saprotrophy. Native slimes obtained 3.038 energy from introduced fungus in the directed arm and 2.247 in the passive arm. All nine natives remained present in both arms and the native-only reference. The result measures a functional food link. Long-term integration and the cumulative native effect require a qualified longer trial.
