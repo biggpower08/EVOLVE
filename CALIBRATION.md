@@ -234,6 +234,29 @@ Both arms also met all-nine prosperity at year 100. In the final 50-year window 
 
 Both arms resumed from their exact year-100 checkpoints on seed 2243. Coevolution reached year 500 with all nine natives thriving and 1.007 wolf births per death over years 451–500. Search stopped at its first native loss, armored beetles at tick 9727 (year 202.65). It has no year-500 prosperity score. The cumulative CPU costs were 2,053 and 619 seconds, respectively. This is one qualifying held-out trajectory out of eight integrated seeds screened at year 10. The archived result and resumable checkpoints are in `runs/pass4c-final-2243-500`. No 2,000-year Coevolution trial was run.
 
+### Introduced lineage probes
+
+The seed 593 Sporecap probe started with 14 founders. Both the saprotrophy arm and its passive introduction finished the two-year introduction window with 102. The directed lineage recorded 56 newborn acquisitions of saprotrophy. Native slimes obtained 3.038 energy from introduced fungus in the directed arm and 2.247 in the passive arm. All nine natives remained present in both arms and the native-only reference. The result measures a functional food link. Long-term integration and the cumulative native effect require a qualified longer trial.
+
+The seed 947 drought probe started both Amberleaf arms with 14 founders. The fruiting arm reached 114 in four years and the passive arm reached 110. Fruiting was acquired at 58 births. Boar recovered from 7 to 13 after the second dry year in the fruiting arm, from 7 to 9 in the passive arm, and from 2 to 10 in the native-only arm. All nine natives remained present. Boars dispersed native thornbush seeds in all three arms. The recorded recipients of introduced Amberleaf tissue were beetles, and no carried Amberleaf seed established in this four-year probe. The controlled fixture verifies the introduced fruit-to-seed path when an eligible carrier reaches a ripe crop.
+
+Both directed replays reproduced their final hashes. All three arms in each experiment recorded zero API calls. These were unscored experiments. The drought run supplies one matched resilience observation. Warning-signal mimicry was outside the implemented mechanisms.
+
+```powershell
+& $py -m woodland calibrate --seeds 5,211,593,947,2203,2243,2293,2333 --ecologies woodland_coevolution --years 10 --jobs 4 --out runs/coevolution-10
+& $py -m woodland calibrate --seeds 2203,2243,2293,2333 --ecologies woodland_search --years 10 --jobs 4 --out runs/coevolution-controls
+```
+
+### Resuming a qualified long run
+
+Keep the original ordered seed list, ecology profile, `plan.json`, and checkpoints together. Each continuation includes the existing demographic and resource history. Give a qualified subset its own run directory with the corresponding checkpoints and a plan containing exactly that subset. Extend only the completed and qualifying trajectories. For a qualified 500-year cohort, the existing CLI supports a CPU-bounded 2,000-year run:
+
+```powershell
+& $py -m woodland calibrate --seeds $qualifiedSeeds --ecologies woodland_coevolution --years 2000 --jobs 2 --resume --stop-on-loss --checkpoint-years 10 --budget-seconds 180 --out $qualifiedRun
+```
+
+Repeat the same command to continue from the latest full year saved for each seed. This experiment is gated on the native results. Competitive strategy scores are outside these trials.
+
 ## Pass 4D direwolf meal acquisition
 
 One-year headless continuations began from the exact Pass 4C year-10 states. Each scan refers to a contact check by a mature wolf that was hungry and had no active satiety. Visibility uses the original habitat and light checks. Reachability requires a land route. A hunt can start before the observation window or end after it, and it can contain multiple strikes.
@@ -269,28 +292,40 @@ The chase-only pilot qualified on 5 and 593. It reduced development deadline aba
 
 The control archive is `runs/pass4c-integrated-final-10`. The chase-only development pilot, combined development cohort, and held-out cohort are in `runs/pass4d-deadline-10`, `runs/pass4d-search-10`, and `runs/pass4d-validation-10`. Reproduce the final cohorts with `python -m woodland calibrate --ecologies woodland_stabilization --seeds 5,211,593,947,2203,2243,2293,2333 --years 10 --jobs 4 --out runs/pass4d-repeat`.
 
-## Pass 4C introduced lineage probes
+### Matched year-50 screen
 
-The seed 593 Sporecap probe started with 14 founders. Both the saprotrophy arm and its passive introduction finished the two-year introduction window with 102. The directed lineage recorded 56 newborn acquisitions of saprotrophy. Native slimes obtained 3.038 energy from introduced fungus in the directed arm and 2.247 in the passive arm. All nine natives remained present in both arms and the native-only reference. The result measures a functional food link. Long-term integration and the cumulative native effect require a qualified longer trial.
+The three held-out seeds that cleared the 4D year-10 prosperity gate resumed from each profile's own exact year-10 checkpoint. The screen stopped at the first native extinction in each arm. Early stops have no year-50 prosperity score.
 
-The seed 947 drought probe started both Amberleaf arms with 14 founders. The fruiting arm reached 114 in four years and the passive arm reached 110. Fruiting was acquired at 58 births. Boar recovered from 7 to 13 after the second dry year in the fruiting arm, from 7 to 9 in the passive arm, and from 2 to 10 in the native-only arm. All nine natives remained present. Boars dispersed native thornbush seeds in all three arms. The recorded recipients of introduced Amberleaf tissue were beetles, and no carried Amberleaf seed established in this four-year probe. The controlled fixture verifies the introduced fruit-to-seed path when an eligible carrier reaches a ripe crop.
+| Seed | 4C year-50 outcome | 4D year-50 outcome | 4C / 4D wolf replacement |
+| --- | --- | --- | --- |
+| 2203 | All nine thriving | Wolves lost at year 14.48 | 0.900 / unavailable |
+| 2243 | All nine thriving | All nine thriving | 0.993 / 1.035 |
+| 2293 | All nine thriving | All nine thriving | 0.977 / 0.959 |
 
-Both directed replays reproduced their final hashes. All three arms in each experiment recorded zero API calls. These were unscored experiments. The drought run supplies one matched resilience observation. Warning-signal mimicry was outside the implemented mechanisms.
+Across the two seeds that completed both arms, adult wolf starvation deaths fell from 96 to 66 and kill meals rose from 808 to 918. The extinction on 2203 leaves 4D behind the matched control on both persistence and prosperity at year 50. Results and checkpoints are in `runs/pass4d-matched-50`. The 100-, 500- and 2,000-year 4D stages were gated off.
 
-```powershell
-& $py -m woodland calibrate --seeds 5,211,593,947,2203,2243,2293,2333 --ecologies woodland_coevolution --years 10 --jobs 4 --out runs/coevolution-10
-& $py -m woodland calibrate --seeds 2203,2243,2293,2333 --ecologies woodland_search --years 10 --jobs 4 --out runs/coevolution-controls
-```
+### Why wolves ran out of meals on seed 2203
 
-### Resuming a qualified long run
+From their respective year-10 checkpoints, 4D wolves went from 20 to zero at tick 695 (year 14.48), with one birth, 13 adult starvation deaths and eight aging deaths. They saw prey in zero of 1,789 hungry adult scans and received 2.262 carrion energy against 13.153 in upkeep. Over the same ticks, the 4C wolves saw prey in 820 of 1,170 scans, found reachable prey in 794, credited 11.952 fresh-meat energy to kills and sharing, and still had nine wolves. At the 4D extinction, the map contained 30 boars and 54 slimes. This is a failure to find local prey despite a viable prey census. The chase allowance cannot help until a wolf detects a target.
 
-Keep the original ordered seed list, ecology profile, `plan.json`, and checkpoints together. Each continuation includes the existing demographic and resource history. Give a qualified subset its own run directory with the corresponding checkpoints and a plan containing exactly that subset. Extend only the completed and qualifying trajectories. For a qualified 500-year cohort, the existing CLI supports a CPU-bounded 2,000-year run:
+In a separate spatial trace of the first year after the checkpoint, median distance from a hungry adult to its nearest boar or slime was 52.43 tiles in 4D and 8.57 in 4C. Even before fatigue, light and prey cover reduced sensory reach, no prey entered the unmodified radius on any of 541 4D scans. The 4C trace had prey within that radius on 339 of 425 scans. A follow-up should track which routes and group movements separate wolves from prey across regions and test a local cue for returning to productive habitat.
 
-```powershell
-& $py -m woodland calibrate --seeds $qualifiedSeeds --ecologies woodland_coevolution --years 2000 --jobs 2 --resume --stop-on-loss --checkpoint-years 10 --budget-seconds 180 --out $qualifiedRun
-```
+### Recovery after a forage disturbance
 
-Repeat the same command to continue from the latest full year saved for each seed. This experiment is gated on the native results. Competitive strategy scores are outside these trials.
+Each profile forked the same archived year-10 Coevolution state for seeds 211 and 947. The existing Scarcity scenario reduced detritus carrying capacity to 43% for two years, then restored it for three years. Each profile also ran a matched undisturbed fork. A setback is a decline of more than 10% at the end of the disturbance compared with the starting census. Recovery means regaining at least 80% of starting abundance in a subsequent annual census. Plant and fungal abundance use biomass. This short intervention is separate from the full prosperity screen.
+
+| Seed | 4C scarcity recoveries | 4D scarcity recoveries | 4C undisturbed recoveries | 4D undisturbed recoveries | 4C / 4D final wolves under scarcity |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 211 | 4/5 | 3/4 | 4/4 | 3/5 | 8 / 4 |
+| 947 | 2/3 | 2/3 | 3/3 | 2/3 | 22 / 18 |
+
+All nine natives persisted in every fork. Boar on 211 failed to recover after scarcity in both profiles. Wolves on 211 fell to four in 4D by the end of recovery, compared with 15 in its undisturbed fork. On 947, they ended with 18 versus 15. These two short forks show no general resilience advantage for 4D. The paired observations are in `runs/pass4d-resilience.json`.
+
+### Reproducibility and replay
+
+A fresh seed-947 year-10 repeat reproduced both archived world hashes. The 4C control matched `b92c6719be1c58f0a47a563df23f0021581777774ee08b4cc9f9d573e46b3c56` and 4D matched `61a377c79e00ebd2a21e95d15cd99d18d5d124477c1da6cfb107fc28594a8c5a`. The earlier Web and Nutrition recordings also verified offline. A new `woodland_stabilization` seed-947 recording replayed to `bd42fc04514b62d4c92348d515469e66fbe08d7c776b44ae23bee6fbfe74f935`. The calibration and replay runs did not call any model providers.
+
+The full run passed 71 pytest tests. The patrol-heading regression test added after collection passed in a separate focused run, covering all 72 tests in the final tree.
 
 ## Pass 3A measurements
 
