@@ -459,7 +459,7 @@ def select_contact(world, animal, near, counts, previous_target=None):
 
 def patrol(world, animal, previous_destination):
     guided = world.ecology in c.SEARCH_ECOLOGIES and animal.species in PREDATORS
-    habitat_search = world.ecology == c.HABITAT_SEARCH_ECOLOGY and animal.species == "wolf"
+    habitat_search = world.ecology in c.HABITAT_SEARCH_ECOLOGIES and animal.species == "wolf"
     searching = (world.ecology in c.STABILIZATION_ECOLOGIES and animal.species == "wolf"
                  and animal.energy < (.68 if habitat_search else .52))
     if previous_destination and (animal.action == "PATROL" or guided and animal.action == "RECOVER"):
@@ -831,7 +831,11 @@ def animal_step(world, animal, near, counts, occupied):
             prey = None
     if prey and (food_web or not animal.combat_cooldown):
         availability = prey_availability(counts[prey.species], carrying_capacity(world, prey.species), food_web)
-        if prey.id == pursuit or world.life.random() < availability:
+        # The local scan has already found an exposed, reachable target. At
+        # sprint range, a wolf can act on that contact before it disappears.
+        close_opportunity = (world.ecology == c.PREY_ACCESS_ECOLOGY and species == "wolf"
+                             and distance(animal, prey) <= WOLF_APPROACH_RANGE)
+        if prey.id == pursuit or close_opportunity or world.life.random() < availability:
             if previous_action not in PURSUIT_ACTIONS or previous_target != prey.id:
                 if animal.digestion and pursuit and pursuit != prey.id:
                     world.emit("switch_prey", animal, previous=pursuit, target=prey.id, target_species=prey.species)

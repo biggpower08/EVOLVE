@@ -370,6 +370,14 @@ On 2293, riparian drakes were primarily in the southwest at year 20, while 30 of
 
 On 2203, riparian wolves still spent 1,459 ticks patrolling from years 10 to 17, with 8.69 net energy spent in those ticks. Of 76 recorded hunt starts, 52 targeted boar and 24 targeted slime. The wolves killed 11 boars and five slimes, and the same interval recorded 11 starvation deaths. The longer year-10-to-extinction ledger above shows that the meals failed to cover upkeep even before reproduction and strike costs.
 
+#### Short correction pilots
+
+Two drake experiments started from the riparian year-20 state on 2293. Giving hungry drakes a shoreline cue yielded 56 reachable-target scans and one kill meal. Adding short river crossings yielded 55 scans and one kill meal. Both produced zero births and lost all 13 starting drakes by year 25. The original riparian fork had 129 scans and two kill meals. Both experimental drake changes were discarded.
+
+`woodland_prey_access` inherits riparian search and leaves drake behavior unchanged. A wolf can act on a prey target already selected within 4.2 tiles, the existing threshold for a close approach, without passing the population-based hunt-start draw. Prey must still be visible and reachable. Target ranking still incorporates prey availability, and distant hunt starts still use the population draw. Defense, movement, chase deadlines, energy, and reproduction retain the existing rules.
+
+In the isolated seed-2203 fork from year 10 to 17, the close-opportunity rule increased kill meals from 16 to 31, mostly through boar, and shared feeds from 11 to 19. Fresh-meat energy rose from 7.403 to 17.875. Births rose from eight to 17 and both arms had 11 starvation deaths. Nine wolves reached year 17 with the experimental rule, compared with one in the matched riparian fork. This is a checkpoint intervention on one seed. The matched year-50 cohort tests whether the benefit holds when the rule runs from founding conditions.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |

@@ -38,6 +38,24 @@ def test_distant_wolf_approach_gets_one_bounded_travel_allowance():
     assert wolf.action == "ABANDON"
 
 
+def test_wolf_can_act_on_close_prey_without_the_population_search_roll():
+    world = World(5, c.PREY_ACCESS_ECOLOGY)
+    world.tick = 4
+    x, y = ground(world)
+    prey = world.spawn("boar", x+5., y)
+    world.life.random = lambda: .99
+    counts = Counter({"wolf": 1, "boar": 1})
+
+    for profile, gap, pursues in ((c.PREY_ACCESS_ECOLOGY, 3., True),
+                                   (c.PREY_ACCESS_ECOLOGY, 5., False),
+                                   (c.HABITAT_SEARCH_ECOLOGY, 3., False)):
+        world.ecology = profile
+        wolf = world.spawn("wolf", prey.x-gap, y)
+        wolf.energy = .55
+        animal_step(world, wolf, (prey,), counts, set())
+        assert (wolf.target == prey.id) == pursues
+
+
 def test_hungry_wolf_patrol_continues_recent_motion_on_walkable_ground():
     world = World(5, c.STABILIZATION_ECOLOGY)
     world.tick = 8
