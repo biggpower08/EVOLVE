@@ -356,6 +356,20 @@ The riparian cue passed all-nine prosperity on one of three seeds, compared with
 
 The new seed-2203 recording replayed to `92b75da36a9fda5b5d442dbc0073115aa63a9135ae559ee4bd2bb47fb3148364`. The previous 4D seed-947 recording verified against its original hash. Both ran offline.
 
+### Predator access diagnostics
+
+Headless traces compared the original Pass 4D and riparian search on seed 2293 between years 20 and 25. The two arms resumed their own exact year-20 states. For seed 2203, a trace from the riparian year-10 checkpoint followed the direwolves through year 17. The counters below include all ages. A selected target passed perception, cover, and route checks. A hunt can span the observation boundary, switch targets, or require several attacks.
+
+| Seed and profile | Predator | Seeking scans | Scans with selected prey | Pursuit starts | Strikes | Kill meals | Births / deaths |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2293, original 4D | Drake | 2,189 | 977 | 119 | 52 | 25 | 8 / 12 |
+| 2293, riparian search | Drake | 1,122 | 129 | 13 | 4 | 2 | 0 / 13 |
+| 2203, riparian search | Direwolf | 2,213 | 615 | 76 | 38 | 16 | 8 / 21 |
+
+On 2293, riparian drakes were primarily in the southwest at year 20, while 30 of 31 boars were farther east and slimes were clustered north. The original 4D drakes overlapped the main boar group. During the failing interval, riparian drakes earned 1.11 energy from kills and 0.54 from carrion against 7.51 in upkeep. Four of 13 pursuits ended at their deadline. Only six animal-ticks reached breeding with all eligibility conditions clear, compared with 73 in the original 4D arm. Hunting access was poor before the timing or reproduction checks could matter. This comparison establishes the spatial and feeding shortfall. It leaves open what caused the prey groups to separate.
+
+On 2203, riparian wolves still spent 1,459 ticks patrolling from years 10 to 17, with 8.69 net energy spent in those ticks. Of 76 recorded hunt starts, 52 targeted boar and 24 targeted slime. The wolves killed 11 boars and five slimes, and the same interval recorded 11 starvation deaths. The longer year-10-to-extinction ledger above shows that the meals failed to cover upkeep even before reproduction and strike costs.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |
