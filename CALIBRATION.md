@@ -378,6 +378,20 @@ Two drake experiments started from the riparian year-20 state on 2293. Giving hu
 
 In the isolated seed-2203 fork from year 10 to 17, the close-opportunity rule increased kill meals from 16 to 31, mostly through boar, and shared feeds from 11 to 19. Fresh-meat energy rose from 7.403 to 17.875. Births rose from eight to 17 and both arms had 11 starvation deaths. Nine wolves reached year 17 with the experimental rule, compared with one in the matched riparian fork. This is a checkpoint intervention on one seed. The matched year-50 cohort tests whether the benefit holds when the rule runs from founding conditions.
 
+#### Matched year-50 prey access screen
+
+All three experimental runs started from founding conditions and continued to year 50, including after any native loss. The archived comparison arms use the same seeds. Run `python -m woodland calibrate --seeds 2203,2243,2293 --ecologies woodland_prey_access --years 50 --jobs 3 --out runs/pass4d-prey-access-repeat` to reproduce the experimental cohort.
+
+| Seed | Original 4D | Riparian search | Close-prey rule | Final wolves / drakes |
+| --- | --- | --- | --- | --- |
+| 2203 | Wolves lost at year 14.48 | 8 persisted, 8 thriving | 9 persisted, 8 thriving. Drake volatility 0.739 | 24 / 3 |
+| 2243 | 9 persisted, 9 thriving | 9 persisted, 9 thriving | 8 persisted, 8 thriving. Wolves lost at year 34.25 | 0 / 17 |
+| 2293 | 9 persisted, 9 thriving | 8 persisted, 8 thriving | 9 persisted, 9 thriving | 20 / 11 |
+
+The close-prey rule improved all-nine persistence from one to two matched seeds relative to riparian search. All-nine prosperity stayed at one of three seeds and shifted from 2243 to 2293. On 2203, wolves thrived with 1.04 births per death. Drakes persisted and passed the abundance, habitat range, and replacement thresholds, but their volatility exceeded the 0.55 limit. On 2293, drakes thrived with their own behavior unchanged. That outcome does not isolate which indirect interaction restored prey access. The new wolf loss on 2243 leaves the experiment behind original 4D on all-nine prosperity, so the rule stays opt-in. The cohort is archived in `runs/pass4d-prey-access-matched-50`.
+
+The new seed-2203 replay verified to `af1a34115780bef3901fc21559ef8427a0332a4f1f0fab4a86b038503b22e245`. The riparian replay verified against its archived hash. All simulation and replay runs were offline.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |

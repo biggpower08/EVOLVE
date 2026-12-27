@@ -377,3 +377,11 @@ At year 50, seeds 2243 and 2293 met all-nine prosperity under both profiles. Pas
 `woodland_habitat_search` favors reachable patrol legs toward humid shoreline habitat when wolves are hungry. In the seed-2203 checkpoint fork, 13 wolves remained at the original extinction tick and had made 24 fresh-meat feeds. In the run from founding conditions, wolf extinction was delayed to year 17.42. Only seed 2243 met all-nine prosperity at year 50. Seed 2293 lost drakes at year 24.35. The shoreline cue stays opt-in, and the desktop default stays unchanged. [Matched results and replay evidence](CALIBRATION.md#riparian-search-follow-up)
 
 **PONYTAIL RESULT.** The experimental preset reuses patrol legs, the terrain shoreline index, and existing pursuit and hunger rules. It adds no saved state or dependencies. All 73 tests passed, including the new check for preference for a walkable shoreline route and fallback when that route is blocked. The new and prior 4D recordings both verified offline.
+
+### Predator access follow-up
+
+On seed 2293, the declining drakes found few reachable targets and received too little energy to breed or replace losses. Shoreline patrol and short-swim pilots were discarded. On 2203, the opt-in `woodland_prey_access` rule let wolves act on already-visible, reachable prey within close approach range. It increased kill meals from 16 to 31 in the matched checkpoint fork. [Diagnostic evidence](CALIBRATION.md#predator-access-diagnostics)
+
+At year 50, 2203 sustained all nine natives with eight thriving, and 2293 sustained all nine thriving. Wolves died out at year 34.25 on 2243, so the experimental cohort met all-nine prosperity on one of three seeds. The desktop default remains unchanged. [Matched year-50 screen](CALIBRATION.md#matched-year-50-prey-access-screen)
+
+**PONYTAIL RESULT.** The opt-in rule reuses the existing target selector, approach range, and pursuit behavior. It adds no saved state or dependency. All 74 tests passed, including the new check that nearby targets can trigger a hunt while distant and legacy-profile targets still use the existing gate. Both the prior and experimental recordings verified offline.
