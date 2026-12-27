@@ -459,8 +459,9 @@ def select_contact(world, animal, near, counts, previous_target=None):
 
 def patrol(world, animal, previous_destination):
     guided = world.ecology in c.SEARCH_ECOLOGIES and animal.species in PREDATORS
-    searching = (world.ecology == c.STABILIZATION_ECOLOGY and animal.species == "wolf"
-                 and animal.energy < .52)
+    habitat_search = world.ecology == c.HABITAT_SEARCH_ECOLOGY and animal.species == "wolf"
+    searching = (world.ecology in c.STABILIZATION_ECOLOGIES and animal.species == "wolf"
+                 and animal.energy < (.68 if habitat_search else .52))
     if previous_destination and (animal.action == "PATROL" or guided and animal.action == "RECOVER"):
         x, y = previous_destination
         dx, dy = x-animal.x, y-animal.y
@@ -486,10 +487,16 @@ def patrol(world, animal, previous_destination):
 
     candidates = routes()
     if guided:
-        preferred = field_behavior.PROFILE[animal.species][1]
+        preferred = .42 if searching and habitat_search else field_behavior.PROFILE[animal.species][1]
         def quality(route):
             x, y, turn = route
             tile = world.tile(x, y)
+            if searching and habitat_search:
+                # Sample a shoreline gradient at reachable endpoints. The cue
+                # levels off by the bank so wolves can patrol along the corridor.
+                shore = world.water_target[int(x), int(y)]
+                inland = max(0., math.hypot(x-shore[0], y-shore[1])-6.)
+                return tile.moisture - abs(tile.cover-preferred) - .07*inland + .18*math.cos(turn)
             score = tile.moisture - .5*abs(tile.cover-preferred) + .18*math.cos(turn)
             if searching:
                 score += .03*math.hypot(x-animal.x, y-animal.y)
@@ -509,7 +516,7 @@ DRAKE_STRIKE_RANGE = 1.16
 
 def pursuit_deadline(world, animal, prey):
     chase_ticks = round(13*animal.genes[5])
-    if world.ecology == c.STABILIZATION_ECOLOGY and animal.species == "wolf":
+    if world.ecology in c.STABILIZATION_ECOLOGIES and animal.species == "wolf":
         # A distant contact spends part of the hunt walking into sprint range.
         # Charge that time once. Fatigue and lost contact can still end the hunt.
         gap = max(0., distance(animal, prey)-WOLF_APPROACH_RANGE)

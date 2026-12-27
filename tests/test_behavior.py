@@ -54,6 +54,29 @@ def test_hungry_wolf_patrol_continues_recent_motion_on_walkable_ground():
     assert wolf.action == "PATROL" and wolf.destination == destination
 
 
+def test_hungry_wolf_uses_shoreline_cue_only_on_walkable_patrol_legs(monkeypatch):
+    world = World(5, c.HABITAT_SEARCH_ECOLOGY)
+    wolf = world.spawn("wolf", 40.5, 40.5)
+    wolf.energy = .60
+    wolf.mind.motion = (1., 0., world.tick)
+    west, east = (33.5, 40.5), (47.5, 40.5)
+    for x, y in (west, east):
+        tile = world.tile(x, y)
+        tile.cover, tile.moisture = .42, .52
+        world.water_target[int(x), int(y)] = (20.5, 40.5)
+    monkeypatch.setattr(world.life, "uniform", lambda low, high: (low+high)/2)
+    reachable = {west, east}
+    monkeypatch.setattr(world, "land_route", lambda x, y, tx, ty: (tx, ty) in reachable)
+    monkeypatch.setattr(world, "_move", lambda animal, x, y: setattr(animal, "destination", (x, y)))
+
+    patrol(world, wolf, None)
+    assert wolf.destination == west
+
+    reachable.remove(west)
+    patrol(world, wolf, None)
+    assert wolf.destination == east
+
+
 def test_sleep_recovers_fatigue_and_threat_interrupts_it():
     world = World(5, c.BEHAVIOR_ECOLOGY)
     world.tick = 10

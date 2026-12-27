@@ -327,6 +327,19 @@ A fresh seed-947 year-10 repeat reproduced both archived world hashes. The 4C co
 
 The full run passed 71 pytest tests. The patrol-heading regression test added after collection passed in a separate focused run, covering all 72 tests in the final tree.
 
+### Riparian search follow-up
+
+Seed 2203's archived 4D year-10 state had 20 wolves but few local feeding opportunities. Two short pilots reweighted humid open ground and then gave dry-land patrols longer search legs. They produced zero and eight visible prey contacts, respectively, with no meat feeds by tick 695. Neither pilot was retained.
+
+The opt-in `woodland_habitat_search` preset inherits 4D pursuit rules. When a hungry wolf chooses a new patrol leg, it scores the moisture, cover, and shoreline proximity of reachable endpoints within 14 tiles. The shoreline cue uses terrain as a proxy for riparian habitat. It levels off within six tiles of shore and uses no prey positions or population counts. The existing patrol heading and water route checks still apply.
+
+| Seed 2203, ticks 481–695 | Hungry adult scans | Visible prey | Reachable prey | Fresh-meat feed events | Wolves at tick 695 | Starvation deaths |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pass 4D control | 1,789 | 0 | 0 | 0 | 0 | 13 |
+| Riparian search | 1,485 | 314 | 280 | 24 | 13 | 10 |
+
+This fork changed the search rule only after year 10. A separate run from founding conditions reached year 10 with all nine natives present, but only eight thriving. Wolves ended at 14 with 0.773 births per death. The rescue demonstrates that the new cue can reconnect hungry wolves with prey. The fresh run shows that improvement does not guarantee replacement across the full trajectory. Local evidence is in `runs/pass4d-habitat-shore-pilot.log` and `runs/pass4d-habitat-shore-2203`.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |
