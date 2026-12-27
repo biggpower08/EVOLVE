@@ -257,6 +257,12 @@ Keep the original ordered seed list, ecology profile, `plan.json`, and checkpoin
 
 Repeat the same command to continue from the latest full year saved for each seed. This experiment is gated on the native results. Competitive strategy scores are outside these trials.
 
+#### Verified 2,000-year resume preparation
+
+Copy only `woodland_coevolution-2243.json` from the completed year-500 run into a new directory's `checkpoints/` folder. Build `plan.json` from that run with the ordered seed list `[2243]` and only its `woodland_coevolution` profile. Keep the original run directory intact. The Search control had already lost a native and did not qualify for continuation.
+
+Two calls on the Pass 4C branch used that copy, the 2,000-year target, `--resume --stop-on-loss --checkpoint-years 1 --budget-seconds 1`, and one worker. Each stopped at its first saved year boundary, at year 501 and then 502. The final checkpoint retained all nine natives. Population, biomass, habitat range, recruitment, mortality, weather, and resource samples matched the original history through year 500. The archived checkpoint was unchanged. Rehydrating the new checkpoint reproduced its world hash `891b65de79658e1d69a8f0d11216b63b79815bbf62b4af36e45e242d4500bdbb`. The bounded probe has no 2,000-year persistence or prosperity result. Its restart files are in `runs/pass4c-2243-2000-readiness`.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |
