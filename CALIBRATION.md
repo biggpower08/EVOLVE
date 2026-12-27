@@ -340,6 +340,22 @@ The opt-in `woodland_habitat_search` preset inherits 4D pursuit rules. When a hu
 
 This fork changed the search rule only after year 10. A separate run from founding conditions reached year 10 with all nine natives present, but only eight thriving. Wolves ended at 14 with 0.773 births per death. The rescue demonstrates that the new cue can reconnect hungry wolves with prey. The fresh run shows that improvement does not guarantee replacement across the full trajectory. Local evidence is in `runs/pass4d-habitat-shore-pilot.log` and `runs/pass4d-habitat-shore-2203`.
 
+In the run from founding conditions, seed 2203 wolves went extinct at tick 836 (year 17.42), 141 ticks later than in the original 4D run. From year 10 to extinction, wolves saw reachable prey in 492 of 1,672 hungry adult scans. They recorded 16 kill meals and 11 shared feeds, with 7.403 energy from meat and 3.125 from carrion against 17.025 in upkeep alone. Eight births fell short of 22 deaths, including 12 from starvation. Finding prey again improved meal acquisition, but meals were still too infrequent to cover the decline.
+
+#### Matched year-50 follow-up
+
+The riparian profile ran all three matched seeds from founding conditions through year 50. The seed 2203 diagnostic resumed its own exact year-10 checkpoint. Comparisons use the archived Pass 4C and 4D arms of the same seeds. Both archived profiles and the existing desktop preset remain available. The reproduction command is `python -m woodland calibrate --seeds 2203,2243,2293 --ecologies woodland_habitat_search --years 50 --jobs 3 --out runs/pass4d-habitat-repeat`.
+
+| Seed | Pass 4C | Pass 4D | Riparian search | Riparian year-50 wolves |
+| --- | --- | --- | --- | ---: |
+| 2203 | 9 persisted, 9 thriving | Wolves lost at year 14.48 | 8 persisted, 8 thriving. Wolves lost at year 17.42 | 0 |
+| 2243 | 9 persisted, 9 thriving | 9 persisted, 9 thriving | 9 persisted, 9 thriving | 14 |
+| 2293 | 9 persisted, 9 thriving | 9 persisted, 9 thriving | 8 persisted, 8 thriving. Drakes lost at year 24.35 | 16 |
+
+The riparian cue passed all-nine prosperity on one of three seeds, compared with two of three for 4D and three of three for 4C. On 2293, wolves met the prosperity criteria while drakes disappeared. The paired outcomes establish the ecosystem regression on that seed. They leave the mechanism of the drake loss open. Keep the cue opt-in and continue to use the original 4D profile for comparisons. Results and checkpoints are in `runs/pass4d-habitat-matched-50`.
+
+The new seed-2203 recording replayed to `92b75da36a9fda5b5d442dbc0073115aa63a9135ae559ee4bd2bb47fb3148364`. The previous 4D seed-947 recording verified against its original hash. Both ran offline.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |
