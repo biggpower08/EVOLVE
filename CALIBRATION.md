@@ -263,6 +263,12 @@ Copy only `woodland_coevolution-2243.json` from the completed year-500 run into 
 
 Two calls on the Pass 4C branch used that copy, the 2,000-year target, `--resume --stop-on-loss --checkpoint-years 1 --budget-seconds 1`, and one worker. Each stopped at its first saved year boundary, at year 501 and then 502. The final checkpoint retained all nine natives. Population, biomass, habitat range, recruitment, mortality, weather, and resource samples matched the original history through year 500. The archived checkpoint was unchanged. Rehydrating the new checkpoint reproduced its world hash `891b65de79658e1d69a8f0d11216b63b79815bbf62b4af36e45e242d4500bdbb`. The bounded probe has no 2,000-year persistence or prosperity result. Its restart files are in `runs/pass4c-2243-2000-readiness`.
 
+#### Seed 2243 native continuation
+
+The full native-only continuation used a copy of the verified year-502 Coevolution checkpoint on Pass 4C. It kept the original seed, state, rules, and accumulated samples. The run saves a resumable checkpoint every ten years and continues after native losses, so the final census and prosperity can be measured for the remaining species.
+
+Direwolves were the first native loss at tick 25,511 (year 531.48). They entered the continuation with 16 individuals and then produced 65 births against 81 deaths, including 49 from starvation and 32 from aging. The year-500 all-nine prosperity result remains valid for its original window. The extinction rules out all-nine persistence at year 2,000 for this trajectory.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |
