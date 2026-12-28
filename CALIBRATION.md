@@ -293,6 +293,22 @@ To reproduce the continuation, copy the verified year-502 `plan.json` and checkp
 python -m woodland calibrate --seeds 2243 --ecologies woodland_coevolution --years 2000 --jobs 1 --resume --checkpoint-years 10 --out runs/pass4c-2243-2000-repeat
 ```
 
+#### Seed 2243 extinction diagnostics
+
+An instrumented headless replay from the exact year-502 state reproduced the annual population of every native through year 531 and the direwolf extinction at tick 25,511. The trace reads the existing contact selector and events without changing their decisions or consuming random draws. A hungry adult scan below the hunt energy threshold with no active satiety was counted as reachable when the selector returned a prey target. The feed and mortality columns cover all ages.
+
+| Window | Hungry adult wolf scans | Reachable prey | Median nearest prey, tiles | Kill meals | Births | Starvation deaths |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Years 503–512 | 2,206 | 1,447 (65.6%) | 6.6 | 44 | 15 | 12 |
+| Years 513–522 | 2,363 | 734 (31.1%) | 13.6 | 122 | 31 | 14 |
+| Years 523–531.48 | 2,476 | 578 (23.3%) | 19.9 | 68 | 19 | 23 |
+
+The wolves briefly rebounded from nine at year 512 to 15 at year 522. During the terminal window, they credited 34.83 energy from kills, sharing and carrion against 49.50 in upkeep and 3.30 in strike costs. Patrol occupied 2,248 wolf ticks. Only five recorded pursuits explicitly ended after losing contact, and none expired at the deadline. At year 531, 43 boars and 50 slimes were still alive. The collapse followed deteriorating local contact and a negative meal ledger despite ample prey on the map. Local access is a stronger lead than giving already-started chases more time in this case.
+
+Drakes were still finding reachable prey on 1,064 of 1,164 hungry adult scans during the wolf's terminal window, and they persisted another 937.5 simulated years. The archived annual record changed from 84 drake births and 80 deaths in years 1,370–1,419 to 55 births and 70 deaths in years 1,420–1,469. Only seven drakes were born against 11 deaths after year 1,450. The final individual disappeared shortly after year 1,469. At every annual census in the last 50 complete years before extinction, the map still held boars, slimes, beetles and basilisks. Boars never fell below 17. The terminal demographic deficit is established, but the recorded census cannot identify the cause of the late feeding or breeding shortfall. The continuation overwrote its rolling checkpoint and retained no pre-extinction state near year 1,469. The year-502 replay supplies an early drake reference rather than a trace of that late failure.
+
+Local diagnostics are in `runs/pass4c-2243-extinction-diagnostics`. The headless traces used no live AI calls and no ecology changes.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |
