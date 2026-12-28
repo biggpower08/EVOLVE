@@ -421,6 +421,18 @@ In the seed-3061 fork from the reconstructed year-29 state, trail search reprodu
 
 The detour profile also lets an animal finish its current patrol leg before looking for another track. A seed-3061 ablation kept that route retention while disabling detours. It produced nine wolf kill meals and four survivors at year 35, compared with 11 and six when detours were enabled. The enabled fork found usable waypoints on 14 of 18 blocked-track requests across wolves and drakes. Both behavior changes contributed in this fork, with most of the recovery already present under route retention.
 
+Four development seeds qualified for the year-50 detour run. All nine natives persisted on all four, and three met all-nine prosperity. Wolves on 5 missed replacement with 0.896 births per death against the 0.90 criterion. Seeds 593, 947 and 3061 all reached year 100 with nine natives thriving. The corresponding 50- and 100-year datasets are in `runs/detour-search-dev-50` and `runs/detour-search-dev-100`.
+
+The fresh held-out cohort used seeds 3221, 3259, 3271 and 3301. All nine persisted at year 10 on all eight matched runs. All nine thrived on three of four detour trials and on all four Coevolution controls. Wolves missed replacement on detour seed 3301, which was excluded from the longer qualification screen.
+
+| Held-out seed | Original Coevolution by year 50 | Detour search by year 50 |
+| --- | --- | --- |
+| 3221 | Wolves lost at year 25.13 | 9 persisted, 9 thriving |
+| 3259 | 9 persisted, 9 thriving | 9 persisted, 9 thriving |
+| 3271 | Wolves lost at year 33.73 | 9 persisted, 8 thriving. Boar abundance CV was 0.601 against a 0.55 limit. |
+
+The evidence supports advancing 3221 and 3259 to year 100. Seed 3271 preserved all nine without passing the prosperity gate. All 76 regression tests passed. The detour and archived trail-search recordings verified offline. Raw comparisons are in `runs/detour-search-heldout-10` and `runs/detour-search-heldout-50`.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |

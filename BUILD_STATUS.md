@@ -385,3 +385,7 @@ On seed 2293, the declining drakes found few reachable targets and received too 
 At year 50, 2203 sustained all nine natives with eight thriving, and 2293 sustained all nine thriving. Wolves died out at year 34.25 on 2243, so the experimental cohort met all-nine prosperity on one of three seeds. The desktop default remains unchanged. [Matched year-50 screen](CALIBRATION.md#matched-year-50-prey-access-screen)
 
 **PONYTAIL RESULT.** The opt-in rule reuses the existing target selector, approach range, and pursuit behavior. It adds no saved state or dependency. All 74 tests passed, including the new check that nearby targets can trigger a hunt while distant and legacy-profile targets still use the existing gate. Both the prior and experimental recordings verified offline.
+
+### Predator tracks and land detours
+
+The opt-in `woodland_detour_search` profile lets hungry predators follow recent local prey tracks around land obstacles when their energy permits. It uses the current movement history and patrol destination, with no new saved state or dependencies. It preserves the original ecology profiles and desktop default. Three development seeds reached year 100 with all nine natives thriving. On the held-out year-50 screen, all three detour runs retained all nine natives and two met all-nine prosperity. Two of the three matched Coevolution runs lost wolves. Longer runs remain in validation. All 76 tests passed, and archived and new recordings verified offline. [Matched calibration and limits](CALIBRATION.md#bounded-land-detours)
