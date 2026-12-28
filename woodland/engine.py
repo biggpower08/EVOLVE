@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field, fields, replace
 import hashlib
+from heapq import heappop, heappush
 import json
 import math
 from random import Random
@@ -183,6 +184,42 @@ class World:
             if not (0 <= px < width and 0 <= py < height) or tiles[int(py)*width+int(px)].water:
                 return False
         return True
+
+    def land_detour(self, x, y, tx, ty, max_steps):
+        """Return the next straight waypoint on a bounded walk around water."""
+        start, target = (int(x), int(y)), (int(tx), int(ty))
+        if start == target or not self.walkable(tx, ty):
+            return None
+        distances, previous = {start: 0}, {}
+        frontier = [(0, 0, start)]
+        while frontier:
+            _, cost, cell = heappop(frontier)
+            if cell == target:
+                break
+            if cost != distances[cell]:
+                continue
+            cx, cy = cell
+            for neighbor in ((cx+1, cy), (cx-1, cy), (cx, cy+1), (cx, cy-1)):
+                nx, ny = neighbor
+                step_cost = cost+1
+                estimate = step_cost + abs(nx-target[0]) + abs(ny-target[1])
+                if (estimate <= max_steps and step_cost < distances.get(neighbor, math.inf)
+                        and self.walkable(nx+.5, ny+.5)):
+                    distances[neighbor] = step_cost
+                    previous[neighbor] = cell
+                    heappush(frontier, (estimate, step_cost, neighbor))
+        if target not in previous:
+            return None
+        path = [target]
+        while previous[path[-1]] != start:
+            path.append(previous[path[-1]])
+        waypoint = None
+        for cx, cy in reversed(path):
+            candidate = (cx+.5, cy+.5)
+            if not self.land_route(x, y, *candidate):
+                break
+            waypoint = candidate
+        return waypoint
 
     @property
     def version(self):

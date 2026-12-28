@@ -464,6 +464,7 @@ def prey_track(world, animal, near):
         foods = (*foods, "slime")
     reach = 1.5*sense_radius(animal.species, world.ecology, animal.genes[2])
     best, distance_limit = None, reach
+    blocked, blocked_distance = None, reach
     for prey in near:
         if (prey.species not in foods or prey.id not in world.entities or prey.action == "BURROW"
                 or not prey.mind or not prey.mind.motion):
@@ -473,8 +474,15 @@ def prey_track(world, animal, near):
             continue
         x, y = prey.x-dx, prey.y-dy
         gap = math.hypot(x-animal.x, y-animal.y)
-        if 1. < gap < distance_limit and world.land_route(animal.x, animal.y, x, y):
-            best, distance_limit = (x, y), gap
+        if 1. < gap < distance_limit:
+            if world.land_route(animal.x, animal.y, x, y):
+                best, distance_limit = (x, y), gap
+            elif gap < blocked_distance:
+                blocked, blocked_distance = (x, y), gap
+    if best is None and blocked is not None and world.ecology == c.DETOUR_SEARCH_ECOLOGY:
+        # Reserve enough energy for feeding after reaching the other bank.
+        steps = min(80, int(max(0., animal.energy-.08)/.007))
+        return world.land_detour(animal.x, animal.y, *blocked, steps)
     return best
 
 
@@ -483,13 +491,18 @@ def patrol(world, animal, previous_destination, near=()):
     habitat_search = world.ecology in c.HABITAT_SEARCH_ECOLOGIES and animal.species == "wolf"
     searching = (world.ecology in c.STABILIZATION_ECOLOGIES and animal.species == "wolf"
                  and animal.energy < (.68 if habitat_search else .52))
-    if world.ecology == c.TRAIL_SEARCH_ECOLOGY and animal.species in ("wolf", "drake") and animal.energy < .70:
+    continue_route = previous_destination and (animal.action == "PATROL" or guided and animal.action == "RECOVER")
+    detouring = world.ecology == c.DETOUR_SEARCH_ECOLOGY
+    near_end = (not detouring or not continue_route
+                or math.dist((animal.x, animal.y), previous_destination) <= world.movement_speed(animal))
+    if (world.ecology in c.TRAIL_SEARCH_ECOLOGIES and animal.species in ("wolf", "drake")
+            and animal.energy < .70 and near_end):
         track = prey_track(world, animal, near)
         if track is not None:
             animal.action = "PATROL"
             world._move(animal, *track)
             return
-    if previous_destination and (animal.action == "PATROL" or guided and animal.action == "RECOVER"):
+    if continue_route:
         x, y = previous_destination
         dx, dy = x-animal.x, y-animal.y
         if math.hypot(dx, dy) > world.movement_speed(animal) and world.land_route(animal.x, animal.y, x, y):

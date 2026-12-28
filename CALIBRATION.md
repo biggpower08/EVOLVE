@@ -413,6 +413,14 @@ The year-100 development screen exposed a second wolf failure on seed 5. Its exa
 
 Seeds 593 and 947 kept all nine natives through year 100 in both profiles. Both reached all-nine prosperity with trail search. Original Coevolution reached all-nine prosperity on 947, while 593 drakes recorded 0.853 births per death. The untouched year-50 regression closed the gate for longer trail-search runs. The full suite passed 75 tests for trail search, and its new recording and the archived Coevolution recording verified offline.
 
+#### Bounded land detours
+
+`woodland_detour_search` can route toward a recent prey track when the straight path is blocked. The search stays on land and is limited by the predator's available energy. The predator follows a reachable waypoint with the existing patrol movement. A track still cannot start a hunt, remove a prey refuge, or supply food.
+
+In the seed-3061 fork from the reconstructed year-29 state, trail search reproduced the wolf extinction. Six wolves survived to year 35 with the detour rule after making 11 kill meals. In the seed-5 fork from year 50, neither profile made any wolf kills and both lost every wolf. Detours can recover a nearby blocked opportunity, but cannot create a useful cue when predators are already far from prey. Fresh year-10 runs on seeds 5, 211, 593, 947 and 3061 all retained nine natives. Four met all-nine prosperity. Wolves on seed 211 again fell short of replacement.
+
+The detour profile also lets an animal finish its current patrol leg before looking for another track. A seed-3061 ablation kept that route retention while disabling detours. It produced nine wolf kill meals and four survivors at year 35, compared with 11 and six when detours were enabled. The enabled fork found usable waypoints on 14 of 18 blocked-track requests across wolves and drakes. Both behavior changes contributed in this fork, with most of the recovery already present under route retention.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |

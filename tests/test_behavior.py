@@ -116,6 +116,21 @@ def test_hungry_predator_follows_recent_reachable_tracks_without_starting_hunt(m
     assert prey_track(world, wolf, (prey,)) is None
 
 
+def test_predator_track_detour_stays_on_land_and_respects_budget():
+    world = World(5, c.DETOUR_SEARCH_ECOLOGY)
+    for y in range(39, 44):
+        for x in range(38, 45):
+            world.tile(x, y).water = x == 41 and y <= 42
+    start, end = (39.5, 40.5), (43.5, 40.5)
+    assert not world.land_route(*start, *end)
+    assert world.land_detour(*start, *end, 4) is None
+
+    waypoint = world.land_detour(*start, *end, 10)
+
+    assert waypoint and waypoint != end and world.land_route(*start, *waypoint)
+    assert world.land_detour(*waypoint, *end, 10)
+
+
 def test_sleep_recovers_fatigue_and_threat_interrupts_it():
     world = World(5, c.BEHAVIOR_ECOLOGY)
     world.tick = 10
