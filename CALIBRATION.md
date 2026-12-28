@@ -400,6 +400,19 @@ The opt-in `woodland_trail_search` profile inherits the original Pass 4C Coevolu
 
 In a headless intervention from the reconstructed year-522 state, the original Coevolution trajectory lost its last wolf at tick 25,511. The trail-search fork still had 12 wolves at that tick and 18 at year 534. By the original loss tick it recorded 93 kill meals and 13 starvation deaths, compared with 68 and 23 in the control, over unequal numbers of wolf animal-ticks. This demonstrates a short checkpoint rescue and does not establish long-term stability. In fresh year-10 development runs, all nine natives persisted on seeds 5, 211, 593 and 947. All nine thrived on 5, 593 and 947, compared with zero of four in the original integrated Coevolution trials. Wolves missed the replacement threshold on 211.
 
+On untouched seeds 3023, 3041, 3061 and 3083, both profiles retained every native through year 10. Trail search cleared all-nine prosperity on three of four, compared with two of four controls. Wolves missed replacement on 3083. The matched year-50 results below cover the seeds that cleared the trail-search year-10 gate.
+
+| Seeds | Coevolution year-50 persistent / thriving | Trail search year-50 persistent / thriving |
+| --- | --- | --- |
+| Development, 5 / 593 / 947 | 3/3 / 3/3 | 3/3 / 3/3 |
+| Untouched, 3023 / 3041 / 3061 | 3/3 / 3/3 | 2/3 / 1/3 |
+
+Across the three development seeds, wolf starvation deaths fell from 147 to 78 and drake starvation deaths fell from 111 to 44. On the untouched seeds, drakes on 3023 missed replacement and wolves on 3061 disappeared at year 31.23. Only 3041 passed all-nine prosperity with trail search. The short-run gains did not generalize to the full untouched cohort. The 50-year evidence is in `runs/trail-search-dev-50` and `runs/trail-search-heldout-50`.
+
+The year-100 development screen exposed a second wolf failure on seed 5. Its exact year-50 trail-search state had 14 wolves. All died by tick 2,569 (year 53.52), with 11 starvation deaths, three aging deaths, zero births and zero kill meals. Only 28 of 984 low-energy, unsatiated scans selected prey. In 97 scans prey were inside nominal sensory distance, while only 28 had any such prey connected by a straight land route. At year 50 the nearest prey were 19–50 tiles away in a straight line, with shortest cardinal land routes of 56–92 tiles. The land was one connected component. Local trail cues with a straight-route constraint could not solve that separation. The matched Coevolution control lost its last drake at year 50.15, seven ticks into its continuation.
+
+Seeds 593 and 947 kept all nine natives through year 100 in both profiles. Both reached all-nine prosperity with trail search. Original Coevolution reached all-nine prosperity on 947, while 593 drakes recorded 0.853 births per death. The untouched year-50 regression closed the gate for longer trail-search runs. The full suite passed 75 tests for trail search, and its new recording and the archived Coevolution recording verified offline.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |
