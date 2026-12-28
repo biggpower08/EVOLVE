@@ -364,6 +364,10 @@ The `woodland_search` follow-up guides patrols with local terrain cues and keeps
 
 ### Pass 4C release verification
 
-The year-500 result is recorded on the Pass 4C branch. The separate readiness copy accepted the 2,000-year target, paused twice at annual checkpoints, and reached year 502 with all nine natives present and the year-500 history intact. The original archive stayed unchanged. This verifies resumption, while the 2,000-year ecological outcome remains unmeasured. [Resume evidence](CALIBRATION.md#verified-2000-year-resume-preparation)
+The year-500 result is recorded on the Pass 4C branch. The separate readiness copy accepted the 2,000-year target, paused twice at annual checkpoints, and reached year 502 with all nine natives present and the year-500 history intact. The original archive stayed unchanged. This verified resumption before the full continuation. [Resume evidence](CALIBRATION.md#verified-2000-year-resume-preparation)
 
 All 70 tests passed on the Pass 4C checkout. The Pass 4B Nutrition, Pass 4C Search, and both directed Coevolution recordings reproduced their original hashes. All six native, passive, and directed trial summaries for the Amberleaf and Sporecap probes report zero API calls. The release preserves the existing spectator launch and old ecology profiles.
+
+### Pass 4C year-2,000 outcome
+
+The headless native-only continuation of seed 2243 ran from the verified year-502 checkpoint to year 2,000 using the existing ecology and thresholds. Seven natives survived and all seven thrived over the final 50 years. Direwolves went extinct at year 531.48 and drakes at year 1,469.02. The final checkpoint restored to the same world hash and preserved the full pre-resume history. No live AI calls were made. [Species results and verification](CALIBRATION.md#seed-2243-native-continuation)

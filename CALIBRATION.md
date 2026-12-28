@@ -232,7 +232,7 @@ Seed 2243 was the only integrated seed eligible to continue. At year 50, all nin
 
 Both arms also met all-nine prosperity at year 100. In the final 50-year window both had median wolf abundance of 19. Wolf replacement was 1.007 in Coevolution and 0.973 in Search. Coevolution recorded 68 cumulative seed deposition attempts and established 2.898 units of seedling biomass. The matched 100-year CPU costs were 613 seconds for Coevolution and 343 for Search. The successful state hashes supplied the original checkpoints for the next continuation.
 
-Both arms resumed from their exact year-100 checkpoints on seed 2243. Coevolution reached year 500 with all nine natives thriving and 1.007 wolf births per death over years 451–500. Search stopped at its first native loss, armored beetles at tick 9727 (year 202.65). It has no year-500 prosperity score. The cumulative CPU costs were 2,053 and 619 seconds, respectively. This is one qualifying held-out trajectory out of eight integrated seeds screened at year 10. The archived result and resumable checkpoints are in `runs/pass4c-final-2243-500`. No 2,000-year Coevolution trial was run.
+Both arms resumed from their exact year-100 checkpoints on seed 2243. Coevolution reached year 500 with all nine natives thriving and 1.007 wolf births per death over years 451–500. Search stopped at its first native loss, armored beetles at tick 9727 (year 202.65). It has no year-500 prosperity score. The cumulative CPU costs were 2,053 and 619 seconds, respectively. This is one qualifying held-out trajectory out of eight integrated seeds screened at year 10. The archived result and resumable checkpoints are in `runs/pass4c-final-2243-500`. The Coevolution arm later continued to year 2,000. See [the final census and prosperity scores](#seed-2243-native-continuation).
 
 ### Introduced lineage probes
 
@@ -268,6 +268,30 @@ Two calls on the Pass 4C branch used that copy, the 2,000-year target, `--resume
 The full native-only continuation used a copy of the verified year-502 Coevolution checkpoint on Pass 4C. It kept the original seed, state, rules, and accumulated samples. The run saves a resumable checkpoint every ten years and continues after native losses, so the final census and prosperity can be measured for the remaining species.
 
 Direwolves were the first native loss at tick 25,511 (year 531.48). They entered the continuation with 16 individuals and then produced 65 births against 81 deaths, including 49 from starvation and 32 from aging. The year-500 all-nine prosperity result remains valid for its original window. The extinction rules out all-nine persistence at year 2,000 for this trajectory.
+
+The run reached tick 96,000 at year 2,000. Drakes were the second and final native loss at tick 70,513 (year 1,469.02). From year 502 through their extinction, they produced 1,566 births against 1,582 deaths, including 1,251 from aging and 320 from starvation. Seven natives persisted through year 2,000, and all seven met the unchanged prosperity criteria over years 1,951–2,000.
+
+| Native | Year-2,000 count | Median abundance | Median occupied cells | Births per death | Abundance CV | Thriving |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Wild grass | 347 | 276.255 | 346 | 1.001 | 0.025 | Yes |
+| Thornbush | 264 | 213.123 | 259.5 | 1.011 | 0.032 | Yes |
+| Glowcap | 214 | 174.717 | 206.5 | 1.002 | 0.045 | Yes |
+| Slime | 37 | 45 | 43.5 | 0.991 | 0.113 | Yes |
+| Horned boar | 54 | 51 | 49 | 1.011 | 0.055 | Yes |
+| Armored beetle | 48 | 50 | 31.5 | 0.991 | 0.054 | Yes |
+| Basilisk | 21 | 21 | 20 | 0.994 | 0.114 | Yes |
+| Direwolf | 0 | 0 | 0 | — | — | Extinct |
+| Drake | 0 | 0 | 0 | — | — | Extinct |
+
+Median abundance uses biomass for plants and fungi and individuals for animals. The final window contained no qualifying drought setbacks, so drought recovery is unmeasured in this run. This is one native trajectory, and it fell short of both all-nine and eight-native persistence.
+
+The year-2,000 checkpoint restored to world SHA-256 `59a089a05c22b259a1eca200e1cf3eb36e52675fddbb4c969d1a263329e43db9`. The demographic, biomass, occupied-cell, weather, and resource records matched the original checkpoint through year 502. Recalculating each final-window criterion independently reproduced every prosperity flag. The continuation used approximately 6,076 CPU seconds and made zero live AI calls. The report and checkpoint are in `runs/pass4c-2243-2000`.
+
+To reproduce the continuation, copy the verified year-502 `plan.json` and checkpoint into a new run directory, then run this on Pass 4C:
+
+```powershell
+python -m woodland calibrate --seeds 2243 --ecologies woodland_coevolution --years 2000 --jobs 1 --resume --checkpoint-years 10 --out runs/pass4c-2243-2000-repeat
+```
 
 ## Pass 3A measurements
 
