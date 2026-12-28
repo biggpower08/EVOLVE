@@ -124,7 +124,12 @@ def transfer(world, animal, resource, amount, food, target=None, *, quality=1., 
     gain = min(max(0., 1.-animal.energy), amount*min(1., efficiency(animal, resource)*quality))
     animal.energy += gain
     if animal.species in ("wolf", "basilisk", "drake") and resource != MEAT:
-        animal.satiety = max(animal.satiety, round(gain*30))
+        duration = round(gain*30)
+        if world.ecology == c.BASILISK_MEAL_ECOLOGY and animal.species == "basilisk" and gain > 0.:
+            # Meals arrive after decision-making. The next tick first debits
+            # one unit, so count the boundary before the usable meal window.
+            duration += 1
+        animal.satiety = max(animal.satiety, duration)
     world.tile(animal.x, animal.y).detritus += amount-gain
     source = FOODS[resource]
     if world.flows is not None:

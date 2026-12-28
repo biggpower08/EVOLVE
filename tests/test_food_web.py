@@ -210,3 +210,21 @@ def test_seed_escape_reduces_local_competition_and_defense_costs_biomass():
     counts = Counter(thorn=400)
     assert seed_establishment(world, seed, 24, 24, crowded, counts) < .10
     assert seed_establishment(world, seed, 50, 50, crowded, counts) == 1.
+
+
+def test_counted_basilisk_snack_remains_active_at_next_decision():
+    world = World(5, c.BASILISK_MEAL_ECOLOGY)
+    x, y = site(world)
+    basilisk = world.spawn("basilisk", x, y)
+    basilisk.age = world.maturity("basilisk")
+    basilisk.digestion = food.allocation(insects=.45)
+    world.life.random = lambda: .99
+
+    for profile, expected in ((c.BASILISK_MEAL_ECOLOGY, 2), (c.WOLF_DISPERSAL_ECOLOGY, 1)):
+        world.ecology = profile
+        basilisk.energy, basilisk.satiety = .64, 0
+        assert food.transfer(world, basilisk, food.INSECTS, .10, "litter") == pytest.approx(.046153846)
+        assert basilisk.satiety == expected
+        world.flows = Counter()
+        animal_step(world, basilisk, (), Counter({"basilisk": 1}), set())
+        assert world.flows["repro:basilisk:before:0"] == (expected == 2)

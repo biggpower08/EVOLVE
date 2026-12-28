@@ -223,7 +223,7 @@ def leave_pack(world, animal, near, previous, destination):
 def guide_idle(world, animal, near, tile, previous, destination):
     mind = animal.mind
     species = animal.species
-    if world.ecology == c.WOLF_DISPERSAL_ECOLOGY and species == "wolf" and leave_pack(
+    if world.ecology in c.WOLF_DISPERSAL_ECOLOGIES and species == "wolf" and leave_pack(
             world, animal, near, previous, destination):
         return True
     if species == "boar" and animal.parent and animal.age < world.maturity(species) and animal.energy > .67:
