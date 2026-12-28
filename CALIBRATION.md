@@ -433,6 +433,24 @@ The fresh held-out cohort used seeds 3221, 3259, 3271 and 3301. All nine persist
 
 The evidence supports advancing 3221 and 3259 to year 100. Seed 3271 preserved all nine without passing the prosperity gate. All 76 regression tests passed. The detour and archived trail-search recordings verified offline. Raw comparisons are in `runs/detour-search-heldout-10` and `runs/detour-search-heldout-50`.
 
+Both qualified detour seeds retained nine natives through year 100. On 3221 all nine thrived. On 3259, drakes declined to three individuals and missed replacement at 0.842 births per death. The matched 3259 Coevolution control retained all nine thriving. In an eight-year headless fork of the exact year-100 states, detour drakes selected reachable prey in 327 of 1,613 hungry scans, compared with 2,308 of 2,569 in the control. Median distance to the nearest main-diet prey was 8.4 tiles versus 3.2. Detour drakes nevertheless rebounded from three to seven in that fork. Giving them earlier access to the existing exposed-slime fallback when ordinary prey were unavailable produced 21 kills in a ten-year pilot, equal to the unchanged fork, and ten starvation deaths versus six. That change was discarded.
+
+Seed 3061 cleared the year-100 prosperity gate and continued toward year 500 with archived checkpoints every 25 years. All nine thrived at the year-175 checkpoint, but wolves disappeared at tick 9,494 (year 197.79). From year 175 they recorded 43 births against 55 deaths, including 17 from starvation and 38 from aging. At year 175, 12 wolves occupied two compact groups. The year-190 reconstruction had all 13 wolves concentrated within a single group near the southeastern edge. The other eight natives remained present, so the run ended at the first loss without a year-500 score.
+
+Held-out seed 3221 had all nine thriving at year 450. At year 475, all nine persisted, but basilisk replacement fell to 0.873 with two individuals remaining. Basilisks disappeared at tick 23,121 (year 481.69). The 500-year gate therefore failed on both advanced detour seeds, for different predators. Intermediate checkpoints remain in `runs/detour-search-3221-500/archive` and `runs/detour-search-3061-500/archive`.
+
+The replay from the reconstructed year-190 state reproduced the loss. Wolves found reachable prey in 1,591 of 1,602 eligible contact scans across all ages, in contrast to the discovery failure on seed 5. They started 229 pursuits and landed 47 strikes, with 41 meat feeding events including shared feeds. Kills and sharing returned 9.76 energy against 20.30 in upkeep in that window. This was a pursuit and feeding deficit despite frequent contact. More search reach alone would be unlikely to address it.
+
+#### Young-wolf dispersal
+
+A separate year-190 pilot gave wolves the existing Pass 4D bounded approach allowance. Four wolves remained at year 202, after 46 kills and 12 starvation deaths. The route change helped that fork survive beyond the original extinction date, but pursuit exhaustion increased late in the window. The approach allowance was not added to the dispersal profile.
+
+`woodland_wolf_dispersal` instead changes idle movement shortly after wolves mature. A fed and hydrated young wolf near multiple adults can take a walkable leg away from the group, using the existing patrol action and destination. The rule is local and adds no breeding benefit, food, population cap, or saved field. From the earlier year-175 checkpoint on 3061, the dispersal pilot retained 18 wolves at year 202, with 65 births and four starvation deaths. This tests a different intervention window from the approach pilot, so the end counts are not a direct comparison of the two mechanisms. Fresh starts are required to judge repeatability.
+
+The initial development screen kept all nine natives alive through year 10 on 5, 211, 593, 947 and 3061. All nine thrived on 5, 593 and 3061. Wolves missed replacement on 211 and 947. Three of five trials qualified, compared with four of five for detour search alone, so the checkpoint improvement has an early replacement trade-off in the fresh cohort. Longer gates retain their original criteria. [Pass 4C seed 2243 diagnosis](https://github.com/biggpower08/EVOLVE/blob/894db96eca042b4bdd8d8e01b713d131d1972142/CALIBRATION.md#seed-2243-extinction-diagnostics)
+
+All three qualifying development seeds met all-nine prosperity at year 50. On four untouched seeds (3541, 3571, 3613 and 3623), both detour and dispersal retained all nine natives at year 10 and passed all-nine prosperity on three of four. The dispersal profile qualified on 3541, 3613 and 3623. The prior detour profile qualified on 3571, 3613 and 3623. All 77 tests passed. The new dispersal recording and archived detour recording verified against their original hashes.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |

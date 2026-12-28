@@ -131,6 +131,23 @@ def test_predator_track_detour_stays_on_land_and_respects_budget():
     assert world.land_detour(*waypoint, *end, 10)
 
 
+def test_fed_young_wolf_can_leave_a_crowded_pack(monkeypatch):
+    world = World(5, c.WOLF_DISPERSAL_ECOLOGY)
+    x, y = ground(world)
+    wolf = world.spawn("wolf", x, y)
+    peers = [world.spawn("wolf", x+gap, y) for gap in (1., 2.)]
+    for animal in (wolf, *peers):
+        animal.age = world.maturity("wolf")
+    wolf.energy, wolf.hydration = .75, .80
+    monkeypatch.setattr(world, "land_route", lambda *_: True)
+    monkeypatch.setattr(world, "_move", lambda animal, tx, ty: setattr(animal, "destination", (tx, ty)))
+
+    assert behavior.leave_pack(world, wolf, peers, "REST", None)
+    assert wolf.action == "PATROL" and wolf.destination[0] < x
+    wolf.energy = .59
+    assert not behavior.leave_pack(world, wolf, peers, "REST", None)
+
+
 def test_sleep_recovers_fatigue_and_threat_interrupts_it():
     world = World(5, c.BEHAVIOR_ECOLOGY)
     world.tick = 10

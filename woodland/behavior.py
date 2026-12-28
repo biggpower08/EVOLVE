@@ -1,7 +1,7 @@
 """Short-term animal objectives layered over the fixed-step ecosystem."""
 
 from dataclasses import dataclass, field
-from math import hypot
+from math import atan2, cos, hypot, sin
 
 from . import config as c
 
@@ -191,9 +191,41 @@ def choose_rest(world, animal, tile, phase, settings, previous):
     return False
 
 
+def leave_pack(world, animal, near, previous, destination):
+    maturity = world.maturity("wolf")
+    if (not maturity <= animal.age < maturity+c.YEAR//2 or animal.energy < .60
+            or animal.hydration < .65 or animal.mind.fatigue > .55):
+        return False
+    x, y = animal.x, animal.y
+    waypoint = None
+    if (previous == "PATROL" and destination and hypot(x-destination[0], y-destination[1]) > 1.
+            and world.land_route(x, y, *destination)):
+        waypoint = destination
+    else:
+        adults = [peer for peer in near if peer is not animal and peer.species == "wolf"
+                  and peer.id in world.entities and peer.age >= maturity and (peer.x-x)**2+(peer.y-y)**2 < 36.]
+        if len(adults) >= 2:
+            dx = x-sum(peer.x for peer in adults)/len(adults)
+            dy = y-sum(peer.y for peer in adults)/len(adults)
+            bearing = atan2(dy, dx)
+            for turn in (0., .6, -.6, 1.2, -1.2):
+                candidate = (x+18.*cos(bearing+turn), y+18.*sin(bearing+turn))
+                if world.land_route(x, y, *candidate):
+                    waypoint = candidate
+                    break
+    if waypoint is None:
+        return False
+    animal.action = "PATROL"
+    world._move(animal, *waypoint)
+    return True
+
+
 def guide_idle(world, animal, near, tile, previous, destination):
     mind = animal.mind
     species = animal.species
+    if world.ecology == c.WOLF_DISPERSAL_ECOLOGY and species == "wolf" and leave_pack(
+            world, animal, near, previous, destination):
+        return True
     if species == "boar" and animal.parent and animal.age < world.maturity(species) and animal.energy > .67:
         parent = next((peer for peer in near if peer.id == animal.parent and peer.id in world.entities), None)
         if parent and 2.8 < hypot(animal.x-parent.x, animal.y-parent.y) <= 6.:

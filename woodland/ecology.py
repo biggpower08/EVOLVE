@@ -479,7 +479,7 @@ def prey_track(world, animal, near):
                 best, distance_limit = (x, y), gap
             elif gap < blocked_distance:
                 blocked, blocked_distance = (x, y), gap
-    if best is None and blocked is not None and world.ecology == c.DETOUR_SEARCH_ECOLOGY:
+    if best is None and blocked is not None and world.ecology in c.DETOUR_SEARCH_ECOLOGIES:
         # Reserve enough energy for feeding after reaching the other bank.
         steps = min(80, int(max(0., animal.energy-.08)/.007))
         return world.land_detour(animal.x, animal.y, *blocked, steps)
@@ -492,7 +492,7 @@ def patrol(world, animal, previous_destination, near=()):
     searching = (world.ecology in c.STABILIZATION_ECOLOGIES and animal.species == "wolf"
                  and animal.energy < (.68 if habitat_search else .52))
     continue_route = previous_destination and (animal.action == "PATROL" or guided and animal.action == "RECOVER")
-    detouring = world.ecology == c.DETOUR_SEARCH_ECOLOGY
+    detouring = world.ecology in c.DETOUR_SEARCH_ECOLOGIES
     near_end = (not detouring or not continue_route
                 or math.dist((animal.x, animal.y), previous_destination) <= world.movement_speed(animal))
     if (world.ecology in c.TRAIL_SEARCH_ECOLOGIES and animal.species in ("wolf", "drake")
