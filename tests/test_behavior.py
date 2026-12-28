@@ -3,7 +3,7 @@ import json
 
 from woodland import behavior, config as c, evolution
 from woodland.calibration import animal_diagnostics
-from woodland.ecology import animal_step, patrol, pursuit_deadline, select_contact
+from woodland.ecology import animal_step, patrol, prey_track, pursuit_deadline, select_contact
 from woodland.engine import World, digest
 from woodland.policy import apply, decision, options, validate
 from woodland.runs import Recorder, verify_recording
@@ -93,6 +93,27 @@ def test_hungry_wolf_uses_shoreline_cue_only_on_walkable_patrol_legs(monkeypatch
     reachable.remove(west)
     patrol(world, wolf, None)
     assert wolf.destination == east
+
+
+def test_hungry_predator_follows_recent_reachable_tracks_without_starting_hunt(monkeypatch):
+    world = World(5, c.TRAIL_SEARCH_ECOLOGY)
+    world.tick = 10
+    x, y = ground(world)
+    wolf = world.spawn("wolf", x, y)
+    wolf.energy = .55
+    prey = world.spawn("boar", x+4., y)
+    prey.mind.motion = (.5, 0., 9)
+    track = (x+3.5, y)
+    assert prey_track(world, wolf, (prey,)) == track
+
+    patrol(world, wolf, None, (prey,))
+
+    assert wolf.action == "PATROL" and wolf.destination == track and wolf.target is None
+    prey.mind.motion = (.5, 0., 6)
+    assert prey_track(world, wolf, (prey,)) is None
+    prey.mind.motion = (.5, 0., 9)
+    monkeypatch.setattr(world, "land_route", lambda *_: False)
+    assert prey_track(world, wolf, (prey,)) is None
 
 
 def test_sleep_recovers_fatigue_and_threat_interrupts_it():

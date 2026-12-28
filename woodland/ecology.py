@@ -457,11 +457,38 @@ def select_contact(world, animal, near, counts, previous_target=None):
     return food, target, danger, density
 
 
-def patrol(world, animal, previous_destination):
+def prey_track(world, animal, near):
+    """Find a recent reachable prey track without turning it into a hunt target."""
+    foods = HUNTER_DIETS[animal.species]
+    if animal.species == "drake" and animal.energy < .52:
+        foods = (*foods, "slime")
+    reach = 1.5*sense_radius(animal.species, world.ecology, animal.genes[2])
+    best, distance_limit = None, reach
+    for prey in near:
+        if (prey.species not in foods or prey.id not in world.entities or prey.action == "BURROW"
+                or not prey.mind or not prey.mind.motion):
+            continue
+        dx, dy, tick = prey.mind.motion
+        if world.tick-tick > field_behavior.MEMORY_LIFETIME["trail"]:
+            continue
+        x, y = prey.x-dx, prey.y-dy
+        gap = math.hypot(x-animal.x, y-animal.y)
+        if 1. < gap < distance_limit and world.land_route(animal.x, animal.y, x, y):
+            best, distance_limit = (x, y), gap
+    return best
+
+
+def patrol(world, animal, previous_destination, near=()):
     guided = world.ecology in c.SEARCH_ECOLOGIES and animal.species in PREDATORS
     habitat_search = world.ecology in c.HABITAT_SEARCH_ECOLOGIES and animal.species == "wolf"
     searching = (world.ecology in c.STABILIZATION_ECOLOGIES and animal.species == "wolf"
                  and animal.energy < (.68 if habitat_search else .52))
+    if world.ecology == c.TRAIL_SEARCH_ECOLOGY and animal.species in ("wolf", "drake") and animal.energy < .70:
+        track = prey_track(world, animal, near)
+        if track is not None:
+            animal.action = "PATROL"
+            world._move(animal, *track)
+            return
     if previous_destination and (animal.action == "PATROL" or guided and animal.action == "RECOVER"):
         x, y = previous_destination
         dx, dy = x-animal.x, y-animal.y
@@ -966,7 +993,7 @@ def animal_step(world, animal, near, counts, occupied):
             animal.action = "REST"
             animal.energy += .45*upkeep
         else:
-            patrol(world, animal, previous_destination)
+            patrol(world, animal, previous_destination, near if prey is None else ())
     elif (profile or world.width == c.REGIONAL_WORLD[0] and species in ("beetle", "basilisk")) and (
             animal.energy >= .61 and animal.hydration >= .50):
         # Satisfied animals save energy close to their preferred cover.

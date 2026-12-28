@@ -392,6 +392,14 @@ The close-prey rule improved all-nine persistence from one to two matched seeds 
 
 The new seed-2203 replay verified to `af1a34115780bef3901fc21559ef8427a0332a4f1f0fab4a86b038503b22e245`. The riparian replay verified against its archived hash. All simulation and replay runs were offline.
 
+### Local prey-track experiment
+
+The [Pass 4C seed-2243 trace](https://github.com/biggpower08/EVOLVE/blob/894db96eca042b4bdd8d8e01b713d131d1972142/CALIBRATION.md#seed-2243-extinction-diagnostics) reproduced the wolf extinction from year 502. Reachable prey fell from 65.6% to 23.3% of hungry adult scans as nearest-prey distance rose from 6.6 to 19.9 tiles. The drake loss almost a millennium later has no nearby full checkpoint. The annual record establishes a replacement deficit and persistent prey populations elsewhere on the map.
+
+The opt-in `woodland_trail_search` profile inherits the original Pass 4C Coevolution rules. When a hungry wolf or drake would patrol and has no visible reachable prey target, it can walk toward a nearby recent prey track. It reads the existing movement records of local prey and checks for a land route. A track does not start a pursuit or bypass concealment, and ordinary patrol still applies when no track is usable. The profile does not change combat, reproduction, food stock, terrain generation or the desktop default.
+
+In a headless intervention from the reconstructed year-522 state, the original Coevolution trajectory lost its last wolf at tick 25,511. The trail-search fork still had 12 wolves at that tick and 18 at year 534. By the original loss tick it recorded 93 kill meals and 13 starvation deaths, compared with 68 and 23 in the control, over unequal numbers of wolf animal-ticks. This demonstrates a short checkpoint rescue and does not establish long-term stability. In fresh year-10 development runs, all nine natives persisted on seeds 5, 211, 593 and 947. All nine thrived on 5, 593 and 947, compared with zero of four in the original integrated Coevolution trials. Wolves missed the replacement threshold on 211.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |
