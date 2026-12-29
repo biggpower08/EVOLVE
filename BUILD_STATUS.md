@@ -389,3 +389,9 @@ At year 50, 2203 sustained all nine natives with eight thriving, and 2293 sustai
 ### Predator tracks and land detours
 
 The opt-in `woodland_detour_search` profile lets hungry predators follow recent local prey tracks around land obstacles when their energy permits. It uses the current movement history and patrol destination, with no new saved state or dependencies. It preserves the original ecology profiles and desktop default. Three development seeds reached year 100 with all nine natives thriving. On the held-out year-50 screen, all three detour runs retained all nine natives and two met all-nine prosperity. Two of the three matched Coevolution runs lost wolves. Longer runs remain in validation. All 76 tests passed, and archived and new recordings verified offline. [Matched calibration and limits](CALIBRATION.md#bounded-land-detours)
+
+### Five-hundred-year continuations and targeted follow-ups
+
+Young-Wolf Dispersal on seed 3061 and Detour Search on held-out seed 3541 reached year 500 with all nine natives thriving. Three other qualifying trajectories lost either basilisks or boars before year 500. The two successful checkpoints advanced to year 2,000 with annual measurements and regular snapshots. The Basilisk Meals pilot corrected a one-tick feeding issue and reached all-nine prosperity through year 100 on three development seeds. It passed the held-out year-50 screen on two of four seeds, compared with three of four for its control.
+
+Longer Wolf Patrol passed all five development starts at year 10. Its seed-3613 checkpoint pilot retained wolves and boars through year 80, although only two wolves remained. The matched 50-year and unseen-seed checks are underway. The desktop launch preset remains unchanged. [Calibration and remaining limits](CALIBRATION.md#young-wolf-dispersal)

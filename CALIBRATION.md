@@ -453,7 +453,9 @@ All three qualifying development seeds met all-nine prosperity at year 50. On fo
 
 All nine natives persisted in both profiles on the three matched held-out continuations to year 50. All three dispersal runs passed prosperity, compared with two of three detour controls. On development seeds, all nine persisted through year 100. Seeds 593 and 3061 passed all-nine prosperity and advanced to year 500. Seed 5 wolves missed prosperity on volatility despite replacing losses, with an abundance coefficient of variation of 0.596 against the 0.55 limit.
 
-The matched held-out year-100 screen favored the original detour profile. All three controls thrived. With dispersal, 3541 met all-nine prosperity, wolves on 3623 missed replacement at 0.861, and wolves on 3613 disappeared at year 70.60. In the direct 3613 replay from year 65, 1,102 of 1,325 hungry scans selected prey, but wolves started only 22 hunts and landed 12 strikes. Starvation caused 12 of the 13 deaths. Boar counts stayed between four and 11 over the last decade, while slime remained above 42. The same-seed comparison on 3541 continues from both qualified year-100 checkpoints.
+The matched held-out year-100 screen favored the original detour profile. All three controls thrived. With dispersal, 3541 met all-nine prosperity, wolves on 3623 missed replacement at 0.861, and wolves on 3613 disappeared at year 70.60. In the direct 3613 replay from year 65, 1,102 of 1,325 hungry scans selected prey, but wolves started only 22 hunts and landed 12 strikes. Starvation caused 12 of the 13 deaths. Boar counts stayed between four and 11 over the last decade, while slime remained above 42.
+
+Five trajectories from these cohorts qualified for the 500-year continuation. Two kept all nine natives and met all-nine prosperity at year 500. The dispersal profile passed on development seed 3061 and the detour profile passed on held-out seed 3541. Dispersal lost basilisks on seeds 593 and 3541 at years 156.96 and 138.27. The other detour trial, on held-out seed 3623, lost boars at year 415.08. The two successful checkpoints were selected for 2,000-year follow-up, continuing after a first loss to measure near-all persistence and prosperity. They represent different profiles, and more independent runs are needed to establish repeatability within one profile.
 
 #### Fungal toxin dose
 
@@ -467,7 +469,21 @@ The dispersal rollout on seed 593 lost basilisks at tick 7,534 (year 156.96). Fr
 
 The opt-in `woodland_basilisk_meals` profile gives absorbed non-meat meals a boundary tick before its ordinary satiety duration. This leaves meal energy, biological requirements, and reproduction probability in the existing rules. In a matched year-150 fork on seed 593, the baseline had one birth and four clear checks before extinction. The timing pilot reached year 165 with nine basilisks, 18 births and 249 clear checks. This is a checkpoint intervention on a particular late diet and needs fresh matched validation before long-run use.
 
-The implementation reproduced the pilot's census and eligibility counts. All nine natives persisted on five fresh development seeds through year 10. Four met all-nine prosperity (211, 593, 947 and 3061), compared with three under dispersal alone. Wolves on seed 5 missed replacement. The four qualifying runs continue from their exact year-10 checkpoints.
+The implementation reproduced the pilot's census and eligibility counts. All nine natives persisted on five fresh development seeds through year 10. Four met all-nine prosperity (211, 593, 947 and 3061), compared with three under dispersal alone. Wolves on seed 5 missed replacement.
+
+At year 50, seeds 593, 947 and 3061 met all-nine prosperity. All three repeated that result at year 100. Wolves on seed 211 disappeared at tick 1,177 (year 24.52), with 39 starvation deaths since founding. In the exact replay from year 18, every adult hungry scan had reachable prey. Wolves started 258 boar hunts, landed 39 strikes, and abandoned 77 pursuits from exhaustion and 48 at the time limit. Starvation caused 18 of the 25 wolf deaths in this final interval.
+
+On held-out seeds 3821, 3851, 3881 and 3907, both profiles retained all nine natives through year 10. Dispersal met all-nine prosperity on three of four, and Basilisk Meals on two of four. At year 50, Dispersal passed on 3821, 3851 and 3881. Basilisk Meals passed on 3821 and 3851 and lost boars on 3881 and wolves on 3907. The dispersal control had already lost its basilisk lineage on 3907. The earlier promise on development seeds did not repeat on this held-out screen.
+
+#### Longer wolf patrol legs
+
+On dispersal seed 3613, slimes were 44–71 tiles from the wolves at year 65. None of 1,086 scans that selected a boar had a reachable slime alternative. Reweighting prey preference reproduced the original outcome. Allowing wolves to take any close encounter kept wolves alive but eliminated the boars by year 68.
+
+The opt-in `woodland_wolf_patrol` experiment builds on Young-Wolf Dispersal. When wolves look for another patrol leg without taking a fresh prey track, the existing waypoint selector favors heading continuity and distance over the local moisture and cover score. Hunting, diet, and the land-route check use their existing rules. In the year-65 checkpoint pilot, the wolf-only variant made 44 boar kills and had 26 births and 27 starvation deaths through year 80, ending with two wolves and 19 boars. The unchanged fork lost wolves at year 70.60 after six boar kills, two births and 12 starvation deaths. This is evidence of a longer-lived predator–prey interaction in one fork. Wolves still ended at low abundance.
+
+The implementation reproduced the pilot counts. All nine natives persisted and met prosperity on all five development starts at year 10 (5, 211, 593, 947 and 3061), compared with three of five under Young-Wolf Dispersal. In a separate cross-profile fork from the Basilisk Meals seed-211 checkpoint, patrol still lost the wolves before year 27. That comparison also changes the basilisk feeding rule. The fresh cohort advances to year 50, with a separate matched set of unseen seeds.
+
+**PONYTAIL RESULT.** The experimental rule reuses the existing patrol scoring, routes, and prey tracks. It adds one preset and no saved fields or dependencies. The waypoint regression tests cover reachable legs and fallback. Both the new recording and the archived Basilisk Meals recording verified offline.
 
 ## Pass 3A measurements
 

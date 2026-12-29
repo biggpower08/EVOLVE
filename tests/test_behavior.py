@@ -116,6 +116,30 @@ def test_hungry_predator_follows_recent_reachable_tracks_without_starting_hunt(m
     assert prey_track(world, wolf, (prey,)) is None
 
 
+def test_wolf_search_prefers_long_walkable_legs_and_falls_back(monkeypatch):
+    world = World(5, c.WOLF_PATROL_ECOLOGY)
+    wolf = world.spawn("wolf", 40.5, 40.5)
+    wolf.energy = .45
+    short, long = (47.5, 40.5), (54.5, 40.5)
+    for point, moisture in ((short, .7), (long, .6)):
+        tile = world.tile(*point)
+        tile.cover, tile.moisture = .63, moisture
+    reachable = {short, long}
+    monkeypatch.setattr(world.life, "uniform", lambda *_: 0.)
+    monkeypatch.setattr(world, "land_route", lambda x, y, tx, ty: (tx, ty) in reachable)
+    monkeypatch.setattr(world, "_move", lambda animal, x, y: setattr(animal, "destination", (x, y)))
+
+    patrol(world, wolf, None)
+    assert wolf.destination == long
+    reachable.remove(long)
+    patrol(world, wolf, None)
+    assert wolf.destination == short
+    reachable.add(long)
+    world.ecology = c.WOLF_DISPERSAL_ECOLOGY
+    patrol(world, wolf, None)
+    assert wolf.destination == short
+
+
 def test_predator_track_detour_stays_on_land_and_respects_budget():
     world = World(5, c.DETOUR_SEARCH_ECOLOGY)
     for y in range(39, 44):

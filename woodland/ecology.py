@@ -531,6 +531,10 @@ def patrol(world, animal, previous_destination, near=()):
         def quality(route):
             x, y, turn = route
             tile = world.tile(x, y)
+            if world.ecology == c.WOLF_PATROL_ECOLOGY and animal.species == "wolf":
+                # Without a fresh trail, cover more ground before resampling habitat.
+                return (.25*tile.moisture - .25*abs(tile.cover-preferred)
+                        + .50*math.cos(turn) + .012*math.hypot(x-animal.x, y-animal.y))
             if searching and habitat_search:
                 # Sample a shoreline gradient at reachable endpoints. The cue
                 # levels off by the bank so wolves can patrol along the corridor.
