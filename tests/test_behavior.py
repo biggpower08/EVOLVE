@@ -172,6 +172,27 @@ def test_fed_young_wolf_can_leave_a_crowded_pack(monkeypatch):
     assert not behavior.leave_pack(world, wolf, peers, "REST", None)
 
 
+def test_boar_dispersal_profile_reuses_same_species_waypoint(monkeypatch):
+    world = World(5, c.BOAR_DISPERSAL_ECOLOGY)
+    x, y = ground(world)
+    boar = world.spawn("boar", x, y)
+    peers = [world.spawn("boar", x+gap, y) for gap in (1., 2.)]
+    wolf = world.spawn("wolf", x+.25, y)
+    for animal in (boar, wolf, *peers):
+        animal.age = world.maturity(animal.species)
+    boar.energy, boar.hydration = .70, .80
+    tile = world.tile(x, y)
+    monkeypatch.setattr(world, "land_route", lambda *_: True)
+    monkeypatch.setattr(world, "_move", lambda animal, tx, ty: setattr(animal, "destination", (tx, ty)))
+
+    assert not behavior.guide_idle(world, boar, (peers[0], wolf), tile, "REST", None)
+    assert behavior.guide_idle(world, boar, (*peers, wolf), tile, "REST", None)
+    assert boar.action == "PATROL" and boar.destination[0] < x
+
+    world.ecology = c.DETOUR_SEARCH_ECOLOGY
+    assert not behavior.guide_idle(world, boar, peers, tile, "REST", None)
+
+
 def test_sleep_recovers_fatigue_and_threat_interrupts_it():
     world = World(5, c.BEHAVIOR_ECOLOGY)
     world.tick = 10

@@ -192,7 +192,7 @@ def choose_rest(world, animal, tile, phase, settings, previous):
 
 
 def leave_pack(world, animal, near, previous, destination):
-    maturity = world.maturity("wolf")
+    maturity = world.maturity(animal.species)
     if (not maturity <= animal.age < maturity+c.YEAR//2 or animal.energy < .60
             or animal.hydration < .65 or animal.mind.fatigue > .55):
         return False
@@ -202,7 +202,7 @@ def leave_pack(world, animal, near, previous, destination):
             and world.land_route(x, y, *destination)):
         waypoint = destination
     else:
-        adults = [peer for peer in near if peer is not animal and peer.species == "wolf"
+        adults = [peer for peer in near if peer is not animal and peer.species == animal.species
                   and peer.id in world.entities and peer.age >= maturity and (peer.x-x)**2+(peer.y-y)**2 < 36.]
         if len(adults) >= 2:
             dx = x-sum(peer.x for peer in adults)/len(adults)
@@ -223,8 +223,9 @@ def leave_pack(world, animal, near, previous, destination):
 def guide_idle(world, animal, near, tile, previous, destination):
     mind = animal.mind
     species = animal.species
-    if world.ecology in c.WOLF_DISPERSAL_ECOLOGIES and species == "wolf" and leave_pack(
-            world, animal, near, previous, destination):
+    disperses = ((species == "wolf" and world.ecology in c.WOLF_DISPERSAL_ECOLOGIES)
+                 or (species == "boar" and world.ecology == c.BOAR_DISPERSAL_ECOLOGY))
+    if disperses and leave_pack(world, animal, near, previous, destination):
         return True
     if species == "boar" and animal.parent and animal.age < world.maturity(species) and animal.energy > .67:
         parent = next((peer for peer in near if peer.id == animal.parent and peer.id in world.entities), None)
