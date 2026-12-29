@@ -479,6 +479,8 @@ At year 50, seeds 593, 947 and 3061 met all-nine prosperity. All three repeated 
 
 On held-out seeds 3821, 3851, 3881 and 3907, both profiles retained all nine natives through year 10. Dispersal met all-nine prosperity on three of four, and Basilisk Meals on two of four. At year 50, Dispersal passed on 3821, 3851 and 3881. Basilisk Meals passed on 3821 and 3851 and lost boars on 3881 and wolves on 3907. The dispersal control had already lost its basilisk lineage on 3907. The earlier promise on development seeds did not repeat on this held-out screen.
 
+Of the two seeds where both profiles qualified at year 50, both dispersal controls still met all-nine prosperity at year 100. Basilisk Meals passed on 3821 and lost wolves on 3851 at year 62.40. The two 3821 runs and the 3851 dispersal control advance from their year-100 snapshots.
+
 #### Longer wolf patrol legs
 
 On dispersal seed 3613, slimes were 44–71 tiles from the wolves at year 65. None of 1,086 scans that selected a boar had a reachable slime alternative. Reweighting prey preference reproduced the original outcome. Allowing wolves to take any close encounter kept wolves alive but eliminated the boars by year 68.
@@ -487,7 +489,7 @@ The opt-in `woodland_wolf_patrol` experiment builds on Young-Wolf Dispersal. Whe
 
 The implementation reproduced the pilot counts. All nine natives persisted and met prosperity on all five development starts at year 10 (5, 211, 593, 947 and 3061), compared with three of five under Young-Wolf Dispersal. Both profiles met all-nine prosperity on three of four untouched starts (4001, 4013, 4049 and 4073). Wolf replacement missed on 4013 under both profiles. In a separate cross-profile fork from the Basilisk Meals seed-211 checkpoint, patrol still lost the wolves before year 27. That comparison also changes the basilisk feeding rule.
 
-At year 50, all five development patrol runs still had all nine natives thriving. They advanced to year 100. The unseen matched comparisons continue to year 50. The 35-test behavior and food-web suite passed for the Longer Wolf Patrol checkpoint.
+At year 50, all five development patrol runs still had all nine natives thriving. On unseen seeds, Longer Wolf Patrol met all-nine persistence and prosperity on all four runs, compared with two of four for the dispersal control. The controls lost basilisks on 4013 at year 42.40 and wolves on 4049 at year 42.77. The qualifying runs advance to year 100. The 35-test behavior and food-web suite passed for the Longer Wolf Patrol checkpoint.
 
 The exact seed-211 control started 75 pursuits with fatigue above 0.62. Those pursuits produced three strikes and 62 recorded abandonments. Of the 77 fatigue abandonments across all starts, 75 occurred before the deadline expired. The median prey gap at those abandonments was 3.45 tiles. Giving tired wolves the existing recovery action before pursuing a close prey animal delayed extinction to between years 26 and 27. It produced fewer strikes (31 versus 39) and fewer meat feeding events (25 versus 31) than the unchanged fork. This change was discarded.
 
@@ -510,6 +512,8 @@ At year 550 on detour seed 3541, basilisks still hunted and replaced losses. The
 On the same 3541 checkpoint, combining the existing young-boar dispersal and basilisk meal timing rules retained all nine natives at year 575, including 11 basilisks and five boars. The combined rule also retained all nine in the 3623 fork at year 425. It held 31 boars across five 10×10 tile blocks. Boars resumed eating leaves and fruit by year 421. These are paired tests of two specific failure windows. The `woodland_foraging` preset runs the same two rules from founding for independent calibration.
 
 **PONYTAIL RESULT.** Foraging reuses two existing mechanisms through a single opt-in profile. It adds no state, dependencies, or resource transfers. The implementation matched both checkpoint pilots. Three targeted tests passed, and Foraging and Young-Boar Dispersal recordings verified offline.
+
+All five Foraging development starts retained every native at year 10. All nine thrived on 5, 593 and 3061. Wolves missed replacement on 211 and 947. Boars also missed replacement on 947. The three qualifying exact checkpoints advance to year 50.
 
 ## Pass 3A measurements
 
