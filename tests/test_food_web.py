@@ -220,7 +220,8 @@ def test_counted_basilisk_snack_remains_active_at_next_decision():
     basilisk.digestion = food.allocation(insects=.45)
     world.life.random = lambda: .99
 
-    for profile, expected in ((c.BASILISK_MEAL_ECOLOGY, 2), (c.WOLF_DISPERSAL_ECOLOGY, 1)):
+    for profile, expected in ((c.BASILISK_MEAL_ECOLOGY, 2), (c.FORAGING_ECOLOGY, 2),
+                              (c.WOLF_DISPERSAL_ECOLOGY, 1), (c.BOAR_DISPERSAL_ECOLOGY, 1)):
         world.ecology = profile
         basilisk.energy, basilisk.satiety = .64, 0
         assert food.transfer(world, basilisk, food.INSECTS, .10, "litter") == pytest.approx(.046153846)

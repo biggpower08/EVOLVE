@@ -125,7 +125,7 @@ def transfer(world, animal, resource, amount, food, target=None, *, quality=1., 
     animal.energy += gain
     if animal.species in ("wolf", "basilisk", "drake") and resource != MEAT:
         duration = round(gain*30)
-        if world.ecology == c.BASILISK_MEAL_ECOLOGY and animal.species == "basilisk" and gain > 0.:
+        if world.ecology in c.BASILISK_MEAL_ECOLOGIES and animal.species == "basilisk" and gain > 0.:
             # Meals arrive after decision-making. The next tick first debits
             # one unit, so count the boundary before the usable meal window.
             duration += 1

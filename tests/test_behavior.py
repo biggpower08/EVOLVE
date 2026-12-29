@@ -188,6 +188,8 @@ def test_boar_dispersal_profile_reuses_same_species_waypoint(monkeypatch):
     assert not behavior.guide_idle(world, boar, (peers[0], wolf), tile, "REST", None)
     assert behavior.guide_idle(world, boar, (*peers, wolf), tile, "REST", None)
     assert boar.action == "PATROL" and boar.destination[0] < x
+    world.ecology = c.FORAGING_ECOLOGY
+    assert behavior.guide_idle(world, boar, (*peers, wolf), tile, "REST", None)
 
     world.ecology = c.DETOUR_SEARCH_ECOLOGY
     assert not behavior.guide_idle(world, boar, peers, tile, "REST", None)

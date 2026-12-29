@@ -224,7 +224,7 @@ def guide_idle(world, animal, near, tile, previous, destination):
     mind = animal.mind
     species = animal.species
     disperses = ((species == "wolf" and world.ecology in c.WOLF_DISPERSAL_ECOLOGIES)
-                 or (species == "boar" and world.ecology == c.BOAR_DISPERSAL_ECOLOGY))
+                 or (species == "boar" and world.ecology in c.BOAR_DISPERSAL_ECOLOGIES))
     if disperses and leave_pack(world, animal, near, previous, destination):
         return True
     if species == "boar" and animal.parent and animal.age < world.maturity(species) and animal.energy > .67:

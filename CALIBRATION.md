@@ -457,6 +457,10 @@ The matched held-out year-100 screen favored the original detour profile. All th
 
 Five trajectories from these cohorts qualified for the 500-year continuation. Two kept all nine natives and met all-nine prosperity at year 500. The dispersal profile passed on development seed 3061 and the detour profile passed on held-out seed 3541. Dispersal lost basilisks on seeds 593 and 3541 at years 156.96 and 138.27. The other detour trial, on held-out seed 3623, lost boars at year 415.08. The two successful checkpoints were selected for 2,000-year follow-up, continuing after a first loss to measure near-all persistence and prosperity. They represent different profiles, and more independent runs are needed to establish repeatability within one profile.
 
+At year 550, the 3061 dispersal run still had all nine thriving. The 3541 detour run lost basilisks at tick 27,180 (year 566.25). At year 600 it had eight surviving and seven thriving, with boar population volatility slightly above the threshold. Both continuations remain in progress.
+
+Matched forks from the two year-500 checkpoints applied the existing two-year forage disturbance and allowed three years of recovery. All nine natives persisted in the four short forks. The 3061 scarcity arm had one setback (glowcap), which recovered. Its undisturbed control had none. The 3541 scarcity arm had three setbacks (glowcap, wolf and drake), and all recovered. Wolves also declined and recovered in its undisturbed control. Recovery here means reaching at least 80% of the starting abundance in a subsequent annual census. This disturbance test measures a separate property from long-run prosperity.
+
 #### Fungal toxin dose
 
 Seed 3221's archived detour checkpoint at year 450 held nine basilisks. The unchanged replay reproduced 1,611 fungal meals and 27 lethal fungal meals through year 465. Feeding returned 26.27 energy but cost 63.10 health across the lineage. By year 475 only two basilisks remained. Their final decline ended in three starvation deaths and one aging death. Prey was reachable in all 368 hungry scans in that final interval, but 58 hunt starts yielded five kill meals. The injury burden during the preceding decline and the terminal feeding deficit were distinct.
@@ -483,6 +487,8 @@ The opt-in `woodland_wolf_patrol` experiment builds on Young-Wolf Dispersal. Whe
 
 The implementation reproduced the pilot counts. All nine natives persisted and met prosperity on all five development starts at year 10 (5, 211, 593, 947 and 3061), compared with three of five under Young-Wolf Dispersal. Both profiles met all-nine prosperity on three of four untouched starts (4001, 4013, 4049 and 4073). Wolf replacement missed on 4013 under both profiles. In a separate cross-profile fork from the Basilisk Meals seed-211 checkpoint, patrol still lost the wolves before year 27. That comparison also changes the basilisk feeding rule.
 
+At year 50, all five development patrol runs still had all nine natives thriving. They advanced to year 100. The unseen matched comparisons continue to year 50. The 35-test behavior and food-web suite passed for the Longer Wolf Patrol checkpoint.
+
 The exact seed-211 control started 75 pursuits with fatigue above 0.62. Those pursuits produced three strikes and 62 recorded abandonments. Of the 77 fatigue abandonments across all starts, 75 occurred before the deadline expired. The median prey gap at those abandonments was 3.45 tiles. Giving tired wolves the existing recovery action before pursuing a close prey animal delayed extinction to between years 26 and 27. It produced fewer strikes (31 versus 39) and fewer meat feeding events (25 versus 31) than the unchanged fork. This change was discarded.
 
 **PONYTAIL RESULT.** The experimental rule reuses the existing patrol scoring, routes, and prey tracks. It adds one preset and no saved fields or dependencies. The waypoint regression tests cover reachable legs and fallback. Both the new recording and the archived Basilisk Meals recording verified offline.
@@ -494,6 +500,16 @@ Detour Search seed 3623 had 31 boars at year 400 in a corner of the map. A repla
 A young-boar dispersal pilot started from the exact year-400 checkpoint. It reused the fed young wolf's existing movement rule with boar maturity and same-species peers. At year 415, it retained ten boars compared with one in the control. At year 425 all nine natives remained, including seven boars across three 10×10 tile blocks. The checkpoint shows local persistence. Independent runs are in progress to measure prosperity and habitat distribution.
 
 **PONYTAIL RESULT.** The opt-in `woodland_boar_dispersal` profile reuses the same maturity window, movement, and local peer checks as the wolf profile. It adds no saved fields, dependencies, or resource supply. The implemented fork matched the pilot through year 425. The new regression verifies that wolves cannot count toward a boar's peer group and that the Detour Search control retains its original behavior. The new native replay verified offline.
+
+All five fresh development starts retained all nine natives at year 10. Three met all-nine prosperity. Wolves missed replacement on 211 and 947. The Detour Search control passed four of five in the earlier development cohort.
+
+#### Boar dispersal with basilisk meal timing
+
+At year 550 on detour seed 3541, basilisks still hunted and replaced losses. They made their last kill by year 563. Aging caused 46 of 56 deaths between year 550 and extinction, and the lineage produced no births after year 561. A fork from year 550 using small-meal timing alone held 12 basilisks at year 575. It produced 69 births in that fork and continued feeding on insects, seeds, roots and prey.
+
+On the same 3541 checkpoint, combining the existing young-boar dispersal and basilisk meal timing rules retained all nine natives at year 575, including 11 basilisks and five boars. The combined rule also retained all nine in the 3623 fork at year 425. It held 31 boars across five 10×10 tile blocks. Boars resumed eating leaves and fruit by year 421. These are paired tests of two specific failure windows. The `woodland_foraging` preset runs the same two rules from founding for independent calibration.
+
+**PONYTAIL RESULT.** Foraging reuses two existing mechanisms through a single opt-in profile. It adds no state, dependencies, or resource transfers. The implementation matched both checkpoint pilots. Three targeted tests passed, and Foraging and Young-Boar Dispersal recordings verified offline.
 
 ## Pass 3A measurements
 
