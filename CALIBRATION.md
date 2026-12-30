@@ -677,6 +677,12 @@ Across nine previously recorded long trajectories, 35 of 39 episodes beginning w
 
 The same descriptive flag preceded both recovery and extinction. On 3851, drake replacement still exceeded 0.90 in the last complete 50-year window. Even the recent replacement ratio can therefore miss a rapid decline. On the four extinct trajectories, the terminal low-population interval varied from just over one year to about 19. Earlier late-drake traces showed both poor access to prey and deficits despite frequent encounters. Reserve and territorial ablations address neither failure consistently. Use sequences of census counts and the actual energy and age-specific event ledgers together when selecting future diagnostic checkpoints. No simulations were started for this audit.
 
+#### Exact terminal replay on seed 3851
+
+A follow-up replay from year 400 reproduced all archived annual native censuses and the drake loss at tick 19,877. From years 400 to 410, drakes selected reachable prey on 1,326 of 3,949 hungry scans. They made 80 fresh-meat feeds. Food returned 37.06 energy against 41.12 in measured upkeep and strikes. With 19 births and 20 deaths, the population went from eight to seven.
+
+From year 410 to extinction, just 165 of 733 hungry scans selected reachable prey and none selected boar. Food returned 3.28 energy against 4.92 in measured upkeep and strikes. Six fresh-meat feeds followed 26 hunt starts. All seven remaining drakes died as adults: four from starvation, two from aging, and one from injury. There were no births. Only seven reached reproductive checks failed solely on satiety and 40 failed solely on territory. Twenty-one checks reached the birth draw with no failed condition. The collapse combined poorer meal access and conversion with a shortfall in replacement. Global prey abundance held up at the end, including 37 boars and 39 slimes. This replay supports investigating the local prey and energy deficit before revisiting either reproductive veto.
+
 ```powershell
 $checkpoints = @(Get-ChildItem runs/pass4e-energy-heldout-100/checkpoints, runs/pass4e-patrol-heldout-100/checkpoints -Filter '*.json' | Select-Object -ExpandProperty FullName)
 python -m tools.reproductive_diagnostic @checkpoints --years 10 --jobs 6 --out runs/pass4f-forks
