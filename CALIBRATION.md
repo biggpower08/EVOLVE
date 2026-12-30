@@ -662,6 +662,21 @@ During the unchanged Energy-aware forks, adult drake energy averaged 0.682 on 42
 
 **Recommendation:** retain the current reproductive architecture and baseline limitations. The hard territorial veto suppresses real births, but removing it at once produced higher predator pressure and adult starvation. The tested reserve rule reduced viable birth opportunities. No combined test, fresh seed calibration, or long continuation was justified. A future diagnosis should track age structure and food access before treating an eligibility count as lost replacement.
 
+### Retrospective drake recovery in long archives
+
+The two Energy-aware populations with five drakes at year 100 retained eight and 13 in their unchanged year-110 forks. Energy-aware 4253 had already recovered from three low episodes between years 10 and 100. Patrol 4211 recovered from a low count beginning at year 23 only at year 34. A year-end count of five was therefore treated as a descriptive flag for this audit. The prosperity criteria remain unchanged.
+
+Across nine previously recorded long trajectories, 35 of 39 episodes beginning with one to five drakes returned to at least six within ten annual samples. The remaining four ended in extinction. This selected archive includes two profiles on seed 3821 and contains both earlier successes and known failures. It measures recovery within those runs and does not estimate a population-wide extinction risk. The 3851 run ended between annual censuses, so its final episode uses the recorded extinction event.
+
+| Trajectory | Annual census first at five or fewer in terminal episode | Exact extinction year | Births / deaths in the 50 years before the last full census |
+| --- | ---: | ---: | ---: |
+| 2243 Coevolution | 1,450 | 1,469.02 | 55/70 |
+| 3061 Young-Wolf Dispersal | 805 | 817.23 | 62/75 |
+| 3541 Detour Search | 1,109 | 1,115.125 | 71/87 |
+| 3851 Young-Wolf Dispersal | 413 | 414.10 | 58/59 |
+
+The same descriptive flag preceded both recovery and extinction. On 3851, drake replacement still exceeded 0.90 in the last complete 50-year window. Even the recent replacement ratio can therefore miss a rapid decline. On the four extinct trajectories, the terminal low-population interval varied from just over one year to about 19. Earlier late-drake traces showed both poor access to prey and deficits despite frequent encounters. Reserve and territorial ablations address neither failure consistently. Use sequences of census counts and the actual energy and age-specific event ledgers together when selecting future diagnostic checkpoints. No simulations were started for this audit.
+
 ```powershell
 $checkpoints = @(Get-ChildItem runs/pass4e-energy-heldout-100/checkpoints, runs/pass4e-patrol-heldout-100/checkpoints -Filter '*.json' | Select-Object -ExpandProperty FullName)
 python -m tools.reproductive_diagnostic @checkpoints --years 10 --jobs 6 --out runs/pass4f-forks
