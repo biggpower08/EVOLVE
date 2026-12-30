@@ -214,3 +214,9 @@ Compare exact checkpoint forks for seeds 4073, 4001, 2203 and 211 against Longer
 Report reachable encounters, pursuit conversion, energy intake and expenditure, starvation by maturity, and replacement. Use recorded events to show the last hunt outcome and consumed resource in the existing spectator inspector. See [Pass 4E calibration](CALIBRATION.md#pass-4e-energy-aware-hunting).
 
 Pass 4E stopped at the 100-year gate. The rule improved wolf kill conversion on the unseen 10-year cohort, but only one of four original unseen seeds met all-nine prosperity through year 100. Two continued runs missed drake replacement despite preserving all nine species. Keep Energy-aware Hunt as an opt-in experimental preset.
+
+## Pass 4F · Reproductive ecology diagnostic
+
+Separate the number of mature animals, overlapping eligibility failures, priority actions, and the density-dependent birth draw. Measure the life histories after births, and track prey and resources alongside predator replacement. Compare independent ablations from exact snapshots on both Energy-aware Hunt and Longer Wolf Patrol. Maintain the existing reproductive cost, resource transfers, mortality, and prosperity criteria.
+
+The year-100 forks showed a natural recovery in each unchanged control. The reserve test reduced drake births in all six comparisons. Removing the drake fertility veto increased births, with increased starvation or weaker prey prosperity in some forks. Retain the existing reproductive architecture. No combination or new calibration cohort advanced, and Pass 5 remains outside this pass. See the [Pass 4F evidence](CALIBRATION.md#pass-4f-reproductive-ecology-diagnostic).

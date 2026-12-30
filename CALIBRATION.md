@@ -618,6 +618,55 @@ python -m woodland calibrate --seeds 5,211,593,947,3061 --ecologies woodland_ene
 python -m woodland calibrate --seeds 4201,4211,4231,4253 --ecologies woodland_energy_hunt,woodland_wolf_patrol,woodland_coevolution --years 10 --jobs 3 --out runs/pass4e-heldout-10
 ```
 
+## Pass 4F reproductive ecology diagnostic
+
+Reproduction in these presets uses one parent. The engine has no sex, partner search, or mating requirement. Drakes mature at 100 ticks and age out at 414. Birth deducts 0.25 parent energy and starts the existing ten-tick cooldown. The engine checks energy, hydration, health, territory, fatigue and active satiety before the density-dependent birth draw. Priority actions can prevent even an otherwise eligible animal from reaching that draw.
+
+### Archived years 51–100
+
+Counts are drake decision ticks, not individual drakes. “Clear before” counts checks with no failed eligibility conditions before priority actions. “Clear reached” counts checks that reached reproduction with no failed conditions. The conditional draw misses are reached-clear checks minus births. The last two columns count checks where exactly one named condition blocked a would-be draw. They do not count births that would have happened if the gate were removed.
+
+| Profile and seed | Drake births / deaths | Aging deaths | Clear before / reached | Draw misses | Territory only | Satiety only |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Energy-aware 4201 | 89/95 | 85 | 1,824/1,736 | 1,647 | 4,396 | 6,744 |
+| Energy-aware 4211 | 91/103 | 70 | 1,539/1,486 | 1,395 | 4,175 | 3,604 |
+| Energy-aware 4253 | 52/62 | 50 | 594/546 | 494 | 3,554 | 1,707 |
+| Patrol 4201 | 80/78 | 61 | 1,148/1,103 | 1,023 | 5,546 | 3,288 |
+| Patrol 4211 | 90/84 | 50 | 1,045/978 | 888 | 3,710 | 1,852 |
+| Patrol 4253 | 91/94 | 79 | 1,488/1,418 | 1,327 | 5,855 | 2,720 |
+
+Energy-aware drakes on 4211 produced one more birth than Patrol and had 20 more aging deaths. On 4253, the candidate had 872 fewer reached-clear checks and 39 fewer births than Patrol. Both single-veto counts were also lower on the failing 4253 trajectory. The year-100 checkpoint started with three mature drakes on Energy-aware 4253 versus nine in Patrol. Energy-aware 4211 started with five mature drakes versus nine in Patrol. Older animals' losses and the number of adults available to breed help explain the raw gate counts.
+
+Among mature Energy-aware drake checks that reached reproduction, territory and satiety overlapped 9,029 times on 4211 and 7,723 on 4253. Low energy and satiety overlapped 11,725 and 7,013 times. Cooldown was present in 779 and 451 checks. These counts can include further simultaneous failures. The successful Energy-aware 4201 comparison had 9,339 checks with both territory and satiety, so their overlap alone does not distinguish a failing trajectory.
+
+### Year-100 checkpoint ablations
+
+The experiment opened each arm from the same serialized state within its seed and profile and ran ten years. A used the prior Nutrition reserve definition for drakes: current energy minus birth cost must still meet the gene-adjusted energy threshold. This tests the retained energy store as the sustained nutritional reserve. B removed only the drake fertility veto for nearby adults. Territorial behavior, the density term, cooldown, and birth cost stayed active in every arm. These are diagnostic overlays in a headless tool. They are unavailable as ecology presets.
+
+| Profile and seed | Control births / deaths | Reserve births / deaths | Territory births / deaths | Ending drakes, control / reserve / territory | Natives thriving at 110, control / reserve / territory |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Energy-aware 4201 | 22/12 | 19/12 | 31/15 | 18 / 15 / 24 | 9 / 9 / 9 |
+| Energy-aware 4211 | 8/5 | 5/6 | 17/14 | 8 / 4 / 8 | 9 / 8 / 9 |
+| Energy-aware 4253 | 14/6 | 1/5 | 24/19 | 13 / 1 / 10 | 9 / 7 / 9 |
+| Patrol 4201 | 21/21 | 16/18 | 28/25 | 16 / 14 / 19 | 9 / 9 / 9 |
+| Patrol 4211 | 20/22 | 10/17 | 26/22 | 11 / 6 / 17 | 9 / 8 / 8 |
+| Patrol 4253 | 14/14 | 9/13 | 27/25 | 13 / 9 / 15 | 9 / 8 / 8 |
+
+Prosperity uses the existing trailing 50-year window. Each year-110 score includes 40 pre-intervention years, so fork-window recruitment, mortality and abundance are the primary causal comparisons. Every unchanged population retained all nine species and met all-nine prosperity by year 110. The reserve arm lost basilisks on Patrol 4211. All other arms persisted.
+
+The reserve lowered births in all six pairs and did not produce a repeatable recruitment benefit. On Energy-aware 4253 it reduced measured drake food intake from 37.86 to 9.39 as drake numbers declined. The territory ablation increased drake births in all six pairs. On Energy-aware 4253 it also increased deaths from six to 19, with 15 starvation deaths. Drake food intake rose from 37.86 to 40.63, but upkeep plus strikes rose from 36.76 to 47.50. The minimum boar census fell from 10 to five. Basilisk replacement missed prosperity in both Patrol 4211 and Patrol 4253 territory forks. On Energy-aware 4211 the territory arm lowered ten-year drake abundance volatility from 0.47 to 0.23. It ended with the same eight drakes as the control and nine starvation deaths versus one.
+
+The headless report records age-stratified energy, satiety, health, hydration, fatigue and cooldown, plus exact overlapping masks for every native animal species. It also records actual births, food energy by resource, cause of death, parent follow-up and newborn outcomes. A newborn still immature at year 110 is right-censored. Death on the maturity tick has its own count. On Energy-aware 4211, the unchanged fork had three newborns mature, zero die before maturity, and five still immature. The territory fork had 13 mature, zero die before maturity, and four still immature. On Energy-aware 4253 the corresponding counts were 14/0/0 for control and 22/0/2 for territory. More juveniles matured with the territorial veto removed, while the drake and prey outcomes did not support promotion.
+
+During the unchanged Energy-aware forks, adult drake energy averaged 0.682 on 4211 and 0.751 on 4253. Their mean satiety was 1.08 and 4.58 ticks, respectively. Juvenile energy averaged 0.679 and 0.833. Thus the two failures entered recovery with different feeding conditions. The controls incurred 2.00 and 3.50 energy in birth costs. Of birth events with one-year parent follow-up, six of seven on 4211 and 12 of 14 on 4253 had a surviving parent. The territory forks had 12 of 16 and 22 of 24. These are per-birth observations, and a parent can appear in several observations. They show cases of parent loss after birth without establishing birth as the cause.
+
+**Recommendation:** retain the current reproductive architecture and baseline limitations. The hard territorial veto suppresses real births, but removing it at once produced higher predator pressure and adult starvation. The tested reserve rule reduced viable birth opportunities. No combined test, fresh seed calibration, or long continuation was justified. A future diagnosis should track age structure and food access before treating an eligibility count as lost replacement.
+
+```powershell
+$checkpoints = @(Get-ChildItem runs/pass4e-energy-heldout-100/checkpoints, runs/pass4e-patrol-heldout-100/checkpoints -Filter '*.json' | Select-Object -ExpandProperty FullName)
+python -m tools.reproductive_diagnostic @checkpoints --years 10 --jobs 6 --out runs/pass4f-forks
+```
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |
