@@ -38,3 +38,39 @@ python -m woodland.research_pilot --cohort evaluation --seeds 5279 5303 --jobs 2
 ```
 
 Use a new output directory for each execution. The manifest records the protocol, seed roster, frozen ecology and equal budget. The pilot makes zero live AI calls.
+
+## Pilot results
+
+All nine natives persisted in all 30 seed × arm × condition comparisons. All introduced lineages persisted. Native prosperity varied from six to nine species. The columns below show native thriving counts, then final slug census and post-intervention slug births/deaths. The latter cover the five years after the last decision phase ended. Bold counts mark observed slug replacement in that window.
+
+| Cohort and seed | Arm | Natives thriving, ambient / drought | Final slugs, ambient / drought | Post-intervention slug births/deaths, ambient / drought |
+| --- | --- | ---: | ---: | ---: |
+| Development 211 | Native-only | 7 / 8 | — | — |
+| 211 | Passive | 9 / 9 | 45 / 50 | 66/79 · 64/72 |
+| 211 | Random | 8 / 9 | 41 / 44 | 80/89 · 75/81 |
+| 211 | Expansionist | 9 / 8 | 55 / 55 | 63/73 · 61/71 |
+| 211 | Ecologist | 8 / 8 | 60 / 59 | 61/68 · 63/71 |
+| Evaluation 5279 | Native-only | 8 / 8 | — | — |
+| 5279 | Passive | 6 / 6 | 42 / 41 | 82/85 · 96/100 |
+| 5279 | Random | 8 / 8 | 41 / 42 | **83/82 · 76/74** |
+| 5279 | Expansionist | 9 / 9 | 41 / 48 | 80/90 · 75/78 |
+| 5279 | Ecologist | 8 / 7 | 31 / 37 | 81/99 · 68/80 |
+| Evaluation 5303 | Native-only | 8 / 9 | — | — |
+| 5303 | Passive | 8 / 6 | 46 / 55 | 69/81 · 55/58 |
+| 5303 | Random | 9 / 8 | 45 / 49 | 61/77 · 68/80 |
+| 5303 | Expansionist | 8 / 9 | 49 / 48 | 64/73 · 65/75 |
+| 5303 | Ecologist | 9 / 9 | 53 / 48 | 62/69 · 63/75 |
+
+**Replacement and prosperity.** Random on 5279 reached replacement in both conditions. It improved native prosperity by two species versus passive and matched the native-only count. On 5303, Random fell short of replacement in both conditions. Expansionist increased native prosperity on 5279 to nine versus eight in native-only and six in passive. Its slugs still had fewer births than deaths after the decision phase, as did all Expansionist and Ecologist lineages across the cohort. On 5279 after drought, Ecologist left seven thriving natives versus eight in native-only and six in passive. Wolf replacement was 0.77 in that Ecologist arm. The same policy on 5303 retained nine thriving natives in both conditions. The pilot separates these ecological tradeoffs from merely counting more slugs.
+
+**Food web and resources.** Wolves and basilisks consumed slugs in every held-out ambient introduction. On ambient 5279, Ecologist shifted slug consumption from 257.6 to 160.4 material units of fungi relative to passive and from 36.7 to 134.1 units of detritus, adding 29.3 units of carrion. Total recorded patch growth rose from 3,856 to 3,972 material units while total carrion decomposition fell from 176.2 to 159.3. Lower fungal consumption alone cannot establish reduced competition, especially as pressures moved to other resource pools. The development Random arm consumed fruit alongside fungi, detritus and carrion. The measured introductions recorded zero successful seed-dispersal events attributable to slugs. The pilot established realized diet shifts and predation links, with no evidence for a slug–plant mutualism.
+
+**Disturbance.** Annual pulse-end mean land moisture was about 77–78% of ambient and crossed 90% within one year of the pulse in every arm. On 5279, Ecologist crossed the founder resistance threshold later than the other introduction arms. It had 47 slugs versus 54 ambient at pulse end, or 87%, and first reached 90% of its corresponding ambient census two years later. The disturbed native-only 5303 branch scored nine thriving natives versus eight in ambient, illustrating why separate population, resource and recovery measurements matter.
+
+**Verification.** All 60 recorded segments reproduced their saved final hashes. Checks confirmed matching native and founder starts, matching weather within conditions, exact environmental forks, legal budgets and regenerated policy decisions on all three seeds. An independent rerun of the development Random decision phase also reproduced its final state. No controller result across both held-out seeds supported a claim of consistent improvement in both slug replacement and whole-ecosystem prosperity. The experiment stops here.
+
+## Limits on interpretation
+
+The two evaluation seeds are paired case studies. They cannot establish a population-wide integration rate, 2,000-year stability, or general superiority of a controller. The pilot uses one founder species, age profile, introduction time, disturbance schedule and ecological preset. Outcomes can depend on all five. These interventions are passed to newborns as additions from a queue, so a five-year withdrawal tests viability without fresh controller decisions while previously bought changes can still spread.
+
+Lantern slugs let us measure dietary substitution, carrion use, native predation on the newcomer and resource turnover through existing mechanics. We cannot test evolved founder fruit output with this species. A slug that disperses a native plant's seed has created a measurable link, but the link alone shows neither a net benefit to the plant nor reciprocal benefit. Demonstrating mutualism would need a dedicated comparison of both participants' outcomes. Changes in native abundance and resource consumption in this pilot likewise flag possible competition costs without isolating the exact interaction that caused them.
