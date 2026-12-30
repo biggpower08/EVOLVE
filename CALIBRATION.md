@@ -527,6 +527,47 @@ On the same 3541 checkpoint, combining the existing young-boar dispersal and bas
 
 All five Foraging development starts retained every native at year 10. All nine thrived on 5, 593 and 3061. Wolves missed replacement on 211 and 947. Boars also missed replacement on 947. The three qualifying exact checkpoints advance to year 50.
 
+## Pass 4D convergence closeout
+
+The Pass 4C control on seed 2243 had all nine thriving at year 500. Its exact year-502 continuation showed the share of hungry adult wolf scans with reachable prey fall from 65.6% to 23.3% before extinction. In the final window, kills and sharing returned 34.83 energy against 49.50 in upkeep and 3.30 in strikes. Millennia-scale persistence was not established by the year-500 result. [Published Pass 4C collapse trace](https://github.com/biggpower08/EVOLVE/blob/894db96eca042b4bdd8d8e01b713d131d1972142/CALIBRATION.md#seed-2243-extinction-diagnostics)
+
+Pass 4D found two recurring routes to the same energy deficit. Seed 2203 had plenty of prey on the map and zero visible contacts in 1,789 hungry adult scans. In the seed-211 failure window, all 1,436 hungry adult scans had reachable prey, but 258 hunts yielded 39 strikes. Seventy-five of 77 fatigue abandonments preceded the pursuit deadline. The deadline-only and combined patrol ablations lowered timer failures but moved some losses into exhaustion or spatial isolation. Bypassing the close encounter gate on 3613 wiped out boars. A separate earlier recovery test on 211 still lost the wolves and reduced its number of meals. These tests support preserving prey refuges and improving decisions about when to commit to a hunt.
+
+### Longer Wolf Patrol validation
+
+| Horizon and cohort | Started or advanced | All nine persisted | All nine thrived |
+| --- | ---: | ---: | ---: |
+| Year 10 development | 5 | 5 | 5 |
+| Year 10 unseen | 4 | 4 | 3 |
+| Year 50 development | 5 | 5 | 5 |
+| Year 50 unseen | 4 | 4 | 4 |
+| Year 100 development | 5 | 5 | 4 |
+| Year 100 unseen | 4 | 3 | 3 |
+| Year 500 selected unseen | 3 | 2 | 1 |
+
+The matched Young-Wolf Dispersal controls passed all-nine prosperity on three of four unseen seeds at year 10 and two of four at both years 50 and 100. At year 500, Longer Wolf Patrol's seed 4001 had all nine thriving. Seed 4013 kept all nine, but only eight met prosperity. Its seven basilisks had a late replacement ratio of 0.861. Seed 4073 lost wolves at tick 21,545 (year 448.85). The original unseen cohort included seed 4049, which lost wolves at year 83.88. Counting that earlier failure yields two of four all-nine persistence and one of four all-nine prosperity at the year-500 gate. The early-stop trials do not have a final-window prosperity score.
+
+### Comparing the final wolf failure with a successful trajectory
+
+Exact year-425 replays of seeds 4073 and 4001 matched the archived annual censuses. Both used Longer Wolf Patrol from founding and ended at the same tick, 21,545. Seed 4001 went on to meet all-nine prosperity at year 500. The cause counts distinguish death before and after species maturity.
+
+| Year 425 to tick 21,545 | 4073, failed | 4001, persisted |
+| --- | ---: | ---: |
+| Opening and ending wolves | 18 → 0 | 14 → 15 |
+| Hungry adult scans with reachable prey | 2,346 / 6,596 | 4,063 / 5,794 |
+| Hunts / strikes / kills | 567 / 457 / 189 | 649 / 508 / 209 |
+| Energy from kills, shares, carrion and plants | 108.42 | 128.73 |
+| Energy spent on upkeep and strikes | 131.70 | 115.77 |
+| Recovery action ticks | 47 | 213 |
+| Births / deaths | 50 / 68 | 54 / 53 |
+| Adult / juvenile starvation deaths | 30 / 6 | 3 / 0 |
+
+The successful wolves had substantially more reachable boar contacts and gained 27.86 energy from roots through the existing finite resource and heritable digestion rules. This measures a different feeding mix. Its causal contribution remains untested. Slimes and boars remained abundant at wolf extinction. During the same window, drakes killed 43 slimes and 140 boars on 4073, compared with three slimes and 200 boars on 4001. Both predators drew from the same prey, but these counts do not establish how much competition caused the wolf decline. The failing seed's major measured deficit was adult nutrition, with additional juvenile losses.
+
+The other profiles did not supply independent repeatability. On 3821, Young-Wolf Dispersal and Basilisk Meals both met all-nine prosperity at year 500. The Basilisk Meals development continuations lost a native on all three seeds before year 350. Young-Wolf Dispersal lost drakes on 3851 at year 414.10. Foraging met all-nine prosperity on three qualifying development continuations at year 50, from five original starts. The close-range slime pilot left the terminal drake extinct on both late checkpoint forks, despite widening the set of targets on 3061.
+
+The remaining architecture couples local prey sensing, population-based pursuit odds, fatigue, meal timing, and reproductive readiness across several independent gates. Each is biologically interpretable, but a lineage can pass one and quietly fail the next. The best next experiment is a simpler commitment check based on reachable prey, predicted strike cost and expected edible yield, using the same finite transfer ledger. Measure exhaustion and recruitment separately. The separate satiety and territorial checks on drakes should be simplified only if an exact replay isolates a faulty interaction. Preserve the current ranges and criteria for historical presets. No further tuning or 2,000-year screening was started for closeout.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |
