@@ -35,6 +35,17 @@ def animal_diagnostics(flows):
     return diagnostics
 
 
+def prosperity(measures, ranges, initial_measure, initial_range, replacement, recovered, persisted):
+    """Apply the native prosperity criteria to a completed observation window."""
+    abundance_floor = max(2., .30*initial_measure)
+    range_floor = max(2., .20*initial_range)
+    volatility = pstdev(measures)/mean(measures) if measures and mean(measures) else None
+    thriving = (persisted and median(measures) >= abundance_floor and median(ranges) >= range_floor
+                and replacement is not None and replacement >= .90 and volatility is not None
+                and volatility <= .55 and (not recovered or mean(recovered) >= .50))
+    return thriving, abundance_floor, range_floor, volatility
+
+
 def trial(seed, ecology, years, loss_limit=0, checkpoint=None, checkpoint_years=10, budget_seconds=None):
     started = perf_counter()
     cpu_started = process_time()
@@ -181,12 +192,9 @@ def trial(seed, ecology, years, loss_limit=0, checkpoint=None, checkpoint_years=
             for index in range(max(1, len(values)-late_years), len(values)-3):
                 if dry_weather[index] >= 2 and values[index] < values[index-1]*.90:
                     recovered.append(max(values[index+1:index+4]) >= values[index-1]*.8)
-        abundance_floor = max(2., .30*values[0])
-        range_floor = max(2., .20*ranges[species][0])
-        volatility = pstdev(late)/mean(late) if late and mean(late) else None
-        thriving = (species not in first_loss and late_measure >= abundance_floor and late_ranges >= range_floor
-                    and replacement is not None and replacement >= .90 and volatility is not None
-                    and volatility <= .55 and (not recovered or mean(recovered) >= .50)) if complete else None
+        thriving, abundance_floor, range_floor, volatility = prosperity(
+            late, ranges[species][-late_years:], values[0], ranges[species][0],
+            replacement, recovered, complete and species not in first_loss)
         species_rows.append({
             "species": species, "initial": samples[species][0], "final": counts[species],
             "mean": round(present, 3),
@@ -205,7 +213,7 @@ def trial(seed, ecology, years, loss_limit=0, checkpoint=None, checkpoint_years=
             "late_abundance_threshold": round(abundance_floor, 3), "late_occupied_cells": late_ranges,
             "late_range_threshold": round(range_floor, 3), "late_replacement": replacement,
             "late_volatility": volatility, "drought_recovery_trials": len(recovered),
-            "drought_recovery": mean(recovered) if recovered else None, "thriving": thriving,
+            "drought_recovery": mean(recovered) if recovered else None, "thriving": thriving if complete else None,
         })
     predators = sum(row["mean"] for row in species_rows if row["species"] in PREDATORS)
     prey = sum(row["mean"] for row in species_rows if row["species"] not in c.PATCHES

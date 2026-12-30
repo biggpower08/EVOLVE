@@ -46,6 +46,8 @@ Counts below are starting populations. Births, deaths, and food still determine 
 
 ### Separate research tools
 
+The [directed evolution pilot](RESEARCH.md) runs five matched arms with the desktop closed. It records inherited decisions, founder replacement, native prosperity and drought recovery separately.
+
 Strategy development uses a local Python file such as [woodland/policy_example.py](woodland/policy_example.py) and explicitly invoked CLI experiments. The desktop start screen runs the native model directly.
 
 ```powershell
