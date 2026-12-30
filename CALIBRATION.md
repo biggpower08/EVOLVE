@@ -683,6 +683,19 @@ A follow-up replay from year 400 reproduced all archived annual native censuses 
 
 From year 410 to extinction, just 165 of 733 hungry scans selected reachable prey and none selected boar. Food returned 3.28 energy against 4.92 in measured upkeep and strikes. Six fresh-meat feeds followed 26 hunt starts. All seven remaining drakes died as adults: four from starvation, two from aging, and one from injury. There were no births. Only seven reached reproductive checks failed solely on satiety and 40 failed solely on territory. Twenty-one checks reached the birth draw with no failed condition. The collapse combined poorer meal access and conversion with a shortfall in replacement. Global prey abundance held up at the end, including 37 boars and 39 slimes. This replay supports investigating the local prey and energy deficit before revisiting either reproductive veto.
 
+#### Which filters removed prey during the late declines?
+
+Three exact replays reproduced their archived censuses and terminal tick. The diagnostic independently classified local contacts using the existing effective sensory radius, diet, refuge and visibility checks, then the land-route check. Each row counts scans with at least one candidate left at each step. Every reachable classification agreed with the engine's target selection.
+
+| Seed and interval | Hungry scans | Prey in effective range before diet and cover | Allowed by diet and refuge | Visible | Reachable |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3851, years 400–410 | 3,949 | 3,456 | 1,741 | 1,473 | 1,326 |
+| 3851, year 410 to loss | 733 | 690 | 191 | 191 | 165 |
+| 3061, year 800 to loss | 1,822 | 1,313 | 1,003 | 1,003 | 1,003 |
+| 3541, year 1,100 to loss | 4,350 | 3,183 | 545 | 545 | 392 |
+
+In 3851's terminal interval, 690 hungry scans had prey nearby before the eligibility filters. There were zero in-range boar contacts. Slime contacts repeatedly failed the fallback diet or cover rule, and basilisk contacts were commonly rejected for robust prey health or dense refuge. The land-route check removed the last visible option on 26 scans. On 3541, diet and refuge removed the last option on 2,638 scans, and routes removed it on 153. On 3061, every scan with visible prey had a reachable option. Its earlier energy deficit therefore persisted after the access filters. These results narrow the diagnosis at each checkpoint. The previous close-range slime ablation still lost drakes, so the measurements do not support generally relaxing refuge rules.
+
 ```powershell
 $checkpoints = @(Get-ChildItem runs/pass4e-energy-heldout-100/checkpoints, runs/pass4e-patrol-heldout-100/checkpoints -Filter '*.json' | Select-Object -ExpandProperty FullName)
 python -m tools.reproductive_diagnostic @checkpoints --years 10 --jobs 6 --out runs/pass4f-forks
