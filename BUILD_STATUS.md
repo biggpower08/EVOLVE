@@ -432,3 +432,13 @@ The offline runner freezes Longer Wolf Patrol and uses the existing inheritance 
 **Outcome.** All native and introduced lineages persisted over the short horizon. Only Random on evaluation seed 5279 met the slug replacement check after decisions stopped, in both conditions. Expansionist on that seed improved native prosperity beyond both controls while missing slug replacement. The pilot made zero live AI calls and stopped after the planned cohort.
 
 **PONYTAIL RESULT.** The runner owns the experiment schedule and comparisons. The engine still owns ecological rules and inheritance. Both headless runners share one prosperity calculation. The pilot adds three policy files and versioned local research artifacts using the existing engine state, dependencies and spectator controls. Longer horizons and producer-specific interventions remain outside the pilot.
+
+## Pass 5B · Adaptive decisions and inherited exposure
+
+The follow-up compares observed-state portfolio forecasts, exact-spend random portfolios and the frozen Pass 5A policies. Slot-level inheritance evidence, paired ecological effects and uncertainty are documented in [the Pass 5B report](RESEARCH_5B.md).
+
+**Validation.** The full suite passed 89 tests. Re-running the frozen Pass 5A Random decision segment reproduced its original state hash. The dependency audit repeated the pre-existing local pip findings. The project adds no dependency.
+
+**Outcome.** Four previously unused seeds completed the ambient follow-up. All annual spending targets matched. Replay verification reproduced the 16 evaluation segments for Adaptive Ecologist and exact-spend Random. No active controller achieved post-intervention replacement on those seeds. Adaptive Ecologist remains experimental. Zero live AI calls were made.
+
+**PONYTAIL RESULT.** The engine and recorder still own biological state and event history. The researchers reuse the pilot's checkpoint construction, stepping, decision validation and prosperity scoring. Derived exposure, expression and paired effects live in the offline report. There are no new engine fields, ecological rules or desktop controls. Observation proxies remain uncalibrated.

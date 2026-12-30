@@ -27,3 +27,49 @@ python -m woodland.research_followup --cohort evaluation --seeds 5413 5441 5471 
 ```
 
 The runner verifies both phases of each new policy by replaying the recorded decisions. Use `--verify` to replay every baseline arm as well. Raw logs, checkpoints, metric arrays and paired summaries are retained in ignored `runs/` research folders.
+
+## Development evidence
+
+Reconstructing the three archived 5A ambient Expansionist runs found that five of 24 purchases never reached a newborn. The first purchase reached all living slugs by the final census in each run. The seventh reached at most 5%, and the eighth reached none. Purchase count or points alone would overstate which interventions the runs actually tested.
+
+On development seed 211, both new policies spent `3, 4, 2, 0` points, but Adaptive Ecologist queued five investments and exact-spend Random queued six. Adaptive Ecologist's armor reached 12.5% of surviving slugs. Random's last speed purchase never reached a newborn. Both finished with eight thriving natives. Slug replacement after decisions stopped was 73 births to 76 deaths for Adaptive Ecologist and 69 to 76 for exact-spend Random. These development observations established the measurement and matching behavior before reading the held-out results.
+
+## Held-out results
+
+All nine native lineages persisted in every arm on all four seeds. All introduced slug lineages also persisted. Each cell shows **native species thriving** and, for introduction arms, **slug births/deaths after decisions stopped**.
+
+| Arm | 5413 | 5441 | 5471 | 5501 |
+| --- | ---: | ---: | ---: | ---: |
+| Native-only | 8 | 7 | 9 | 8 |
+| Passive | 9 · 61/78 | 9 · 56/71 | 9 · 56/54 | 8 · 69/85 |
+| 5A Random | 8 · 63/76 | 7 · 61/71 | 9 · 54/58 | 8 · 65/80 |
+| 5A Expansionist | 7 · 57/65 | 9 · 57/66 | 9 · 52/60 | 8 · 54/74 |
+| 5A Ecologist | 7 · 60/73 | 7 · 55/66 | 9 · 46/47 | 9 · 57/72 |
+| Adaptive Ecologist | 8 · 56/71 | 7 · 58/74 | 8 · 44/59 | 8 · 63/80 |
+| Exact-spend Random | 7 · 57/68 | 8 · 55/64 | 9 · 53/62 | 9 · 60/79 |
+
+Only the passive arm on seed 5471 replenished its losses over the five-year withdrawal period. Adaptive Ecologist improved native prosperity over exact-spend Random on 5413 and lost one thriving native relative to that control on each of the other three seeds. All four annual spending schedules matched exactly. The point totals were 10, 10, 8 and 10, respectively.
+
+| Adaptive Ecologist minus control | Metric | Mean paired difference | 95% seed-bootstrap interval |
+| --- | --- | ---: | ---: |
+| Native-only | Native species thriving | −0.25 | −0.75 to 0.00 |
+| Passive | Native species thriving | −1.00 | −1.75 to −0.25 |
+| Passive | Slug births minus deaths after decisions | −4.25 | −13.00 to +1.25 |
+| Exact-spend Random | Native species thriving | −0.50 | −1.00 to +0.50 |
+| Exact-spend Random | Final slug count | −3.50 | −5.50 to −1.25 |
+| Exact-spend Random | Slug births minus deaths after decisions | −3.75 | −6.50 to 0.00 |
+| Exact-spend Random | Mean glowcap biomass | −3.20 | −6.03 to −1.01 |
+
+The local paired results retain each seed's raw outcomes and difference, paired standard deviations, and intervals for the separate population and resource metrics. These intervals are descriptive for four seeds. The study uses one ambient horizon and leaves disturbance-specific conclusions to the 5A pilot.
+
+### What the lineages actually inherited
+
+| Policy | Purchases | Never acquired | Reached at least half of the final slug census |
+| --- | ---: | ---: | ---: |
+| 5A Expansionist | 32 | 9 | 12 |
+| Adaptive Ecologist | 20 | 0 | 12 |
+| Exact-spend Random | 26 | 4 | 12 |
+
+Adaptive Ecologist consistently bought metabolism and fruit digestion first. It later favored armor on seed 5471 and carrion digestion on the other three seeds. On 5413, 53 of 54 slugs carried the fruit purchase by the final census. Their mean fruit allocation was 0.181 versus 0.060 in the remaining noncarrier, and carriers consumed 11.02 units of fruit after the purchase. Only 13 of 54 carried the later carrion purchase, with mean carrion allocation 0.183 versus 0.060 for the others. These observations show expression and realized feeding within the horizon. They do not isolate the effects of a trait from the rest of its portfolio or estimate its benefit to native species.
+
+**Disposition.** Keep the Adaptive Ecologist experimental and retain the original policies as baselines. Its shorter queues had a higher fraction of purchases propagate. Native prosperity and sustainable replacement still fell short of the comparison goals. The adaptive portfolios also left lower mean glowcap biomass than at equal spend, so the forecast proxies need validation before selecting or scaling a policy. Stop at the four-seed cohort.
