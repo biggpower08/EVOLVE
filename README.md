@@ -48,6 +48,8 @@ Counts below are starting populations. Births, deaths, and food still determine 
 
 The [directed evolution pilot](RESEARCH.md) runs five matched arms with the desktop closed. It records inherited decisions, founder replacement, native prosperity and drought recovery separately.
 
+The [Pass 5B follow-up](RESEARCH_5B.md) tracks which purchases reach descendants and compares Adaptive Ecologist with the original policies and an exact-spend random control.
+
 Strategy development uses a local Python file such as [woodland/policy_example.py](woodland/policy_example.py) and explicitly invoked CLI experiments. The desktop start screen runs the native model directly.
 
 ```powershell

@@ -50,7 +50,7 @@ def sample(world):
     }
 
 
-def intervene(recorder, rng, recent, controller):
+def intervene(recorder, rng, recent, controller, *, context=None):
     world = recorder.world
     choices = {
         key: option for key, option in policy.options(world).items() if option["channel"] != "behavior"
@@ -60,6 +60,8 @@ def intervene(recorder, rng, recent, controller):
         "choices": choices,
         "recent": recent,
     }
+    if context is not None:
+        observation["research"] = context
     raw = controller(deepcopy(observation), rng) if controller else policy.decision("hold", "Passive control.")
     choice = policy.validate(raw, observation)
     cost = evo.cost(choice.get("investments", []), choices)
@@ -74,7 +76,7 @@ def intervene(recorder, rng, recent, controller):
     return {"tick": world.tick, **entry}
 
 
-def segment(path, start, seed, arm, years, *, decisions=False, drought=False):
+def segment(path, start, seed, arm, years, *, decisions=False, drought=False, decision_hook=None):
     world = load_snapshot(start)
     if drought:
         world.evolution.scenario = "drought"
@@ -91,7 +93,10 @@ def segment(path, start, seed, arm, years, *, decisions=False, drought=False):
     with Recorder(path, world, seed, arm, stride=c.YEAR, frame_resources=False) as recorder:
         for _ in range(years):
             if decisions and arm != "native_only":
-                log.append(intervene(recorder, rng, recent, CONTROLLERS.get(arm)))
+                if decision_hook is None:
+                    log.append(intervene(recorder, rng, recent, CONTROLLERS.get(arm)))
+                else:
+                    log.append(decision_hook(recorder, recent))
             for _ in range(c.YEAR):
                 recorder.advance()
             recent = recorder.history[-1]
@@ -178,9 +183,7 @@ def resilience(ambient, disturbed):
     return result
 
 
-def run_seed(out, seed, verify):
-    root = out / str(seed)
-    root.mkdir()
+def prepare_starts(root, seed):
     native = World(seed, ECOLOGY)
     for _ in range(WARMUP*c.YEAR):
         native.step()
@@ -194,6 +197,13 @@ def run_seed(out, seed, verify):
     introduced.introduce(c.SPECTATOR_FOUNDER_COUNT, species=FOUNDER)
     introduced.streams["life"] = life
     write_json(introduced_path, introduced.snapshot())
+    return native_path, introduced_path
+
+
+def run_seed(out, seed, verify):
+    root = out / str(seed)
+    root.mkdir()
+    native_path, introduced_path = prepare_starts(root, seed)
     arms = {}
     for arm in ARMS:
         start = native_path if arm == "native_only" else introduced_path

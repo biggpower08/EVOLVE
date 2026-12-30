@@ -224,3 +224,7 @@ The year-100 forks showed a natural recovery in each unchanged control. The rese
 ## Pass 5A · Directed evolution research pilot
 
 Compare offline Random, Expansionist and Ecologist decisions against native-only and passive-introduction controls. The versioned Longer Wolf Patrol baseline retains natural extinction and the Pass 4F reproductive architecture. Use identical Lantern slug founders and inherited-only interventions under a shared budget. After decisions end, fork each arm into ambient and drought conditions to measure replacement and recovery. Preserve native and newcomer outcomes separately, and keep the research runner outside the spectator. See the [pilot protocol and evidence](RESEARCH.md). This pass ends with the small matched cohort.
+
+## Pass 5B · Adaptive decisions and inherited exposure
+
+Measure which queue slots reach descendants and compare an observation-based Ecologist against the frozen 5A policies. Run a separate random arm at the Adaptive Ecologist's realized point expenditure to distinguish full-policy performance from equal spending. Report per-seed outcomes and uncertainty over a small held-out cohort. See the [5B protocol](RESEARCH_5B.md).
