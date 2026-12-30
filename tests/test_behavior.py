@@ -3,7 +3,7 @@ import json
 
 from woodland import behavior, config as c, evolution
 from woodland.calibration import animal_diagnostics
-from woodland.ecology import animal_step, patrol, prey_track, pursuit_deadline, select_contact
+from woodland.ecology import affordable_hunt, animal_step, patrol, prey_track, pursuit_deadline, select_contact
 from woodland.engine import World, digest
 from woodland.policy import apply, decision, options, validate
 from woodland.runs import Recorder, verify_recording
@@ -13,6 +13,27 @@ def ground(world):
     return next((x+.5, y+.5) for x, y in world.land
                 if world.tile(x, y).moisture > .37
                 and world.land_route(x+.5, y+.5, x+5.5, y+.5))
+
+
+def test_hunt_commitment_uses_reserves_and_nearby_carrion():
+    world = World(5, c.ENERGY_HUNT_ECOLOGY)
+    x, y = ground(world)
+    wolf = world.spawn("wolf", x, y)
+    prey = world.spawn("boar", x+5., y)
+    wolf.energy, prey.energy = .4, .8
+    wolf.mind.fatigue = .1
+    wolf.digestion = (.8, .8, *wolf.digestion[2:])
+    assert affordable_hunt(world, wolf, prey, None, None, .006)
+
+    cell = int(y)*world.width+int(x)
+    world.carcasses[cell] = .24
+    assert not affordable_hunt(world, wolf, prey, (cell, x, y), None, .006)
+
+    wolf.energy = .08
+    assert not affordable_hunt(world, wolf, prey, None, None, .006)
+    prey.x = x+.2
+    prey.health = .2
+    assert affordable_hunt(world, wolf, prey, None, None, .006)
 
 
 def test_distant_wolf_approach_gets_one_bounded_travel_allowance():

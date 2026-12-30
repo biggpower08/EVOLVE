@@ -21,7 +21,7 @@ from . import behavior as field_behavior
 from .art import Assets, Camera, CELL, DEFAULT_ATLAS, Landscape, REGION_TINTS, inverse_color, status_icon, status_bars
 from .ecology import sense_radius
 from .engine import PREDATORS
-from .inspection import (TrailPoint, family, food_notes, organism_details, regional_census, regional_events,
+from .inspection import (TrailPoint, activity_notes, family, food_notes, organism_details, regional_census, regional_events,
                          species_details, trail_moments, traits_text)
 from .policy import DIRECTIONS, METRICS, PROGRAMS, Gemini, Program, choose, decision, mock_transport
 from .sandbox import Sandbox, sandbox_command
@@ -970,7 +970,7 @@ class Viewer:
             return family(self.current_session.recorder.lineage, identifier, tick)
         if identifier not in self.kin:
             records = read_jsonl(self.event_path) if self.event_path else self.observation_events
-            kinds = ("birth", "death", "feed", "seed_dispersal") if self.ecology in c.DIET_ECOLOGIES else ("birth", "death")
+            kinds = ("birth", "death", "feed", "abandon", "seed_dispersal")
             self.kin[identifier] = tuple(event for event in records if
                                          event["kind"] in kinds
                                          and (event.get("id") == identifier or event.get("parent") == identifier))
@@ -1003,6 +1003,8 @@ class Viewer:
                     tile = self.terrain[int(row["y"])*self.landscape.width+int(row["x"])]
                     snowfield = c.region(tile["water"], tile["cover"], True) == "Snowfield"
                 lines = organism_details(row, frame, (birth, death, children), snowfield=snowfield)
+                if animal:
+                    lines.extend(activity_notes(self.kin.get(self.selected, ()), self.selected, frame["tick"]))
                 if self.ecology in c.DIET_ECOLOGIES:
                     lines.extend(food_notes(row, self.kin.get(self.selected, ()), frame["tick"]))
                 if row.get("parent") is not None:
@@ -1048,7 +1050,7 @@ class Viewer:
                 y += 23
             y += 8
             if row.get("mind"):
-                summary = ("Behavior", "Target", "Activity rhythm")
+                summary = ("Behavior", "Target", "Last hunt ended", "Last food", "Activity rhythm")
                 for heading in summary:
                     detail = next((detail for title, detail in lines if title == heading), None)
                     if detail:
@@ -1539,11 +1541,12 @@ class Viewer:
                 kind = event["kind"]
                 if (kind in HUNT_EVENTS or kind in ("birth", "death")) and not c.is_patch(event["species"]):
                     events.append(event)
-                    if kind in ("birth", "death"):
+                    if kind in ("birth", "death", "abandon"):
                         self.kin.pop(event["id"], None)
                         self.kin.pop(event.get("parent"), None)
                 elif kind == "feed":
                     self.trail_food[event["id"], event["tick"]] = event["food"]
+                    self.kin.pop(event["id"], None)
             world.events.clear()
             if events:
                 self.life_events[frame["tick"]] = events

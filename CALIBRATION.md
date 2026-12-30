@@ -568,6 +568,31 @@ The other profiles did not supply independent repeatability. On 3821, Young-Wolf
 
 The remaining architecture couples local prey sensing, population-based pursuit odds, fatigue, meal timing, and reproductive readiness across several independent gates. Each is biologically interpretable, but a lineage can pass one and quietly fail the next. The best next experiment is a simpler commitment check based on reachable prey, predicted strike cost and expected edible yield, using the same finite transfer ledger. Measure exhaustion and recruitment separately. The separate satiety and territorial checks on drakes should be simplified only if an exact replay isolates a faulty interaction. Preserve the current ranges and criteria for historical presets. No further tuning or 2,000-year screening was started for closeout.
 
+## Pass 4E energy-aware hunting
+
+`woodland_energy_hunt` inherits Longer Wolf Patrol. The local selector still applies cover, daylight and the land-route check. New pursuits estimate approach ticks from distance and current speed, then use prey health and the existing strike interval to budget strikes. Fatigue and recent local hunt memories discount expected edible energy. The decision compares the return per tick against reachable carrion and nearby plants. A hungry predator with no profitable alternative can accept a marginal hunt. The existing scarcity roll, strikes, pursuit exits, satiety and reproduction still apply. An active pursuit stays on its target. The new route checks substitutable food before allowing voluntary recovery.
+
+### Exact-checkpoint diagnostics
+
+Every row for a seed starts from the same saved world and ends at the same tick. Seeds 4073 and 4001 start from Longer Wolf Patrol at year 425. Seed 2203 starts from Stabilization at year 10. Seed 211 starts from Basilisk Meals at year 18. Each fork changes the selected profile while retaining the starting world and random streams. The comparison on 2203 therefore does not replay the original Coevolution seed from founding. Reach uses hungry adult scans. Events, energy and replacement include all wolf ages. Direct kills exclude sharing. Upkeep and strikes are measured engine costs. The table does not separately add movement surcharges or breeding costs.
+
+| Seed, endpoint | Profile | Reachable / hungry | Hunts / abandoned | Strikes / kills | Food energy | Upkeep / strikes | Adult / juvenile starvation | Births / deaths | Wolves |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4073, tick 21,545 | Patrol | 2,346/6,596 | 567/36 | 457/189 | 108.42 | 121.65/10.05 | 30/6 | 50/68 | 0 |
+| 4073 | 4C | 3,008/6,494 | 712/25 | 756/305 | 160.93 | 163.10/16.63 | 22/4 | 70/68 | 20 |
+| 4073 | Energy-aware | 3,218/7,574 | 747/41 | 848/335 | 168.32 | 169.64/18.66 | 36/4 | 79/77 | 20 |
+| 4001, year 435 | Patrol | 1,562/2,858 | 192/21 | 162/65 | 53.89 | 43.16/3.56 | 0/0 | 22/26 | 10 |
+| 4001 | 4C | 1,447/2,023 | 158/17 | 147/51 | 44.67 | 33.94/3.23 | 0/0 | 16/19 | 11 |
+| 4001 | Energy-aware | 951/2,318 | 165/25 | 133/51 | 46.43 | 38.48/2.93 | 2/0 | 19/20 | 13 |
+| 2203, year 16 | Patrol | 366/1,690 | 112/5 | 70/31 | 20.02 | 21.74/1.54 | 11/0 | 13/20 | 13 |
+| 2203 | 4C | 83/1,557 | 10/0 | 3/1 | 1.44 | 11.73/0.07 | 12/0 | 0/20 | 0 |
+| 2203 | Energy-aware | 216/1,580 | 76/5 | 65/27 | 14.87 | 18.36/1.43 | 11/0 | 11/20 | 11 |
+| 211, year 26 | Patrol | 1,537/1,804 | 211/78 | 42/19 | 14.83 | 18.78/0.92 | 12/1 | 7/21 | 1 |
+| 211 | 4C | 1,897/1,995 | 339/122 | 73/38 | 27.00 | 26.20/1.61 | 12/4 | 19/23 | 11 |
+| 211 | Energy-aware | 2,165/2,266 | 314/120 | 76/38 | 28.35 | 28.33/1.67 | 13/4 | 21/25 | 11 |
+
+Energy-aware wolf abundance began and ended at 18→20 on 4073, 14→13 on 4001, 20→11 on 2203 and 15→11 on 211. All nine natives persisted in all four new forks. On 4073, the new rule continued hunting and converted 335 kills, but the food ledger still fell short by 19.98 before reproduction and other costs. Coevolution also retained 20 wolves with fewer adult starvation deaths. All three forks began with seven boars. The Energy-aware fork ended with 10, compared with 33 in Patrol and 28 under 4C. These are population responses with competition still present. On 211 the candidate improved strike conversion and food intake relative to Patrol and matched the 4C kill and final wolf counts. On 2203, fewer accessible encounters coincided with fewer kills and a larger energy deficit than Patrol.
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |

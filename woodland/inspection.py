@@ -85,6 +85,24 @@ def traits_text(genes):
     return ", ".join(f"{name} {value:.2f}" for name, value in zip(c.TRAITS, genes))
 
 
+def activity_notes(events, identifier, tick):
+    hunt = meal = None
+    for event in reversed(events):
+        if event.get("id") != identifier or event["tick"] > tick:
+            continue
+        if event["kind"] == "abandon" and hunt is None:
+            hunt = event["reason"].capitalize()
+        elif event["kind"] == "feed":
+            if meal is None:
+                meal = event.get("resource") or event.get("food")
+            if (hunt is None and event.get("resource") == "meat" and event.get("target") is not None
+                    and not event.get("shared")):
+                hunt = "Prey caught"
+        if hunt and meal:
+            break
+    return [(name, detail) for name, detail in (("Last hunt ended", hunt), ("Last food", meal)) if detail]
+
+
 def food_notes(row, events, tick):
     lines = []
     if row.get("digestion"):

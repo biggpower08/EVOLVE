@@ -329,6 +329,42 @@ def pursuit_score(world, animal, prey, squared, availability):
     return (.025 + travel_cost + strike_cost)/value
 
 
+def affordable_hunt(world, animal, prey, carcass, food, upkeep):
+    """Estimate near-term returns using the same local contacts as the food selector."""
+    reach = DRAKE_STRIKE_RANGE if animal.species == "drake" else c.FEED_RANGE
+    gap = distance(animal, prey)
+    speed = world.movement_speed(animal)
+    approach = math.ceil(max(0., gap-reach)/speed)
+    strikes = max(1, math.ceil(prey.health/world.rules.strike_damage))
+    duration = max(1, approach + 1 + (strikes-1)*world.rules.attack_interval)
+    cost = duration*upkeep + strikes*world.rules.attack_energy
+    mind = animal.mind
+    success = .85 - .35*mind.fatigue
+    for key, factor in (("hunt", 1.15), ("failed hunt", .70)):
+        point = mind.recalled(key, world.tick, animal.genes[2])
+        if point and math.hypot(prey.x-point[0], prey.y-point[1]) < 3.:
+            success *= factor
+    gain = min(1., nutrition.edible_mass(prey)*nutrition.efficiency(animal, nutrition.MEAT))*success
+    if animal.energy <= cost and (approach or animal.energy <= world.rules.attack_energy):
+        return False
+
+    alternative = 0.
+    if carcass:
+        cell, x, y = carcass
+        travel = math.ceil(max(0., math.hypot(x-animal.x, y-animal.y)-c.FEED_RANGE)/speed)
+        meal = nutrition.serving(animal, nutrition.CARRION, min(.24, world.carcasses[cell]))
+        alternative = max(0., meal*nutrition.efficiency(animal, nutrition.CARRION)/(travel+1)-upkeep)
+    if food and distance(animal, food) <= c.FEED_RANGE:
+        digestibility = nutrition.efficiencies(animal)
+        resource = nutrition.plant_resource(world, digestibility, food)
+        stock = food.fruit if resource in (nutrition.FRUIT, nutrition.SEEDS) else food.energy*world.rules.graze_fraction
+        meal = min(.20, stock)*digestibility[resource]*nutrition.plant_quality(world, food, resource)
+        alternative = max(alternative, meal-upkeep)
+    # A hungry animal with no profitable fallback can try a marginal target.
+    tolerance = upkeep if not alternative and animal.energy < .45 else 0.
+    return (gain-cost+tolerance)/duration >= alternative
+
+
 def select_contact(world, animal, near, counts, previous_target=None):
     species = animal.species
     food_web = world.ecology in c.FOOD_WEB_ECOLOGIES
@@ -397,6 +433,8 @@ def select_contact(world, animal, near, counts, previous_target=None):
             if score < best_food and (not choose_land_food or world.land_route(animal.x, animal.y, other.x, other.y)):
                 best_food, food = score, other
         elif key in prey and seeking_prey and squared < reach_sq:
+            if world.ecology == c.ENERGY_HUNT_ECOLOGY and previous_target and other.id != previous_target:
+                continue
             cover = world.tile(other.x, other.y).cover
             if hunting and species == "drake" and key == "slime" and cover >= .46:
                 continue
@@ -531,7 +569,7 @@ def patrol(world, animal, previous_destination, near=()):
         def quality(route):
             x, y, turn = route
             tile = world.tile(x, y)
-            if world.ecology == c.WOLF_PATROL_ECOLOGY and animal.species == "wolf":
+            if world.ecology in c.WOLF_PATROL_ECOLOGIES and animal.species == "wolf":
                 # Without a fresh trail, cover more ground before resampling habitat.
                 return (.25*tile.moisture - .25*abs(tile.cover-preferred)
                         + .50*math.cos(turn) + .012*math.hypot(x-animal.x, y-animal.y))
@@ -635,6 +673,7 @@ def animal_step(world, animal, near, counts, occupied):
     hunting = world.ecology in c.HUNTING_ECOLOGIES
     burrows = world.ecology in c.BURROW_ECOLOGIES
     paced = world.ecology in c.PURSUIT_ECOLOGIES and predator
+    energy_hunt = predator and world.ecology == c.ENERGY_HUNT_ECOLOGY
     shelter_forager = refuges and species == "beetle"
     upkeep_scale = (world.rules.predator_upkeep if food_web else .54) if predator else .58
     upkeep = spec.maintenance*animal.genes[1]*effects.upkeep*upkeep_scale
@@ -827,7 +866,7 @@ def animal_step(world, animal, near, counts, occupied):
             world.emit("abandon", animal, target=pursuit, target_species=world.entities[pursuit].species,
                        reason=reason, x=animal.x, y=animal.y)
             return
-        if paced and not pursuit and mind.fatigue > .62 and animal.energy > .22 and (
+        if paced and not energy_hunt and not pursuit and mind.fatigue > .62 and animal.energy > .22 and (
                 prey is None or distance(animal, prey) > 3.):
             if world.ecology in c.SEARCH_ECOLOGIES and previous_action in ("PATROL", "RECOVER"):
                 animal.destination = previous_destination
@@ -864,15 +903,24 @@ def animal_step(world, animal, near, counts, occupied):
                 nutrition.parasite_feed(world, animal, host)
                 return
         carcass = nutrition.find_carrion(world, animal)
-        if carcass and (prey is None or distance(animal, prey) > 2.2):
+        if energy_hunt and prey and not affordable_hunt(world, animal, prey, carcass, food, upkeep):
+            if flows is not None:
+                flows[f"hunt:{species}:commitment_rejected"] += 1
+            prey = None
+        if carcass and (prey is None or not energy_hunt and distance(animal, prey) > 2.2):
             cell, x, y = carcass
             animal.action = "SCAVENGE"
             world._move(animal, x, y)
             if math.hypot(animal.x-x, animal.y-y) <= c.FEED_RANGE:
                 nutrition.scavenge(world, animal, cell)
             return
-        if food and prey and distance(animal, food) <= c.FEED_RANGE and distance(animal, prey) > 2.2:
+        if not energy_hunt and food and prey and distance(animal, food) <= c.FEED_RANGE and distance(animal, prey) > 2.2:
             prey = None
+    if energy_hunt and not pursuit and not prey and mind.fatigue > .62 and animal.energy > .22 and not food:
+        if previous_action in ("PATROL", "RECOVER"):
+            animal.destination = previous_destination
+        animal.action = "RECOVER"
+        return
     if prey and (food_web or not animal.combat_cooldown):
         availability = prey_availability(counts[prey.species], carrying_capacity(world, prey.species), food_web)
         # The local scan has already found an exposed, reachable target. At

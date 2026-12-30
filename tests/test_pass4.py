@@ -8,7 +8,7 @@ import pytest
 from woodland import config as c, evolution as evo
 from woodland.ecology import animal_step, biome_tiles, select_contact
 from woodland.engine import PREDATORS, World, digest
-from woodland.inspection import TrailPoint, regional_census, regional_events, trail_moments
+from woodland.inspection import TrailPoint, activity_notes, regional_census, regional_events, trail_moments
 from woodland.policy import (EVOLUTION_STRATEGIES, Gemini, apply, choose, decision, introduction_observation,
                              mock_transport, options, validate)
 from woodland.runs import Recorder, Session, decision_events, verify_recording
@@ -450,6 +450,18 @@ def test_field_starts_with_the_configured_roster_and_keeps_frames_in_memory(tmp_
         assert c.ability_strength(kind, c.FIELD_ECOLOGY) == power / 100
     assert not any(event["kind"] in ("decision", "species_choice") for event in events)
     assert list(tmp_path.iterdir()) == []
+
+
+def test_activity_notes_use_the_viewed_tick_and_ignore_shared_meat_as_a_kill():
+    events = [
+        {"tick": 1, "id": 7, "kind": "abandon", "reason": "exhausted"},
+        {"tick": 2, "id": 7, "kind": "feed", "resource": "meat", "target": 3, "shared": True},
+        {"tick": 2, "id": 8, "kind": "feed", "resource": "carrion"},
+        {"tick": 3, "id": 7, "kind": "feed", "resource": "meat", "target": 4},
+    ]
+    assert activity_notes(events, 7, 1) == [("Last hunt ended", "Exhausted")]
+    assert activity_notes(events, 7, 2) == [("Last hunt ended", "Exhausted"), ("Last food", "meat")]
+    assert activity_notes(events, 7, 3) == [("Last hunt ended", "Prey caught"), ("Last food", "meat")]
 
 
 def test_trail_marks_region_changes_and_feeding_without_inventing_gaps():
