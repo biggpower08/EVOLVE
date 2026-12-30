@@ -414,4 +414,6 @@ The existing spectator inspector shows the latest recorded hunt outcome and food
 
 The full suite passed 82 tests. The new profile met all-nine prosperity on two of five development seeds and three of four unseen seeds at year 10. All nine survived in every one of those trials. The same three unseen seeds also qualified in the Patrol control and advanced with the Coevolution control to a matched 50-year screen.
 
+The three qualifying unseen Energy-aware runs all passed year 50. At year 100, all three retained all nine species and only seed 4201 met all-nine prosperity. Drakes on 4211 and 4253 missed replacement. Patrol retained all nine on those same three seeds and passed all-nine prosperity on two. One of the four original unseen Energy-aware seeds therefore passed all-nine prosperity through year 100, below the three-seed gate. The 500-year stage did not start. No tuning followed the unseen results. [Validation and remaining limits](CALIBRATION.md#fifty--and-100-year-gates)
+
 **PONYTAIL RESULT.** The ecology uses the existing contact selector, fatigue and hunt memory, finite feeding transfers, and event stream. The one new preset adds no saved fields or dependencies. The inspector reads the existing bounded observation and replay history and reuses its per-organism cache. No separate activity log or interface was added.
