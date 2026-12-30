@@ -593,6 +593,19 @@ Every row for a seed starts from the same saved world and ends at the same tick.
 
 Energy-aware wolf abundance began and ended at 18→20 on 4073, 14→13 on 4001, 20→11 on 2203 and 15→11 on 211. All nine natives persisted in all four new forks. On 4073, the new rule continued hunting and converted 335 kills, but the food ledger still fell short by 19.98 before reproduction and other costs. Coevolution also retained 20 wolves with fewer adult starvation deaths. All three forks began with seven boars. The Energy-aware fork ended with 10, compared with 33 in Patrol and 28 under 4C. These are population responses with competition still present. On 211 the candidate improved strike conversion and food intake relative to Patrol and matched the 4C kill and final wolf counts. On 2203, fewer accessible encounters coincided with fewer kills and a larger energy deficit than Patrol.
 
+### Fresh-seed gate
+
+On development seeds 5, 211, 593, 947 and 3061, Energy-aware Hunt retained all nine at year 10 in all five trials. Two trials met all-nine prosperity (211 and 3061), compared with all five under Longer Wolf Patrol. Wolves missed replacement on 5 and 593. Boars on 947 missed the 0.90 replacement threshold with 0.898. All nine surviving and all nine thriving are counted separately.
+
+All three profiles retained all nine natives on the four untouched year-10 starts. Energy-aware Hunt and Longer Wolf Patrol both had all nine thriving on 4201, 4211 and 4253. Wolves missed replacement on 4231 under both profiles. Coevolution passed on all four seeds. The three common qualifiers advance as matched comparisons. Seed 4231 counts as a failed early prosperity gate for Energy-aware Hunt and Patrol, and its Coevolution run has no matched continuation in this pass.
+
+Across the four unseen starts, Energy-aware wolves made 360 kills from 1,602 hunts. Patrol made 347 from 1,724. Adult starvation fell from 38 to 32 and juvenile starvation rose from zero to one. Food energy and measured upkeep plus strike expenditure rose together, from 206.46 and 207.81 under Patrol to 211.65 and 213.32 under Energy-aware Hunt. The hunt count discount therefore coincided with slightly better conversion, with little change in the aggregate energy ratio. The candidate still missed wolf replacement on 4231 despite making 79 kills, up from 70 in Patrol.
+
+```powershell
+python -m woodland calibrate --seeds 5,211,593,947,3061 --ecologies woodland_energy_hunt --years 10 --jobs 2 --out runs/pass4e-dev-10
+python -m woodland calibrate --seeds 4201,4211,4231,4253 --ecologies woodland_energy_hunt,woodland_wolf_patrol,woodland_coevolution --years 10 --jobs 3 --out runs/pass4e-heldout-10
+```
+
 ## Pass 3A measurements
 
 | Ecology | Window | Seeds | All nine persisted | All nine thriving |

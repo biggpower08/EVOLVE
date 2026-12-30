@@ -412,4 +412,6 @@ The opt-in Energy-aware Hunt profile evaluates local hunt cost and edible return
 
 The existing spectator inspector shows the latest recorded hunt outcome and food resource at or before the viewing tick. An offscreen normal-zoom review showed “Exhausted” and “carrion” for a real tracked wolf. Targeted tests passed for the decision and historical event display. The Energy-aware, Longer Wolf Patrol, and Pass 4C Search Walking replays reproduced their saved hashes. No live AI calls were made.
 
+The full suite passed 82 tests. The new profile met all-nine prosperity on two of five development seeds and three of four unseen seeds at year 10. All nine survived in every one of those trials. The same three unseen seeds also qualified in the Patrol control and advanced with the Coevolution control to a matched 50-year screen.
+
 **PONYTAIL RESULT.** The ecology uses the existing contact selector, fatigue and hunt memory, finite feeding transfers, and event stream. The one new preset adds no saved fields or dependencies. The inspector reads the existing bounded observation and replay history and reuses its per-organism cache. No separate activity log or interface was added.
