@@ -696,6 +696,18 @@ Three exact replays reproduced their archived censuses and terminal tick. The di
 
 In 3851's terminal interval, 690 hungry scans had prey nearby before the eligibility filters. There were zero in-range boar contacts. Slime contacts repeatedly failed the fallback diet or cover rule, and basilisk contacts were commonly rejected for robust prey health or dense refuge. The land-route check removed the last visible option on 26 scans. On 3541, diet and refuge removed the last option on 2,638 scans, and routes removed it on 153. On 3061, every scan with visible prey had a reachable option. Its earlier energy deficit therefore persisted after the access filters. These results narrow the diagnosis at each checkpoint. The previous close-range slime ablation still lost drakes, so the measurements do not support generally relaxing refuge rules.
 
+#### When replacement failed on seed 2243
+
+The final seed-2243 checkpoint preserves annual birth and death totals even though it cannot restore the individual drakes from the terminal window. Those totals reconcile with every annual drake census. Approximate rates use the mean of adjacent annual counts as exposure in drake-years and include both age classes.
+
+| Census interval | Drakes at endpoints | Births / deaths | Births per drake-year | Deaths per drake-year |
+| --- | ---: | ---: | ---: | ---: |
+| 1,400–1,445 | 13 → 14 | 81 / 80 | 0.131 | 0.130 |
+| 1,445–1,450 | 14 → 5 | 3 / 12 | 0.065 | 0.258 |
+| 1,450–1,469 | 5 → 1 | 7 / 11 | 0.132 | 0.208 |
+
+The sharp decline combined fewer births per drake-year with roughly twice the prior death rate. During the following 19 years, births per drake-year returned to their earlier level while deaths remained elevated. One final death at year 1,469.02 completed the loss. During years 1,445–1,469 the annual map-wide boar count stayed between 29 and 43 and the slime count between 41 and 53. The archive records four earlier drops to five or fewer after wolves disappeared. Drake counts recovered to six within ten years each time. The terminal decline began more than 900 years after the wolf loss. These annual totals put the strongest diagnostic window at years 1,445–1,450 and leave the mortality causes, age mix, and local meal access in that window unresolved. No simulation was started for this analysis.
+
 ```powershell
 $checkpoints = @(Get-ChildItem runs/pass4e-energy-heldout-100/checkpoints, runs/pass4e-patrol-heldout-100/checkpoints -Filter '*.json' | Select-Object -ExpandProperty FullName)
 python -m tools.reproductive_diagnostic @checkpoints --years 10 --jobs 6 --out runs/pass4f-forks
