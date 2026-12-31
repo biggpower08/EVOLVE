@@ -472,3 +472,13 @@ A separate terminal experiment presents the versioned ecological disclosure and 
 **Validation.** The regression suite passed 103 tests. The final focused run passed nine tests, including the quiet-recording case added after regression collection. Regenerated start hashes matched the archive, and representative Pass 5A and 5D replays reproduced their saved hashes. The environment audit repeated the pre-existing local pip findings.
 
 **PONYTAIL RESULT.** The public contract owns the permitted disclosure and validated decision shape. The engine still owns simulation state and the legal catalog. The runner reuses checkpoint creation, controller logic, lineage observations, scoring and replay. The existing recorder gains a quiet option to avoid disclosing extra between-decision events. No package dependency, ecological rule or spectator screen was added. A blinded real study still needs separate participant access from operator artifacts.
+
+## Pass 6B · Human-first pilot and Gemini readiness
+
+The terminal now shows ecological trends and legal choices, allows draft revision, and seals the human recording before peer arms run. The matched offline checkout completed all seven arms on development seed 211. A simulated HTTP response also exercised Gemini's transport and billing log. [Commands and engineering outcomes](RESEARCH_6B.md)
+
+**Verification.** The regression suite passed 111 tests. The final focused run passed 18 tests, including the additional HTTP transport and dotted model ID checks. All 21 engineering checkout replay segments matched. The dependency audit repeated the existing local pip findings.
+
+**Operating limits.** Live generation requires explicit authorization and a completed human research session. Unbilled mode requires operator verification of the project's tier and uses zero-dollar local ceilings. Timeouts and unverified billing halt provider requests for the study. The development checkout made zero live requests. A real participant comparison remains pending.
+
+**PONYTAIL RESULT.** The new pilot orchestrates the existing participant runner, validation, scoring and replay. The terminal formatter renders the shared observation. The Gemini adapter adds one ignored per-study billing journal with model usage and request status, while reusing local credential loading. It adds no ecological state, engine rules, dependency or spectator control. Blinding still relies on keeping operator artifacts private.

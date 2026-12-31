@@ -306,7 +306,7 @@ class NoRedirect(HTTPRedirectHandler):
 
 class Gemini:
     def __init__(self, model, key="", rates=None, transport=None):
-        if not re.fullmatch(r"[a-zA-Z0-9_-]+", model):
+        if not re.fullmatch(r"[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*", model):
             raise ValueError("Set GEMINI_MODEL to a Gemini model ID")
         self.model = model
         self._key = key

@@ -44,6 +44,18 @@ def test_human_revision_only_submits_confirmed_draft():
     assert "Lantern slug" in render(public()) and '"choices"' not in render(public())
 
 
+def test_local_configuration_accepts_the_versioned_model_id(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
+    (tmp_path / ".env").write_text(f"GEMINI_API_KEY=fixture\nGEMINI_MODEL={g.MODEL}\n")
+
+    assert g.authorized_key() == "fixture"
+    monkeypatch.setenv("GEMINI_MODEL", "../other-model")
+    with pytest.raises(ValueError, match="Gemini model ID"):
+        g.authorized_key()
+
+
 def test_provider_reserves_before_dispatch_and_retries_only_settled_records(tmp_path):
     path = tmp_path / "billing.json"
     calls = []
@@ -153,3 +165,32 @@ def test_unbilled_mode_uses_one_key_and_keeps_paid_rates_separate(tmp_path):
     record = read(path)["requests"][0]
     assert record["reserved_nanodollars"] == 0 and record["paid_rate_equivalent_nanodollars"] > 0
     assert "one-key" not in path.read_text()
+
+
+def test_https_transport_uses_fixed_endpoint_and_header(monkeypatch):
+    payload = {"contents": [{"parts": [{"text": "public packet"}]}]}
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, size):
+            assert size == g.MAX_WIRE_BYTES+1
+            return json.dumps(response()).encode()
+
+    class Opener:
+        def open(self, request, timeout):
+            assert request.full_url == g.ENDPOINT and request.get_method() == "POST"
+            assert dict(request.header_items())["X-goog-api-key"] == "fixture"
+            assert json.loads(request.data) == payload and timeout == .5
+            return Response()
+
+    def opener(handler):
+        assert handler is g.NoRedirect
+        return Opener()
+
+    monkeypatch.setattr(g, "build_opener", opener)
+    assert g.https_transport("fixture", payload, .5) == response()

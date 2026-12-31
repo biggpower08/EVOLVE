@@ -40,3 +40,19 @@ Invalid but settled model output may be retried once. A timeout, ambiguous trans
 ## Interpretation
 
 The report records the exact observation, legal menu, submitted actions, explanations, invalid attempts, point spends and acquired exposure. It records the prediction target and the realized change separately. Ecology outcomes include lineage persistence, replacement, native prosperity, resource regeneration, food-web interaction totals and recovery observations. Review ecological reasoning independently of prediction accuracy and ecological outcomes. No automatic reasoning grade or one-seed performance ranking is produced.
+
+## Offline engineering checkout
+
+The operator completed both decisions in a terminal on archived development seed 211. The first opportunity rejected an illegal option and retained a revised metabolism draft before advancing with Hold. At the second opportunity the operator inspected trends and behavior, then chose metabolism. Both population-growth predictions matched the target census. The mock exercised a malformed-response fallback and later bought carrion digestion. The human and exact-spend Random spent zero points and then one point.
+
+| Arm | Native species persisted | Native species thriving | Slug births | Slug deaths |
+| --- | ---: | ---: | ---: | ---: |
+| Native-only | 9 | 8 | — | — |
+| Passive | 9 | 9 | 64 | 72 |
+| Random | 9 | 9 | 64 | 67 |
+| Exact-spend Random | 9 | 8 | 70 | 74 |
+| Empirical Ecologist | 9 | 8 | 81 | 87 |
+| Operator checkout | 9 | 9 | 70 | 76 |
+| Deterministic mock | 9 | 9 | 67 | 78 |
+
+Slug births and deaths cover the five-year withdrawal, including the drought pulse. Every introduction arm finished below replacement over that window. This checkout validated the workflow on a development seed. All 21 replay segments reproduced their saved hashes, and the arms shared the same weather schedule. The six introduction arms received identical opening observations. A separate simulated HTTP response exercised the real adapter with the same decision validator and replay path. The checkout made zero live model calls. No human research participant or live model result has been collected.
