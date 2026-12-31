@@ -41,6 +41,26 @@ The scripted checkout exercises the interactive terminal path with reproducible 
 
 The manifest records the protocol, seed, ecology, round schedule and checkpoint hashes. `study.json` records disclosures, legal menus, decisions, explanations, predictions, retries, spending, exposure, outcome metrics and replay verification. A derived event in the legacy replay format contains only the action needed to reconstruct the simulation, along with its validated catalog. Raw artifacts stay in ignored `runs/`.
 
+## Seed 211 checkout
+
+The scripted human exercised the exact terminal flow. The first entry attempted an unavailable movement behavior and was rejected without advancing. The retry bought metabolism for one point. The second opportunity included a review of sampled behavior and a hold. Metabolism first reached a newborn one tick after purchase and was present in every surviving slug at the final census. Exact-spend Random drew the same purchase at the same time and reproduced the human arm's state hashes in all three phases.
+
+The mock first returned malformed output twice and fell back to hold. On the second opportunity it bought carrion digestion for two points. The purchase first reached a newborn after four ticks and was carried by 76% of surviving slugs at the final census. Both scripted human predictions matched their specified directions. Neither mock-arm prediction matched, including the prediction attached to the first fallback. These are implementation checks on two observations, with scripted inputs and a deterministic test double.
+
+| Arm | Native species persisted / thriving | Slug births / deaths in withdrawal |
+| --- | ---: | ---: |
+| Native-only | 9 / 8 | — |
+| Passive | 9 / 7 | 33 / 35 |
+| Random | 9 / 8 | 34 / 40 |
+| Exact-spend Random | 9 / 7 | 29 / 37 |
+| Empirical Ecologist | 9 / 7 | 49 / 58 |
+| Scripted human | 9 / 7 | 29 / 37 |
+| Deterministic mock | 9 / 6 | 35 / 38 |
+
+All introduced lineages persisted, and none reached replacement in the four-year withdrawal. Mean land moisture was about 0.364 at pulse end and about 0.472 after three recovery years across arms. The outcome file retains native abundance and prosperity by species, founder replacement, mean resource stocks and regeneration, realized food-web links, and the individual recovery series.
+
+All 21 pilot phases reproduced their final hashes. The audit verified identical opening disclosures across introduction arms, correct legal charging, exact archived observables and predictions, matched weather and start hashes, and the human exact-spend schedule. Regenerating the native and introduced starts without the archive returned the same two hashes. The existing spectator viewer rendered the human recording successfully. No live AI calls were made.
+
 ## Before a real comparative experiment
 
 Recruit participants, assign private operator-owned sessions, and predeclare the seed cohort, decisions, perturbation schedule and how abstentions and timeouts are scored. Use held-out seeds and matched controls sized for the separate ecological outcomes. A real model provider would need a transport implementation, locked model and prompt versions, and separately authorized cost limits. Replay and blind-disclosure checks should be repeated with that transport before collecting results.

@@ -462,3 +462,13 @@ The controller uses weak priors from 5C, local access and realized feeding, and 
 **Outcome.** All three held-out seeds completed the seven-arm comparisons and exact-spend matching. No introduction arm achieved replacement in withdrawal. On 5743, the only distinct exact-spend pair, the empirical policy gained one thriving native species and four net slug recruits relative to random. All new decisions regenerated from their saved observations, and 16 held-out and four development replay segments matched. The study stopped at the planned cohort and made zero live AI calls.
 
 **PONYTAIL RESULT.** The new policy owns experiment-local probe state. The headless study reuses checkpoint construction, option validation, the read-only lineage ledger, outcome scoring and exact-spend comparisons. It adds no simulation state, ecological rules, desktop controls or package dependencies. Before/after updates remain observational and bounded.
+
+## Pass 6A · Shared human and model experiment interface
+
+A separate terminal experiment presents the versioned ecological disclosure and accepts validated inherited decisions. The shared runner supports native-only, passive, random, frozen Python programs, human and deterministic mock arms, plus an optional human exact-spend comparator. Provider requests stay offline. The established viewer can replay completed research recordings. [Protocol and seed-211 evidence](RESEARCH_6A.md)
+
+**Pilot.** One seed, two decision opportunities, and a four-year withdrawal completed in all seven selected arms. The scripted terminal retry, model fallback, later valid model purchase, prediction scoring and exact-spend controls are in the archived evidence. All 21 segment hashes, the shared opening disclosures and climate schedule verified. The human recording rendered in the existing viewer. There were zero live API calls.
+
+**Validation.** The regression suite passed 103 tests. The final focused run passed nine tests, including the quiet-recording case added after regression collection. Regenerated start hashes matched the archive, and representative Pass 5A and 5D replays reproduced their saved hashes. The environment audit repeated the pre-existing local pip findings.
+
+**PONYTAIL RESULT.** The public contract owns the permitted disclosure and validated decision shape. The engine still owns simulation state and the legal catalog. The runner reuses checkpoint creation, controller logic, lineage observations, scoring and replay. The existing recorder gains a quiet option to avoid disclosing extra between-decision events. No package dependency, ecological rule or spectator screen was added. A blinded real study still needs separate participant access from operator artifacts.
