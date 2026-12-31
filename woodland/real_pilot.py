@@ -7,11 +7,13 @@ import gzip
 import json
 from pathlib import Path
 import sys
+import webbrowser
 
 from . import budgeted_gemini, config as c, evolution as evo, shared_decisions as shared
 from .adaptation_effects import read
 from .engine import digest
 from .participant_study import _arm, matched_start_hashes
+from .pilot_briefing import choice_effect as _effect, choice_label as _label, render_briefing, species_name as name
 from .research_followup import compare
 from .research_pilot import ECOLOGY, FOUNDER, prepare_starts
 from .runs import verify_recording, write_json
@@ -20,12 +22,6 @@ PROTOCOL = "human-first-pilot-6b-v1"
 BASELINE = "9e215248c86d83eac53284e6ce064cc25332195b"
 SETTINGS = (2, 2, 5)
 CONTROLS = ("native_only", "passive", "random", "matched_spend_random", "empirical_ecologist")
-
-
-def name(species):
-    if species == c.FOUNDER:
-        return "Lantern slug"
-    return c.SPECIES[species].name if species in c.SPECIES else species
 
 
 def _brief(observation):
@@ -65,19 +61,6 @@ def _brief(observation):
                   "living carriers" for trait in observation["acquisitions"]]
         lines.append("Your purchases so far: " + " | ".join(queued))
     return "\n".join(lines)
-
-
-def _label(key, choices):
-    return choices.get(key, {}).get("label", key.replace("_", " ").capitalize())
-
-
-def _effect(option):
-    return (option.get("tradeoff", "Let natural selection continue without buying a trait.")
-            .replace("Lower maintenance", "Uses less energy to stay alive")
-            .replace("Longer sensory range", "Detects food and threats farther away")
-            .replace("Lower breeding threshold with", "Can breed with less stored energy, but has")
-            .replace("Shift digestive capacity from the strongest alternative toward ",
-                     "Digests its best alternative food less efficiently in exchange for more energy from "))
 
 
 def render(observation):
@@ -149,8 +132,9 @@ def _details(value, level=0):
 
 
 class HumanConsole:
-    def __init__(self, receive=input, show=print):
+    def __init__(self, receive=input, show=print, *, briefing_path=None):
         self.receive, self.show = receive, show
+        self.briefing_path = briefing_path
 
     def propose(self, observation):
         choices = observation["choices"]
@@ -216,9 +200,28 @@ class HumanConsole:
             self.show("Enter one number or several separated by commas. Enter 0 to Hold.")
 
         self.show(_brief(observation))
+        visual_uri = None
+        if self.briefing_path is not None:
+            try:
+                self.briefing_path.write_text(render_briefing(observation), encoding="utf-8")
+                visual_uri = self.briefing_path.resolve().as_uri()
+                self.show("Type visual to open this decision's food web and trait guide. Refresh the page after advancing.")
+                self.show(f"Visual briefing file: {self.briefing_path.resolve()}")
+            except OSError:
+                self.show("The visual briefing could not be saved. Use status to see this observation in the terminal.")
         menu()
         while True:
-            action = self.receive("Adaptation numbers, or menu / status / trends / behavior / details > ").strip().casefold()
+            action = self.receive("Adaptation numbers, or visual / menu / status / trends / behavior / details > ").strip().casefold()
+            if action == "visual":
+                if visual_uri:
+                    self.show(visual_uri)
+                    try:
+                        webbrowser.open(visual_uri)
+                    except (OSError, webbrowser.Error):
+                        self.show("Open the briefing file above in your browser.")
+                else:
+                    self.show("No visual briefing is available. Use status for the same observation.")
+                continue
             if action == "menu":
                 menu()
                 continue
@@ -330,7 +333,8 @@ def human_session(folder, seed, purpose, archive=None, terminal=None):
         "budget_per_decision": evo.BUDGET, "schedule": "ambient decisions, one drought year, ambient recovery",
     }
     write_json(folder / "manifest.json", manifest)
-    human = _arm(folder, intro, seed, "human", *SETTINGS, human=terminal or HumanConsole())
+    human = _arm(folder, intro, seed, "human", *SETTINGS,
+                 human=terminal or HumanConsole(briefing_path=folder / "briefing.html"))
     write_json(folder / "human-complete.json", {
         "manifest_digest": digest(manifest), "human_digest": digest(human), "human": human,
     })

@@ -57,6 +57,32 @@ def test_human_typos_stay_on_the_field_and_revision_keeps_answers():
     assert "Lantern slug" in render(public()) and '"choices"' not in render(public())
 
 
+def test_visual_briefing_opens_and_refreshes_with_only_current_observation(tmp_path, monkeypatch):
+    path = tmp_path / "briefing.html"
+    opened = []
+    monkeypatch.setattr("woodland.real_pilot.webbrowser.open", opened.append)
+    lines = iter(["visual", "0", "Low food", "Observe", "Could lose slugs", "1", "It saves energy",
+                  "1", "same", "advance"] * 2)
+    console = HumanConsole(lambda _: next(lines), lambda _: None, briefing_path=path)
+    observation = public()
+    console.propose(observation)
+    assert "There is no feeding log" in path.read_text(encoding="utf-8")
+
+    observation["decision_number"] = 2
+    observation["recent"]["food_web"] = {"interactions": [
+        {"actor": c.FOUNDER, "source": "glowcap", "interaction": "fungi", "events": 7},
+        {"actor": "wolf", "source": c.FOUNDER, "interaction": "meat", "events": 4},
+    ]}
+    observation["recent"]["resource_flows"] = {f"food:{c.FOUNDER}:fungi:energy": 2.5}
+    observation["recent"]["hidden_example"] = "would disclose forbidden state"
+    console.propose(observation)
+    page = path.read_text(encoding="utf-8")
+    assert opened == [path.as_uri(), path.as_uri()]
+    assert "Decision 2" in page and "There is no feeding log" not in page
+    assert "Glowcap" in page and "7 events" in page and "Direwolf" in page and "4 events" in page
+    assert "2.50" in page and "would disclose forbidden state" not in page
+
+
 def test_local_configuration_accepts_the_versioned_model_id(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
