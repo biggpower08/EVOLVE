@@ -2,7 +2,17 @@
 
 Pass 6B starts from [`9e21524`](https://github.com/biggpower08/EVOLVE/tree/9e215248c86d83eac53284e6ce064cc25332195b). It keeps the 6A observation and action contract, native priorities, inherited budget, Lantern slug founders and Longer Wolf Patrol ecology. The normal spectator launcher and historical research commands remain available.
 
-## Start the human session
+## Make decisions in the browser
+
+```powershell
+python -m woodland.real_pilot human --browser --seed 5861 --purpose research --out runs/pass6b-browser-human
+```
+
+The command opens a local briefing in your browser. If it does not open automatically, use the decision-page address printed in the terminal. Keep the terminal process running. The page shows the food web and available adaptations from the same observation as the terminal. Click one or more trait cards, or click **Hold**. The cards show the tradeoffs and the selection counter shows how many points you are using. Answer the short research prompts, click **Review decision**, and choose **Back to edit** or **Confirm and advance**. The simulation waits for the confirmation, then the next briefing appears automatically.
+
+This browser session makes no live API calls. Unconfirmed answers live on the current page. Back to edit keeps them, while refreshing the page discards the draft. Once the completion page appears, the human recording is sealed. Keep the study folder and local decision-page address private during participation.
+
+## Use the terminal instead
 
 ```powershell
 python -m woodland.real_pilot human --seed 5861 --purpose research --out runs/pass6b-human
@@ -21,7 +31,7 @@ At the selection prompt, type `visual` to open the current briefing in a browser
 
 Two opportunities at years 10 and 12 are followed by five years with no new decisions, starting with the matched drought pulse. Earlier purchases may still propagate. The human phase writes a completion record with start and replay hashes. No peer arm runs until the human finishes. The operator should keep the session directory private from participants because it includes simulator checkpoints. This local terminal workflow does not isolate two users sharing the same filesystem account.
 
-Afterward, the existing viewer opens the recording with `python -m woodland replay runs/pass6b-human/human/decisions`.
+Afterward, the existing viewer opens a browser session recording with `python -m woodland replay runs/pass6b-browser-human/human/decisions`. Use `runs/pass6b-human` for the terminal example.
 
 ## Complete an engineering checkout without network calls
 
@@ -39,6 +49,8 @@ Use the one local `GEMINI_API_KEY` and set `GEMINI_MODEL=gemini-3.1-flash-lite` 
 ```powershell
 python -m woodland.real_pilot complete --session runs/pass6b-human --model gemini-3.1-flash-lite --authorize-free --confirm-unbilled-project
 ```
+
+Use the folder that contains the completed human session, such as `runs/pass6b-browser-human` for the browser example.
 
 The confirmation attests to the provider project setup and sets both local USD ceilings to zero. A separate paid mode requires `--authorize-paid`, `--per-request-usd` and `--study-usd` together. It is mutually exclusive with free mode. Leave paid authorization off for this pilot. Completing any live run also requires a previously completed human session marked `research`. The tool never authorizes a second live run in the same study directory.
 

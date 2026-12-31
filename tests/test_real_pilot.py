@@ -1,10 +1,13 @@
 import json
-from threading import Event
+from threading import Event, Thread
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 import pytest
 
 from woodland import budgeted_gemini as g, config as c, shared_decisions as shared
 from woodland.adaptation_effects import read
+from woodland.pilot_browser import BrowserParticipant
 from woodland.real_pilot import HumanConsole, complete, render
 
 
@@ -81,6 +84,50 @@ def test_visual_briefing_opens_and_refreshes_with_only_current_observation(tmp_p
     assert "Decision 2" in page and "There is no feeding log" not in page
     assert "Glowcap" in page and "7 events" in page and "Direwolf" in page and "4 events" in page
     assert "2.50" in page and "would disclose forbidden state" not in page
+
+
+def test_browser_only_advances_after_valid_confirmation_for_the_current_decision():
+    ready = Event()
+    results = []
+    with BrowserParticipant() as participant:
+        def play():
+            results.append(participant.propose(public()))
+            ready.set()
+
+        player = Thread(target=play, daemon=True)
+        player.start()
+
+        def submit(choice, tick=480, origin=participant.origin):
+            payload = json.dumps({"tick": tick, "choice": choice}).encode()
+            request = Request(participant.url, data=payload, headers={
+                "Origin": origin, "Content-Type": "application/json",
+            })
+            with urlopen(request, timeout=4) as response:
+                return json.load(response)
+
+        with urlopen(participant.url, timeout=4) as response:
+            assert b"Confirm and advance" in response.read()
+            assert response.headers["Cache-Control"] == "no-store"
+        assert not ready.is_set()
+        with pytest.raises(HTTPError) as wrong_origin:
+            submit(shared.describe(), origin="http://127.0.0.1:1")
+        assert wrong_origin.value.code == 403
+        with pytest.raises(HTTPError) as wrong_tick:
+            submit(shared.describe(), tick=479)
+        assert wrong_tick.value.code == 409
+        with pytest.raises(HTTPError) as invalid:
+            submit(shared.describe(("unavailable",)))
+        assert invalid.value.code == 400
+        assert not ready.is_set()
+        assert submit(shared.describe(("metabolism",))) == {"error": None}
+        assert ready.wait(4)
+        with pytest.raises(HTTPError) as duplicate:
+            submit(shared.describe())
+        assert duplicate.value.code == 409
+        choice, metadata = results[0]
+        assert choice["investments"] == ["metabolism"]
+        assert metadata["human_workflow"] == "local_browser"
+        assert len(metadata["input_corrections"]) == 1
 
 
 def test_local_configuration_accepts_the_versioned_model_id(tmp_path, monkeypatch):

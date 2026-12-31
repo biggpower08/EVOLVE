@@ -14,6 +14,7 @@ from .adaptation_effects import read
 from .engine import digest
 from .participant_study import _arm, matched_start_hashes
 from .pilot_briefing import choice_effect as _effect, choice_label as _label, render_briefing, species_name as name
+from .pilot_browser import BrowserParticipant
 from .research_followup import compare
 from .research_pilot import ECOLOGY, FOUNDER, prepare_starts
 from .runs import verify_recording, write_json
@@ -426,6 +427,7 @@ def main():
     human.add_argument("--out", required=True, type=Path)
     human.add_argument("--purpose", choices=("engineering", "research"), default="engineering")
     human.add_argument("--archive", type=Path, help="Use an existing start for an engineering session.")
+    human.add_argument("--browser", action="store_true", help="Make decisions in the local browser briefing.")
     finish = commands.add_parser("complete", help="Complete controls and a mock or explicitly authorized real model.")
     finish.add_argument("--session", required=True, type=Path)
     finish.add_argument("--model", choices=("mock", budgeted_gemini.MODEL), default="mock")
@@ -445,7 +447,17 @@ def main():
             if hasattr(sys.stdout, "reconfigure"):
                 sys.stdout.reconfigure(errors="replace")
             print("Preparing the woodland. You'll guide the introduced Lantern slug population.", flush=True)
-            human_session(args.out, args.seed, args.purpose, args.archive)
+            if args.browser:
+                with BrowserParticipant() as participant:
+                    print(f"Decision page: {participant.url}", flush=True)
+                    try:
+                        webbrowser.open(participant.url)
+                    except (OSError, webbrowser.Error):
+                        pass  # The printed link also opens the decision page.
+                    human_session(args.out, args.seed, args.purpose, args.archive, terminal=participant)
+                    participant.finish()
+            else:
+                human_session(args.out, args.seed, args.purpose, args.archive)
             print(f"Human session complete. Recordings and sealed decisions are in {args.out}.")
         else:
             caps = args.per_request_usd, args.study_usd
