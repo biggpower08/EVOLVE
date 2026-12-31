@@ -240,3 +240,7 @@ Use the isolated 5C effects as uncertain priors. Observe local food access and r
 ## Pass 6A · Shared human and model experiment interface
 
 Freeze 5A–5D and use the same versioned ecological observation and inherited action contract for humans, programs, and an offline mock. Give the human a separate terminal experiment and existing replay viewer. Verify matched starts, spending, predictions and replay on a small pilot before involving actual participants or live models. See the [6A protocol](RESEARCH_6A.md).
+
+## Pass 6B · Human-first live-ready pilot
+
+Finish and seal the readable human session before running other arms. Validate Gemini generation and cost controls offline under the same shared contract. Use one locally configured key on an unbilled project for a future free-tier comparison. Stop after the engineering checkout. See the [6B workflow](RESEARCH_6B.md).

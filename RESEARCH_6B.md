@@ -1,0 +1,42 @@
+# Pass 6B · Human-first live-ready pilot
+
+Pass 6B starts from [`9e21524`](https://github.com/biggpower08/EVOLVE/tree/9e215248c86d83eac53284e6ce064cc25332195b). It keeps the 6A observation and action contract, native priorities, inherited budget, Lantern slug founders and Longer Wolf Patrol ecology. The normal spectator launcher and historical research commands remain available.
+
+## Start the human session
+
+```powershell
+python -m woodland.real_pilot human --seed 5861 --purpose research --out runs/pass6b-human
+```
+
+Pick and record the study seed before the session. The terminal presents a species table, annual births and deaths, reachable food, energy gained, competitor resource use, predator meals, weather, and cost and inheritance details. `trends` shows recent censuses, `behavior` shows action samples, and `details` reveals the full permitted observation in a readable outline. Enter names from the legal catalog, or hold. State the problem, benefit, ecological cost, an alternative and a prediction. A rejected input leaves the world paused. `revise` retains the old draft for the audit. Only `advance` applies the final choice and runs the fixed number of simulated ticks.
+
+Two opportunities at years 10 and 12 are followed by five years with no new decisions, starting with the matched drought pulse. Earlier purchases may still propagate. The human phase writes a completion record with start and replay hashes. No peer arm runs until the human finishes. The operator should keep the session directory private from participants because it includes simulator checkpoints. This local terminal workflow does not isolate two users sharing the same filesystem account.
+
+Afterward, the existing viewer opens the recording with `python -m woodland replay runs/pass6b-human/human/decisions`.
+
+## Complete an engineering checkout without network calls
+
+```powershell
+python -m woodland.real_pilot human --seed 211 --purpose engineering --archive runs/pass5a-development --out runs/pass6b-checkout
+python -m woodland.real_pilot complete --session runs/pass6b-checkout --model mock
+```
+
+The second command verifies the sealed human decisions and checkpoints, then runs the deterministic mock and the native-only, passive, Random, exact-spend Random and Empirical Ecologist controls. Taking an existing development checkpoint is only available for engineering. The mock never loads a credential.
+
+## Complete a free-tier real-model study when authorized
+
+Use the one local `GEMINI_API_KEY` and set `GEMINI_MODEL=gemini-3.1-flash-lite` in ignored `.env` or the environment. Confirm that the key belongs to a Free Tier project with Cloud Billing disabled. Billing belongs to the project, and the adapter cannot infer it from the key. Gemini Flash-Lite has a listed Free Tier, subject to account eligibility and quota. Free mode cannot upgrade or fall back to a paid request. [Gemini billing and project tiers](https://aistudio.google.com/docs/billing#verify-billing) · [Flash-Lite pricing](https://aistudio.google.com/docs/pricing#gemini-3.1-flash-lite)
+
+```powershell
+python -m woodland.real_pilot complete --session runs/pass6b-human --model gemini-3.1-flash-lite --authorize-free --confirm-unbilled-project
+```
+
+The confirmation attests to the provider project setup and sets both local USD ceilings to zero. A separate paid mode requires `--authorize-paid`, `--per-request-usd` and `--study-usd` together. It is mutually exclusive with free mode. Leave paid authorization off for this pilot. Completing any live run also requires a previously completed human session marked `research`. The tool never authorizes a second live run in the same study directory.
+
+The adapter sends text and a derived structured-output schema to one fixed Gemini endpoint. It enables no tools, file access, grounding, or history across turns. The provider receives only the canonical disclosed observation. The adapter journals the request before sending it, and it logs exact prompt, model identifier, generation configuration, available usage counts and estimated cost. It never logs the API key. For paid authorization it reserves about USD 0.362 per request at the documented standard text rates and default configuration, using the whole model token window as a conservative bound. Settled usage is reconciled before a retry. Local estimates and limits cover documented token rates, while the provider owns invoicing, quota and eligibility. [Gemini model limits](https://aistudio.google.com/docs/models/gemini-3.1-flash-lite) · [Gemini request and usage reference](https://aistudio.google.com/api-reference/generate-content)
+
+Invalid but settled model output may be retried once. A timeout, ambiguous transport failure, or missing usage accounting triggers hold and disables further provider attempts in that study. This prevents overlapping calls even when the provider's first request might still be running. The request journal retains the uncertainty. Free mode records token use and a separate paid-rate equivalent for research. That equivalent is not a bill.
+
+## Interpretation
+
+The report records the exact observation, legal menu, submitted actions, explanations, invalid attempts, point spends and acquired exposure. It records the prediction target and the realized change separately. Ecology outcomes include lineage persistence, replacement, native prosperity, resource regeneration, food-web interaction totals and recovery observations. Review ecological reasoning independently of prediction accuracy and ecological outcomes. No automatic reasoning grade or one-seed performance ranking is produced.

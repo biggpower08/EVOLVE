@@ -56,6 +56,8 @@ The [Pass 5D study](RESEARCH_5D.md) compares an evidence-informed adaptive contr
 
 The [Pass 6A participant interface](RESEARCH_6A.md) opens a separate terminal experiment for human decisions, offline model testing, and matched controls.
 
+The [Pass 6B workflow](RESEARCH_6B.md) adds a readable, human-first terminal session and a separate opt-in Gemini completion. It defaults to the offline mock.
+
 Strategy development uses a local Python file such as [woodland/policy_example.py](woodland/policy_example.py) and explicitly invoked CLI experiments. The desktop start screen runs the native model directly.
 
 ```powershell

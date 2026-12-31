@@ -184,6 +184,10 @@ class ModelParticipant:
         return raw, {"model": self.model_id, "prompt": PROMPT}
 
 
+class StopRequests(ValueError):
+    """A safe hold boundary for a refused or indeterminate provider request."""
+
+
 def mock_transport(prompt, schema, timeout):
     observation = json.loads(prompt.split("\n", 1)[1])
     legal = observation["choices"]
@@ -212,7 +216,7 @@ def resolve(propose, observation, *, attempts=2, on_error=None):
             failures.append({"attempt": index, "kind": type(exc).__name__, "reason": str(exc)})
             if on_error:
                 on_error(str(exc))
-            if isinstance(exc, TimeoutError):
+            if isinstance(exc, (TimeoutError, StopRequests)):
                 break
     choice, price = validate(describe(problem="No valid response arrived within the retry policy."), observation)
     return choice, price, failures, {"fallback": "hold"}

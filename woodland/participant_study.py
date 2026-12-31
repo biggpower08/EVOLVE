@@ -135,11 +135,13 @@ def _program(arm, seed, schedule):
     return propose
 
 
-def _arm(root, start, seed, arm, rounds, interval, withdrawal, human=None, schedule=()):
+def _arm(root, start, seed, arm, rounds, interval, withdrawal, human=None, schedule=(), model_participant=None):
     output = root / arm
     active, pulse, recovery = (output / name for name in ("decisions", "pulse", "recovery"))
     entries = []
-    model = shared.ModelParticipant(shared.mock_transport, "woodland-deterministic-mock-v1") if arm == "mock_model" else None
+    model = model_participant
+    if arm == "mock_model" and model is None:
+        model = shared.ModelParticipant(shared.mock_transport, "woodland-deterministic-mock-v1")
     program = human.propose if human else model.propose if model else _program(arm, seed, schedule)
     opening = None
 
@@ -158,6 +160,9 @@ def _arm(root, start, seed, arm, rounds, interval, withdrawal, human=None, sched
         )
         if model:
             metadata.update(model=model.model_id, prompt=shared.PROMPT)
+            if model_participant is not None:
+                metadata.update(model_participant.evidence(public["tick"]))
+                recorder.api_calls += metadata["provider_requests"]
         shared.apply_recorded(recorder, public, choice)
         entry = {"tick": public["tick"], "observation": public, "choice": choice, "points_spent": spent,
                  "failures": failures, "participant_metadata": metadata}
