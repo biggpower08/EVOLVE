@@ -76,7 +76,8 @@ def intervene(recorder, rng, recent, controller, *, context=None):
     return {"tick": world.tick, **entry}
 
 
-def segment(path, start, seed, arm, years, *, decisions=False, drought=False, decision_hook=None, observer=None):
+def segment(path, start, seed, arm, years, *, decisions=False, drought=False, decision_hook=None, observer=None,
+            frame_stride=c.YEAR, console=True):
     world = load_snapshot(start)
     if drought:
         world.evolution.scenario = "drought"
@@ -92,7 +93,7 @@ def segment(path, start, seed, arm, years, *, decisions=False, drought=False, de
     log = []
     if observer is not None:
         observer.step(world)
-    with Recorder(path, world, seed, arm, stride=c.YEAR, frame_resources=False) as recorder:
+    with Recorder(path, world, seed, arm, stride=frame_stride, frame_resources=False, console=console) as recorder:
         for _ in range(years):
             if decisions and arm != "native_only":
                 if decision_hook is None:

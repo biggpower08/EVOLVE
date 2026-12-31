@@ -54,6 +54,8 @@ The [Pass 5C effectiveness study](RESEARCH_5C.md) isolates individual inherited 
 
 The [Pass 5D study](RESEARCH_5D.md) compares an evidence-informed adaptive controller with the frozen original policies and an exact-spend random control.
 
+The [Pass 6A participant interface](RESEARCH_6A.md) opens a separate terminal experiment for human decisions, offline model testing, and matched controls.
+
 Strategy development uses a local Python file such as [woodland/policy_example.py](woodland/policy_example.py) and explicitly invoked CLI experiments. The desktop start screen runs the native model directly.
 
 ```powershell

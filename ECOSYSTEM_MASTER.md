@@ -236,3 +236,7 @@ Test individual inherited purchases against matched passive checkpoints before c
 ## Pass 5D · Empirically informed adaptive evolution
 
 Use the isolated 5C effects as uncertain priors. Observe local food access and realized energy, compare inherited actions against hold, and wait for expression before making another purchase. Evaluate a bounded held-out cohort with the original and exact-spend controls, then report native prosperity and slug replacement separately. See the [5D protocol](RESEARCH_5D.md).
+
+## Pass 6A · Shared human and model experiment interface
+
+Freeze 5A–5D and use the same versioned ecological observation and inherited action contract for humans, programs, and an offline mock. Give the human a separate terminal experiment and existing replay viewer. Verify matched starts, spending, predictions and replay on a small pilot before involving actual participants or live models. See the [6A protocol](RESEARCH_6A.md).

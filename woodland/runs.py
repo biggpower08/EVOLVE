@@ -37,11 +37,12 @@ def frequency(counts):
 
 
 class Recorder:
-    def __init__(self, path, world, seed, strategy, stride=c.STEPS_PER_SEASON, frame_resources=True):
+    def __init__(self, path, world, seed, strategy, stride=c.STEPS_PER_SEASON, frame_resources=True, *, console=True):
         self.path = path
         self.world = world
         self.stride = stride
         self.frame_resources = frame_resources
+        self.console = console
         self.strategy = strategy
         self.seed = seed
         self.started = perf_counter()
@@ -132,7 +133,8 @@ class Recorder:
                 if species not in self.first_losses and species not in survivors:
                     self.first_losses[species] = {"tick": event["tick"], "last_cause": event["cause"]}
                     self.event("extinction", species=species, last_cause=event["cause"])
-                    print(f"  Extinction at tick {event['tick']} | {c.SPECIES[species].name} | {event['cause']}")
+                    if self.console:
+                        print(f"  Extinction at tick {event['tick']} | {c.SPECIES[species].name} | {event['cause']}")
         self.world.events.clear()
         self.peak_population = max(self.peak_population, len(self.world.entities))
 
@@ -214,7 +216,7 @@ class Recorder:
         self.death_ages, self.aged_deaths, self.mutated = Counter(), Counter(), Counter()
         self.parents = {}
         year = self.world.tick // c.YEAR
-        if year <= 10 or year % 10 == 0:
+        if self.console and (year <= 10 or year % 10 == 0):
             counts = "  ".join(f"{key} {value}" for key, value in closing.items() if value)
             print(f"  {self.strategy} | year {year:>4} | {counts}")
 
@@ -236,7 +238,8 @@ class Recorder:
                     "sandbox": self.world.sandbox, "ecology": self.world.ecology,
                     "predictions": dict(self.predictions),
                 })
-                print(f"  Saved {self.path} | {final_hash[:12]}")
+                if self.console:
+                    print(f"  Saved {self.path} | {final_hash[:12]}")
         finally:
             self.events.close()
             self.frames.close()
