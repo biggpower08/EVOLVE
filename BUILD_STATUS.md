@@ -442,3 +442,13 @@ The follow-up compares observed-state portfolio forecasts, exact-spend random po
 **Outcome.** Four previously unused seeds completed the ambient follow-up. All annual spending targets matched. Replay verification reproduced the 16 evaluation segments for Adaptive Ecologist and exact-spend Random. No active controller achieved post-intervention replacement on those seeds. Adaptive Ecologist remains experimental. Zero live AI calls were made.
 
 **PONYTAIL RESULT.** The engine and recorder still own biological state and event history. The researchers reuse the pilot's checkpoint construction, stepping, decision validation and prosperity scoring. Derived exposure, expression and paired effects live in the offline report. There are no new engine fields, ecological rules or desktop controls. Observation proxies remain uncalibrated.
+
+## Pass 5C · Isolated adaptation effectiveness
+
+The study uses one legal inherited purchase per treatment from the exact same resident checkpoint as its passive control. The read-only observer separates acquisition, physiological expression, feeding, reserve changes and ecological outcomes. [Protocol and evidence](RESEARCH_5C.md)
+
+**Validation.** The regression run passed 92 tests. The targeted run also passed the added founder-extinction event case and the other study and prior exposure tests. Representative Pass 5A Random and Pass 5B Adaptive Ecologist replays reproduced their archived hashes. The environment audit repeated the pre-existing local pip findings.
+
+**Outcome.** Eight adaptations were isolated across four held-out seeds. All purchases reached descendants. Fruit digestion shifted diet, with opposite near-term effects on slug recruitment and native prosperity. Light frame's recruitment effect worsened after drought on each seed. The study audited the frozen forecast and stopped after the two planned follow-ups. The nine representative held-out replays matched, and all four seed ledgers and matched start hashes verified. Zero live AI calls were made.
+
+**PONYTAIL RESULT.** The study reuses existing replay, recording, scoring and investment ownership. It adds an optional read-only observer to the headless segment, derives energy and expression from observed states, and corrects the event reader to retain an extinction without an organism ID. There are no engine-state, dependency, ecology, inheritance or viewer changes. Paired forecasts and effects are research evidence outside the simulation.
