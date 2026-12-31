@@ -23,3 +23,44 @@ python -m woodland.research_empirical --cohort evaluation --jobs 3 --out runs/pa
 ```
 
 The archived development checkout runs the new policy and its exact-spend control. The evaluation runs all seven arms and saves checkpoints, purchase and outcome logs, and paired comparisons. Zero live AI calls.
+
+## Development check
+
+On seed 211, the empirical policy spent `[0, 2, 0, 0, 0]`. It bought fruit digestion at year 11, then held until year 14, when 37.7% of surviving slugs carried the purchase. The observed turnover and realized intake fell relative to the pre-purchase year. The food-switch recruitment correction reached its lower bound. The native annual-replacement correction moved up. The controller held again because no alternative cleared the joint margin. Exact-spend Random independently drew the same single purchase. Both arms reproduced identical final states, giving a useful equality check and no policy contrast on this seed. They ended with nine thriving natives and 100 slug births against 111 deaths during withdrawal.
+
+## Held-out results
+
+All nine natives and every introduced lineage persisted in all applicable arms. No introduction arm achieved replacement over the seven years without new decisions. Each table cell shows **native species thriving** and, where applicable, **slug births/deaths after decisions stopped**.
+
+| Arm | 5711 | 5743 | 5779 |
+| --- | ---: | ---: | ---: |
+| Native-only | 8 | 9 | 9 |
+| Passive | 9 · 92/109 | 8 · 83/97 | 8 · 68/76 |
+| Random | 9 · 101/113 | 9 · 86/89 | 9 · 72/87 |
+| Expansionist | 8 · 85/113 | 8 · 83/99 | 8 · 86/93 |
+| Pass 5B Adaptive Ecologist | 9 · 98/120 | 8 · 77/92 | 8 · 68/74 |
+| Empirical Ecologist | 8 · 99/117 | 9 · 81/92 | 8 · 68/76 |
+| Exact-spend Random | 8 · 99/117 | 8 · 79/94 | 8 · 68/76 |
+
+| Empirical minus control | Mean difference in natives thriving [95% interval] | Mean difference in net slug recruits [95% interval] |
+| --- | ---: | ---: |
+| Native-only | −0.33 [−1, 0] | — |
+| Passive | 0.00 [−1, +1] | +0.67 [−1, +3] |
+| Random | −0.67 [−1, 0] | −2.33 [−8, +7] |
+| Expansionist | +0.33 [0, +1] | +4.67 [−1, +10] |
+| Pass 5B Adaptive Ecologist | 0.00 [−1, +1] | +2.00 [−2, +4] |
+| Exact-spend Random | +0.33 [0, +1] | +1.33 [0, +4] |
+
+All three equal-spend schedules matched. On 5711, both policies drew fruit digestion in the same year. Both held throughout 5779, reproducing passive exactly. Only 5743 gives a distinct-action comparison at equal spend. There, fruit digestion left one more thriving native species, three more slugs at the final census, and four more net recruits than the random night-vision purchase. Its mean glowcap biomass was 4.95 units lower and total patch growth was 76.81 units lower. The outcomes establish a tradeoff on that seed. They leave a consistent policy advantage unverified. The reported intervals resample the three seeds, with zero differences retained for identical runs.
+
+### Did the controller observe and revise?
+
+On 5711 and 5743, it spent two points at year 11 on fruit digestion. It saw reachable fruit in 32.7% and 27.9% of local slug samples and had large first-year positive turnover of 32 and 31 net recruits. The predicted native benefits were +0.85 and +0.82 thriving species, with near-neutral slug forecasts. Compared with passive, 5711 had one fewer thriving native species across the full study and one fewer net slug recruit in withdrawal. Seed 5743 had one more thriving native species and three more net slug recruits. Both cohorts reached full carrier exposure by year 22.
+
+The seed-specific food-switch recruitment correction reached its lower bound on both runs. At the year-14 review, 40.3% and 38.7% of slugs expressed the purchase, respectively. Realized intake per continuing slug-tick had fallen by about 0.010 energy units relative to before purchase. The native correction moved up on 5711 and down on 5743 using the annual replacement proxy. Neither controller bought a second trait. The observation gate and live corrections fired as designed. The rapid founding boom followed by ordinary density and age changes makes the one-year starting reference optimistic. The within-world corrections cannot attribute that decline to the purchase.
+
+The measured niche shift was real on both seeds. Across the full horizon, the empirical arm added 7.44 and 7.24 material units of fruit and reduced fungal consumption relative to passive. Recorded native meals from slugs rose from 47 to 85 on 5711 and moved from 49 to 48 on 5743. A larger prey contribution on 5711 coexisted with fewer thriving natives and poor slug replacement. The alternative food was realized, but it did not establish a sustainable niche in this cohort.
+
+**Disposition.** Keep the policy experimental. A future evaluation should test a multi-year or age-matched reference before treating early introduction growth as ecological headroom. It should separate genuine loss of intake from the normal transition out of the founding boom. Only one alternative purchase differed at equal spend, and this ambient study does not validate disturbance decisions. The seven-year withdrawal tests independence from new decisions while previous purchases continue to propagate. No subsequent optimization started.
+
+**Verification.** All 95 tests passed. The 16 held-out and four development replay segments reproduced saved state hashes. The matched-start, budget, inheritance-gate and decision-regeneration audit passed on all three held-out seeds. Two older representative replays also verified.

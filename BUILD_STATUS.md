@@ -452,3 +452,13 @@ The study uses one legal inherited purchase per treatment from the exact same re
 **Outcome.** Eight adaptations were isolated across four held-out seeds. All purchases reached descendants. Fruit digestion shifted diet, with opposite near-term effects on slug recruitment and native prosperity. Light frame's recruitment effect worsened after drought on each seed. The study audited the frozen forecast and stopped after the two planned follow-ups. The nine representative held-out replays matched, and all four seed ledgers and matched start hashes verified. Zero live AI calls were made.
 
 **PONYTAIL RESULT.** The study reuses existing replay, recording, scoring and investment ownership. It adds an optional read-only observer to the headless segment, derives energy and expression from observed states, and corrects the event reader to retain an extinction without an organism ID. There are no engine-state, dependency, ecology, inheritance or viewer changes. Paired forecasts and effects are research evidence outside the simulation.
+
+## Pass 5D · Empirically informed adaptive evolution
+
+The controller uses weak priors from 5C, local access and realized feeding, and an expression gate before the next purchase. It preserves a separate native objective and logs the forecast, alternatives, uncertainty, and before/after correction. The seven-arm protocol runs for twelve years after introduction. [Protocol and outcomes](RESEARCH_5D.md)
+
+**Verification.** All 95 tests passed. The archived 5B Adaptive Ecologist selection phase and 5C fruit-digestion drought replay reproduced their saved hashes. The curated priors matched the archived 5C outputs. The environment audit repeated the pre-existing local pip findings.
+
+**Outcome.** All three held-out seeds completed the seven-arm comparisons and exact-spend matching. No introduction arm achieved replacement in withdrawal. On 5743, the only distinct exact-spend pair, the empirical policy gained one thriving native species and four net slug recruits relative to random. All new decisions regenerated from their saved observations, and 16 held-out and four development replay segments matched. The study stopped at the planned cohort and made zero live AI calls.
+
+**PONYTAIL RESULT.** The new policy owns experiment-local probe state. The headless study reuses checkpoint construction, option validation, the read-only lineage ledger, outcome scoring and exact-spend comparisons. It adds no simulation state, ecological rules, desktop controls or package dependencies. Before/after updates remain observational and bounded.
