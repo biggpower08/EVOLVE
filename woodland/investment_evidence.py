@@ -55,10 +55,10 @@ def audit(segments, decisions):
         living = _prefixes(_read(segment / "start.json"))
         with gzip.open(segment / "events.jsonl.gz", "rt", encoding="utf-8") as stream:
             for event in map(json.loads, stream):
-                if event.get("species") != c.FOUNDER:
+                kind = event["kind"]
+                if event.get("species") != c.FOUNDER or kind not in ("birth", "death", "feed"):
                     continue
                 identifier, tick = event["id"], event["tick"]
-                kind = event["kind"]
                 if kind == "birth":
                     inherited = living[event["parent"]]
                     prefix = inherited + bool(event.get("investment"))

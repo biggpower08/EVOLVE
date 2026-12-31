@@ -76,7 +76,7 @@ def intervene(recorder, rng, recent, controller, *, context=None):
     return {"tick": world.tick, **entry}
 
 
-def segment(path, start, seed, arm, years, *, decisions=False, drought=False, decision_hook=None):
+def segment(path, start, seed, arm, years, *, decisions=False, drought=False, decision_hook=None, observer=None):
     world = load_snapshot(start)
     if drought:
         world.evolution.scenario = "drought"
@@ -90,21 +90,29 @@ def segment(path, start, seed, arm, years, *, decisions=False, drought=False, de
     recent = {**initial, "births": {}, "deaths": {}}
     rng = Random(f"{PROTOCOL}:{seed}:controller")
     log = []
+    if observer is not None:
+        observer.step(world)
     with Recorder(path, world, seed, arm, stride=c.YEAR, frame_resources=False) as recorder:
         for _ in range(years):
             if decisions and arm != "native_only":
                 if decision_hook is None:
                     log.append(intervene(recorder, rng, recent, CONTROLLERS.get(arm)))
                 else:
-                    log.append(decision_hook(recorder, recent))
+                    entry = decision_hook(recorder, recent)
+                    if entry is not None:
+                        log.append(entry)
             for _ in range(c.YEAR):
                 recorder.advance()
+                if observer is not None:
+                    observer.step(world)
             recent = recorder.history[-1]
             recent.update(sample(world))
             recent["resource_flows"] = {
                 key: round(value, 6) for key, value in world.flows.items()
                 if ":" not in key or key.startswith("food:")
             }
+            if observer is not None:
+                recent["lineage_observations"] = observer.year(world)
             world.flows.clear()
     return initial, recorder.history, recorder.first_losses, log
 
@@ -115,7 +123,7 @@ def replacement(rows, species):
     return {"births": births, "deaths": deaths, "births_per_death": births/deaths if deaths else None}
 
 
-def summarize(initial, rows, losses, has_founders):
+def native_outcomes(initial, rows, losses):
     native = {}
     for species in c.NATIVES:
         values = [abundance(row, species) for row in rows]
@@ -138,6 +146,11 @@ def summarize(initial, rows, losses, has_founders):
             "dry_recovery_trials": len(dry_recovery),
             "dry_recovery_share": mean(dry_recovery) if dry_recovery else None, **rates,
         }
+    return native
+
+
+def summarize(initial, rows, losses, has_founders):
+    native = native_outcomes(initial, rows, losses)
     founder = None
     if has_founders:
         counts = [row["population"][c.FOUNDER] for row in rows]

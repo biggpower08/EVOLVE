@@ -228,3 +228,7 @@ Compare offline Random, Expansionist and Ecologist decisions against native-only
 ## Pass 5B · Adaptive decisions and inherited exposure
 
 Measure which queue slots reach descendants and compare an observation-based Ecologist against the frozen 5A policies. Run a separate random arm at the Adaptive Ecologist's realized point expenditure to distinguish full-policy performance from equal spending. Report per-seed outcomes and uncertainty over a small held-out cohort. See the [5B protocol](RESEARCH_5B.md).
+
+## Pass 5C · Isolated adaptation effectiveness
+
+Test individual inherited purchases against matched passive checkpoints before considering any new controller. Measure expression, food and mortality, native outcomes and ecological tradeoffs. Use a small held-out cohort and selective disturbance forks to check where the frozen 5B forecast proxies agree with measured effects. See the [5C protocol](RESEARCH_5C.md).
