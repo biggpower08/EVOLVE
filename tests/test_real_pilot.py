@@ -29,18 +29,31 @@ def response(text=None):
     }
 
 
-def test_human_revision_only_submits_confirmed_draft():
+def test_human_typos_stay_on_the_field_and_revision_keeps_answers():
     lines = iter([
-        "roam", "metabolism", "Food stress", "Lower upkeep", "Slower movement",
-        "hold", "Watch the founders", "1", "up", "revise",
-        "hold", "Need baseline first", "Measure the colony", "Later effect",
-        "metabolism", "May help when resources tighten", "2", "same", "advance",
+        "status", "222", "1", "", "Food stress", "Lower upkeep", "Slower movement",
+        "opps", "0", "Watch the founders", "5", "1", "upp", "up", "advnce", "revise",
+        "0", "", "Measure the colony", "Later effect",
+        "1", "May help when resources tighten", "", "same", "advance",
     ])
-    shown = []
-    console = HumanConsole(lambda _: next(lines), shown.append)
+    shown, prompts = [], []
+
+    def receive(prompt):
+        prompts.append(prompt)
+        return next(lines)
+
+    console = HumanConsole(receive, shown.append)
     choice, amount, failures, meta = shared.resolve(console.propose, public(), attempts=None, on_error=shown.append)
     assert choice["action"] == "hold" and amount == 0
-    assert len(failures) == 1 and meta["revised_drafts"][0]["investments"] == ["metabolism"]
+    assert choice["problem"] == "Food stress"
+    assert choice["prediction"] == {"metric": "slug_population", "direction": "same"}
+    assert not failures and meta["revised_drafts"][0]["investments"] == ["metabolism"]
+    assert [entry["field"] for entry in meta["input_corrections"]] == [
+        "adaptations", "problem", "alternative", "prediction_metric", "prediction_direction", "confirmation",
+    ]
+    assert sum(prompt.startswith("What did you notice") for prompt in prompts) == 3
+    assert "You guide the Lantern slug population" in shown[0]
+    assert any("1. Metabolism (1 point)" in message for message in shown)
     assert "Lantern slug" in render(public()) and '"choices"' not in render(public())
 
 

@@ -6,6 +6,7 @@ from dataclasses import asdict
 import gzip
 import json
 from pathlib import Path
+import sys
 
 from . import budgeted_gemini, config as c, evolution as evo, shared_decisions as shared
 from .adaptation_effects import read
@@ -25,6 +26,58 @@ def name(species):
     if species == c.FOUNDER:
         return "Lantern slug"
     return c.SPECIES[species].name if species in c.SPECIES else species
+
+
+def _brief(observation):
+    now = observation["recent"]
+    history = observation["history"]
+    slugs = now["population"][c.FOUNDER]
+    native = sum(now["population"][species] > 0 for species in c.NATIVES)
+    lines = [
+        f"Year {observation['tick']//c.YEAR} | You guide the Lantern slug population",
+        f"{slugs} slugs alive | {native} of {len(c.NATIVES)} native species still present",
+        f"Food available across the map: Glowcap fungi {now['biomass']['glowcap']:.1f}, "
+        f"fruit {now['fruit_stock']:.1f}, carrion {now['carrion']:.1f}.",
+    ]
+    if history:
+        census = history[-1]
+        previous = census["population"][c.FOUNDER]
+        lines.append(f"Slugs in year {census['tick']//c.YEAR}: {previous}. In the most recent year: "
+                     f"{now['births'].get(c.FOUNDER, 0)} born, {now['deaths'].get(c.FOUNDER, 0)} died.")
+    ledger = now.get("lineage_observations", {})
+    if ledger:
+        reach = ledger["reachable_food"]
+        lines.append(f"Slugs sampled near reachable fruit: {reach['fruit']:.0%}. "
+                     f"Near reachable carrion: {reach['carrion']:.0%}.")
+        flows = now.get("resource_flows", {})
+        foods = ("fungi", "fruit", "carrion", "detritus")
+        intake = {food: flows.get(f"food:{c.FOUNDER}:{food}:energy", 0) for food in foods}
+        leading = max(intake, key=intake.get)
+        if intake[leading] > 0:
+            lines.append(f"Largest recorded source of slug feeding energy: {leading}.")
+    lines += [
+        "You choose traits that future slugs can inherit. Animals move, eat and breed on their own.",
+        "Aim for a slug population that can replace its losses while native species also do well.",
+        "Purchases enter an inheritance queue. Current slugs keep their traits.",
+    ]
+    if observation["acquisitions"]:
+        queued = [f"{_label(trait['trait'], observation['choices'])}: {trait['living_carriers']} "
+                  "living carriers" for trait in observation["acquisitions"]]
+        lines.append("Your purchases so far: " + " | ".join(queued))
+    return "\n".join(lines)
+
+
+def _label(key, choices):
+    return choices.get(key, {}).get("label", key.replace("_", " ").capitalize())
+
+
+def _effect(option):
+    return (option.get("tradeoff", "Let natural selection continue without buying a trait.")
+            .replace("Lower maintenance", "Uses less energy to stay alive")
+            .replace("Longer sensory range", "Detects food and threats farther away")
+            .replace("Lower breeding threshold with", "Can breed with less stored energy, but has")
+            .replace("Shift digestive capacity from the strongest alternative toward ",
+                     "Digests its best alternative food less efficiently in exchange for more energy from "))
 
 
 def render(observation):
@@ -71,10 +124,7 @@ def render(observation):
     for trait in observation["acquisitions"]:
         delay = f"first inherited after {trait['delay_ticks']} ticks" if trait["delay_ticks"] is not None else "awaiting inheritance"
         lines.append(f"Inherited {trait['trait']}  {trait['living_carriers']} slugs, {delay}")
-    lines += ["", "Legal adaptations"]
-    for key, option in observation["choices"].items():
-        lines.append(f"  {key} ({option['cost']})  {option.get('tradeoff', 'Leave the lineage as it is.')}")
-    lines.append(f"Predict the change by year {target}.")
+    lines.append(f"The next prediction is checked at year {target}.")
     return chr(10).join(lines)
 
 
@@ -101,12 +151,80 @@ def _details(value, level=0):
 class HumanConsole:
     def __init__(self, receive=input, show=print):
         self.receive, self.show = receive, show
-        self.revisions = []
 
     def propose(self, observation):
-        self.show(render(observation))
+        choices = observation["choices"]
+        numbered = dict(zip(map(str, range(len(choices))), choices))
+        metrics = dict(zip(("1", "2", "3"), shared.METRICS))
+        metric_labels = dict(zip(shared.METRICS, (
+            "number of Lantern slugs", "number of native species still present", "amount of Glowcap fungi",
+        )))
+        year = observation["prediction_target_tick"]//c.YEAR
+        budget = observation["remaining_budget"]
+        revisions, corrections = [], []
+        draft = None
+
+        def ask(field, prompt, parse, previous=""):
+            while True:
+                answer = self.receive(f"{prompt}{f' [{previous}]' if previous else ''} > ").strip()
+                try:
+                    return parse(answer or previous)
+                except ValueError as error:
+                    corrections.append({"field": field, "reason": str(error)})
+                    self.show(f"{error} This answer stays open. The simulation is paused.")
+
+        def option(value):
+            value = value.casefold()
+            key = numbered.get(value, value.replace(" ", "_"))
+            if key not in choices:
+                raise ValueError("Choose a number or name from the adaptation menu.")
+            return key
+
+        def investments(answer):
+            names = [option(piece.strip()) for piece in answer.split(",")]
+            if names == ["hold"]:
+                return []
+            if "hold" in names:
+                raise ValueError("Choose Hold on its own.")
+            if len(set(names)) != len(names):
+                raise ValueError("Choose each adaptation at most once per decision.")
+            if sum(choices[key]["cost"] for key in names) > budget:
+                raise ValueError(f"You have {budget} points this decision.")
+            evo.cost(names, choices)
+            return names
+
+        def prediction_metric(value):
+            if value not in metrics:
+                raise ValueError("Enter 1, 2, or 3 for the prediction target.")
+            return metrics[value]
+
+        def direction(value):
+            normalized = value.casefold()
+            if normalized in ("stay the same", "stay same"):
+                normalized = "same"
+            if normalized not in shared.DIRECTIONS:
+                raise ValueError("Enter up, down, or same.")
+            return normalized
+
+        def menu():
+            self.show(f"\nAdaptations | {budget} points this decision")
+            for number, key in numbered.items():
+                item = choices[key]
+                cost = item["cost"]
+                self.show(f"  {number}. {_label(key, choices)} ({cost} {'point' if cost == 1 else 'points'}) - {_effect(item)}")
+            self.show("Upkeep means the energy slugs need to stay alive. Carrion is food from dead animals.")
+            self.show("Enter one number or several separated by commas. Enter 0 to Hold.")
+
+        self.show(_brief(observation))
+        menu()
         while True:
-            action = self.receive("Enter trait names, hold, trends, behavior, or details > ").strip()
+            action = self.receive("Adaptation numbers, or menu / status / trends / behavior / details > ").strip().casefold()
+            if action == "menu":
+                menu()
+                continue
+            if action == "status":
+                self.show(render(observation))
+                continue
             if action == "details":
                 self.show(chr(10).join(_details(observation)))
                 continue
@@ -118,37 +236,71 @@ class HumanConsole:
                 continue
             if action == "behavior":
                 samples = observation["recent"].get("lineage_observations", {}).get("sampled_behavior", {})
-                for species, actions in samples.items():
-                    self.show(f"{name(species)} | " + ", ".join(f"{key.lower()} {value}" for key, value in
-                                                              sorted(actions.items(), key=lambda item: -item[1])))
-                if not samples:
-                    self.show("No behavior samples yet.")
+                actions = samples.get(c.FOUNDER, {})
+                if actions:
+                    ordered = sorted(actions.items(), key=lambda item: -item[1])
+                    self.show("Lantern slug activity samples | " + ", ".join(
+                        f"{key.lower().replace('_', ' ')} {count}" for key, count in ordered))
+                else:
+                    self.show("No Lantern slug activity samples for this observation.")
                 continue
-            names = [] if action == "hold" else [key.strip() for key in action.split(",")]
-            price = evo.cost(names, observation["choices"])
-            if price > observation["remaining_budget"]:
-                raise ValueError("This purchase exceeds the remaining budget.")
-            self.show("Prediction choices  1 slug population  2 native species present  3 glowcap biomass")
+            if draft and not action:
+                action = ", ".join(draft["investments"]) or "hold"
+            try:
+                names = investments(action)
+            except ValueError as error:
+                corrections.append({"field": "adaptations", "reason": str(error)})
+                self.show(f"{error} The simulation is paused.")
+                continue
+            previous = draft or {}
+            if not names:
+                self.show("Hold spends 0 points. Earlier purchases can still reach descendants.")
+            else:
+                self.show("Selected: " + ", ".join(_label(key, choices) for key in names))
+                for key in names:
+                    self.show(f"  {_label(key, choices)} - {_effect(choices[key])}")
+            alternative = previous.get("alternatives", [{}])[0]
+            problem = ask("problem", "What did you notice about the slugs or their habitat?", shared._text,
+                          previous.get("problem", ""))
+            benefit = ask("benefit", "How do you think your choice will help?", shared._text,
+                          previous.get("benefit", ""))
+            cost = ask("cost", "What might get worse, or stay a problem if you Hold?", shared._text,
+                       previous.get("cost", ""))
+            other = ask("alternative", "What else did you consider? Enter its menu number or name",
+                        option, alternative.get("action", ""))
+            reason = ask("alternative_reason", f"Why consider {_label(other, choices)}?", shared._text,
+                         alternative.get("reason", ""))
+            self.show(f"Prediction by year {year} - " + " | ".join(
+                f"{number}. {metric_labels[metric]}" for number, metric in metrics.items()))
+            old_prediction = previous.get("prediction", {})
+            old_metric = next((number for number, metric in metrics.items()
+                               if metric == old_prediction.get("metric")), "")
+            metric = ask("prediction_metric", "Which one do you want to predict?", prediction_metric, old_metric)
+            change = ask("prediction_direction", f"Will the {metric_labels[metric]} go up, down, or stay the same?",
+                         direction, old_prediction.get("direction", ""))
             result = shared.describe(
-                names, problem=self.receive("What ecological problem do you see? "),
-                benefit=self.receive("What benefit do you expect? "), cost=self.receive("What cost or tradeoff do you expect? "),
-                alternative=self.receive("Which legal alternative did you consider? ").strip(),
-                reason=self.receive("Why consider that alternative? "),
-                metric={"1": shared.METRICS[0], "2": shared.METRICS[1], "3": shared.METRICS[2]}.get(
-                    self.receive("Prediction metric (1/2/3) > ").strip(), ""),
-                direction=self.receive("Prediction (up/down/same) > ").strip().lower(),
+                names, problem=problem, benefit=benefit, cost=cost, alternative=other, reason=reason,
+                metric=metric, direction=change,
             )
-            shared.validate(result, observation)
-            self.show(f"Draft  {', '.join(names) if names else 'hold'}   {price} points")
+            draft, price = shared.validate(result, observation)
+            self.show(f"\nReview | {', '.join(_label(key, choices) for key in names) or 'Hold'} | "
+                      f"{price} {'point' if price == 1 else 'points'}")
+            forecast = "stay the same" if change == "same" else f"go {change}"
+            self.show(f"  What you noticed: {problem}\n  Expected benefit: {benefit}\n  Possible downside: {cost}\n"
+                      f"  Alternative: {_label(other, choices)} - {reason}\n"
+                      f"  Prediction for year {year}: {metric_labels[metric]} will {forecast}.")
             while True:
                 final = self.receive("Advance or revise > ").strip().lower()
                 if final in ("advance", "revise"):
                     break
+                corrections.append({"field": "confirmation", "reason": "Enter advance or revise."})
                 self.show("Enter advance or revise.")
             if final == "advance":
-                revisions, self.revisions = self.revisions, []
-                return result, {"human_workflow": "readable_terminal", "revised_drafts": revisions}
-            self.revisions.append(result)
+                self.show("Choice confirmed. The simulation is running the next interval.")
+                return draft, {"human_workflow": "readable_terminal", "revised_drafts": revisions,
+                               "input_corrections": corrections}
+            revisions.append(draft)
+            self.show("Revise your choice. Press Enter on any answer you want to keep.")
 
 
 def _starts(folder, seed, archive):
@@ -164,7 +316,10 @@ def _starts(folder, seed, archive):
 
 
 def human_session(folder, seed, purpose, archive=None, terminal=None):
-    folder.mkdir(parents=True, exist_ok=False)
+    try:
+        folder.mkdir(parents=True, exist_ok=False)
+    except FileExistsError:
+        raise ValueError(f"{folder} already contains session files. Give --out a new folder name for a fresh attempt.") from None
     native, intro = _starts(folder, seed, archive)
     native_hash, intro_hash = matched_start_hashes(native, intro)
     manifest = {
@@ -283,6 +438,9 @@ def main():
         if args.command == "human":
             if args.archive and args.purpose != "engineering":
                 raise ValueError("Archived development starts are only available for engineering checkout.")
+            if hasattr(sys.stdout, "reconfigure"):
+                sys.stdout.reconfigure(errors="replace")
+            print("Preparing the woodland. You'll guide the introduced Lantern slug population.", flush=True)
             human_session(args.out, args.seed, args.purpose, args.archive)
             print(f"Human session complete. Recordings and sealed decisions are in {args.out}.")
         else:

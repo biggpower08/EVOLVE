@@ -8,7 +8,14 @@ Pass 6B starts from [`9e21524`](https://github.com/biggpower08/EVOLVE/tree/9e215
 python -m woodland.real_pilot human --seed 5861 --purpose research --out runs/pass6b-human
 ```
 
-Pick and record the study seed before the session. The terminal presents a species table, annual births and deaths, reachable food, energy gained, competitor resource use, predator meals, weather, and cost and inheritance details. `trends` shows recent censuses, `behavior` shows action samples, and `details` reveals the full permitted observation in a readable outline. Enter names from the legal catalog, or hold. State the problem, benefit, ecological cost, an alternative and a prediction. A rejected input leaves the world paused. `revise` retains the old draft for the audit. Only `advance` applies the final choice and runs the fixed number of simulated ticks.
+Pick and record the study seed before the session. You guide the introduced Lantern slug population through traits its descendants can inherit. Slugs and native animals continue to move, eat and breed on their own. The opening briefing shows slug abundance, native species still present and available food.
+
+1. Pick an adaptation by number. The menu shows its point cost, effect and tradeoff. Separate multiple numbers with commas. Choose `0` to observe without buying a trait. Earlier purchases can still reach descendants.
+2. In one short sentence per prompt, explain what you noticed, how your choice might help and what might get worse. Pick an alternative from the same menu and explain why you considered it.
+3. Pick one prediction target and enter `up`, `down` or `same`. The session shows the census year when it will check the prediction.
+4. Review the answers. Type `advance` to apply the choice and run the simulation, or `revise` to edit it. While revising, Enter keeps the previous answer. If you mistype a number, name or prediction, the session stays on that field and retains your earlier answers.
+
+At the selection prompt, `menu` repeats the adaptations, `status` shows the detailed ecosystem snapshot, `trends` shows recent censuses, `behavior` shows slug activity samples, and `details` reveals the full permitted observation in a readable outline. Input corrections and revised drafts are preserved in the decision metadata. If the process is closed before completion, use a new `--out` folder for a fresh attempt. The interrupted folder remains on disk.
 
 Two opportunities at years 10 and 12 are followed by five years with no new decisions, starting with the matched drought pulse. Earlier purchases may still propagate. The human phase writes a completion record with start and replay hashes. No peer arm runs until the human finishes. The operator should keep the session directory private from participants because it includes simulator checkpoints. This local terminal workflow does not isolate two users sharing the same filesystem account.
 
