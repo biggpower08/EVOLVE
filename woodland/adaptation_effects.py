@@ -62,14 +62,14 @@ class LineageLedger:
             self.distance[stage] += hypot(new_x-x, new_y-y)
         self.previous = current
 
-    def year(self, world):
+    def year(self, world, *, minimum_prefix=1):
         groups = {"carriers": [], "others": []}
         spec = c.FOUNDER_SPECIES[FOUNDER].spec
         for e in world.entities.values():
             if e.species != c.FOUNDER:
                 continue
             effect = world.effects(e)
-            groups["carriers" if e.invested else "others"].append({
+            groups["carriers" if e.invested >= minimum_prefix else "others"].append({
                 "energy": e.energy, "hydration": e.hydration,
                 "maintenance_factor": e.genes[1]*effect.upkeep*food_web.maintenance(e),
                 "base_birth_threshold": .73*spec.reproduction*e.genes[4],

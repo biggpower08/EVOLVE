@@ -149,20 +149,20 @@ def native_outcomes(initial, rows, losses):
     return native
 
 
-def summarize(initial, rows, losses, has_founders):
+def summarize(initial, rows, losses, has_founders, *, decision_years=DECISION_YEARS):
     native = native_outcomes(initial, rows, losses)
     founder = None
     if has_founders:
         counts = [row["population"][c.FOUNDER] for row in rows]
         elapsed = rows[-1]["tick"] - initial["tick"]
-        withdrawal = [row for row in rows if row["tick"] > initial["tick"] + DECISION_YEARS*c.YEAR]
+        withdrawal = [row for row in rows if row["tick"] > initial["tick"] + decision_years*c.YEAR]
         rates = replacement(withdrawal, c.FOUNDER)
         persisted = c.FOUNDER not in losses and counts[-1] > 0
         founder = {
             "persisted": persisted, "extinction": losses.get(c.FOUNDER), "final_count": counts[-1],
             "median_count": median(counts), "peak_count": max(initial["population"][c.FOUNDER], *counts),
             "volatility": pstdev(counts)/mean(counts) if mean(counts) else None,
-            "decision_phase": replacement(rows[:-len(withdrawal)], c.FOUNDER),
+            "decision_phase": replacement(rows[:decision_years], c.FOUNDER),
             "post_intervention": rates,
             "post_intervention_replacement_observed": persisted and rates["births"] > 0
             and rates["births"] >= rates["deaths"],

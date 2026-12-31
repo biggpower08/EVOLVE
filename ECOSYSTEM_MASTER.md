@@ -232,3 +232,7 @@ Measure which queue slots reach descendants and compare an observation-based Eco
 ## Pass 5C · Isolated adaptation effectiveness
 
 Test individual inherited purchases against matched passive checkpoints before considering any new controller. Measure expression, food and mortality, native outcomes and ecological tradeoffs. Use a small held-out cohort and selective disturbance forks to check where the frozen 5B forecast proxies agree with measured effects. See the [5C protocol](RESEARCH_5C.md).
+
+## Pass 5D · Empirically informed adaptive evolution
+
+Use the isolated 5C effects as uncertain priors. Observe local food access and realized energy, compare inherited actions against hold, and wait for expression before making another purchase. Evaluate a bounded held-out cohort with the original and exact-spend controls, then report native prosperity and slug replacement separately. See the [5D protocol](RESEARCH_5D.md).

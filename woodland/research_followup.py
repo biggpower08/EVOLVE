@@ -56,22 +56,25 @@ def decision_hook(seed, arm, schedule=()):
     return decide
 
 
-def run_arm(root, start, seed, arm, schedule=(), verify=False):
+def run_arm(root, start, seed, arm, schedule=(), verify=False, *, decision_years=DECISION_YEARS,
+            withdrawal_years=WITHDRAWAL_YEARS, decision_override=None, observer_factory=None):
     work = root / arm
     active_path, withdrawal_path = work / "decision_phase", work / "ambient"
-    hook = decision_hook(seed, arm, schedule) if arm in (ADAPTIVE, SPEND_CONTROL) else None
+    hook = decision_override or (decision_hook(seed, arm, schedule) if arm in (ADAPTIVE, SPEND_CONTROL) else None)
     initial, active, losses, decisions = segment(
-        active_path, start, seed, arm, DECISION_YEARS, decisions=True, decision_hook=hook
+        active_path, start, seed, arm, decision_years, decisions=True, decision_hook=hook,
+        observer=observer_factory() if observer_factory else None,
     )
     _, withdrawal, later_losses, _ = segment(
-        withdrawal_path, active_path / "final.json", seed, arm, WITHDRAWAL_YEARS
+        withdrawal_path, active_path / "final.json", seed, arm, withdrawal_years,
+        observer=observer_factory() if observer_factory else None,
     )
     if verify or arm in (ADAPTIVE, SPEND_CONTROL):
         hashes = {folder.name: verify_recording(folder) for folder in (active_path, withdrawal_path)}
     else:
         hashes = {}
     rows = active + withdrawal
-    metrics = summarize(initial, rows, later_losses | losses, arm != "native_only")
+    metrics = summarize(initial, rows, later_losses | losses, arm != "native_only", decision_years=decision_years)
     metrics["resource_metrics"] = {
         "mean_fungal_biomass": mean(row["biomass"]["glowcap"] for row in rows),
         "mean_fruit_stock": mean(row["fruit_stock"] for row in rows),
