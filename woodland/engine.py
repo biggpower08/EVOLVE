@@ -135,6 +135,8 @@ class World:
             if field:
                 low, high, _, _ = c.FIELD_ROSTER[species]
                 count = self.life.randint(low, high) if low != high else low
+            if self.ecology == c.STUDIO_ECOLOGY:
+                count = max(1, round(count*self.rules.founder_scale))
             if species in c.PATCHES:
                 cells = self.life.sample([p for p in self.land if self.habitat(species, *p)], count)
             elif (self.width, self.height) == c.REGIONAL_WORLD:
@@ -143,7 +145,8 @@ class World:
                     scale = c.ECOLOGIES[c.SWIMMING_ECOLOGY].founder_scale
                 cells = self.regional_animal_cells(species, count if field else round(count*scale), reserved)
             elif self.rules and self.rules.feedback:
-                cells = self.spaced_cells(round(spec.initial*self.rules.founder_scale), reserved)
+                cells = self.spaced_cells(count if self.ecology == c.STUDIO_ECOLOGY else
+                                          round(spec.initial*self.rules.founder_scale), reserved)
             else:
                 cells = self.life.choices(self.land, k=spec.initial)
             for x, y in cells:
@@ -296,6 +299,10 @@ class World:
         if not self.walkable(x, y):
             raise ValueError("Spawn requires walkable land")
         entity = Organism(self.next_id, species, x, y)
+        studio = self.ecology == c.STUDIO_ECOLOGY
+        traits = c.STUDIO_TRAITS if studio else c.TRAITS
+        if studio:
+            entity.genes.extend([1.] * (len(traits)-len(c.TRAITS)))
         if self.ecology in c.BEHAVIOR_ECOLOGIES and not c.is_patch(species, self.founder_species):
             entity.mind = field_behavior.Mind(fatigue=(entity.id % 13)*.018)
         self.next_id += 1
@@ -322,6 +329,8 @@ class World:
                 acquired = evo.inherit(self.evolution, parent, entity)
             if self.rules and not c.is_patch(species, self.founder_species):
                 entity.energy = self.rules.juvenile_energy
+                if studio:
+                    entity.energy *= .6+.4*parent.genes[4]
         if self.carcasses is not None and not c.is_patch(species, self.founder_species):
             entity.digestion = food_web.inherit(self, entity, parent)
             if acquired and self.ecology in c.COEVOLUTION_ECOLOGIES:
@@ -332,7 +341,7 @@ class World:
         details = {}
         if self.rules:
             details = {"origin": entity.variant_origin,
-                       "mutations": [trait for trait, old, new in zip(c.TRAITS, parent.genes, entity.genes)
+                       "mutations": [trait for trait, old, new in zip(traits, parent.genes, entity.genes)
                                      if old != new] if parent else []}
         if acquired:
             details["investment"] = acquired
@@ -631,6 +640,8 @@ class World:
             predator.health -= c.ability_strength("boar", self.ecology) * prey.genes[5]
         if prey.invested:
             damage *= self.effects(prey).damage
+        if self.ecology == c.STUDIO_ECOLOGY:
+            damage /= prey.genes[c.DEFENSE]
         prey.health -= damage
         if prey.mind:
             prey.mind.remember("danger", prey.x, prey.y, self.tick)

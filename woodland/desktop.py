@@ -12,9 +12,11 @@ from threading import Event
 import pygame as pg
 
 from . import config as c
-from .art import DEFAULT_ATLAS, CELL
+from .art import DEFAULT_ATLAS
 from .engine import World
 from .runs import native_start
+from .sandbox import compact_world
+from .studio import open_sandbox
 from .viewer import BG, GOLD, INK, LINE, MOSS, MUTED, PANEL, FrameArchive, Viewer, watch_field
 
 def desktop_surface(assets):
@@ -109,19 +111,16 @@ def menu(assets=None, screenshot=None):
     atlas = assets or DEFAULT_ATLAS
     cancel = Event()
     updates = SimpleQueue()
-    scenery = World(42, c.FIELD_ECOLOGY)
+    scenery = compact_world(42)
     terrain = [asdict(tile) for tile in scenery.tiles]
     frame = scenery.frame()
-    forest = ((x, y) for x, y in scenery.land if scenery.tile(x, y).cover >= .72)
-    overlook = min(forest, key=lambda p: (p[0]-scenery.width*.65)**2+(p[1]-scenery.height*.35)**2)
     start = pg.Rect(70, 420, 308, 61)
+    watch = pg.Rect(70, 498, 308, 42)
 
     def open_menu():
-        view = Viewer(terrain, 42, atlas, ecology=c.FIELD_ECOLOGY)
-        view.spectator = True
-        view.hud = view.show_status_bars = False
-        view.camera.scale = 1.6
-        view.camera.center.update(overlook[0]*CELL, overlook[1]*CELL)
+        view = Viewer(terrain, 42, atlas, ecology=c.STUDIO_ECOLOGY)
+        view.show_map_key = view.hud = view.show_status_bars = False
+        view.camera.fit(view.map_rect())
         view.draw_map(frame)
         preview = pg.transform.scale(view.screen.subsurface(view.map_rect()), (784, 550))
         return view, preview
@@ -160,7 +159,7 @@ def menu(assets=None, screenshot=None):
                 view.screen.blit(preview, (491, 148))
                 pg.draw.line(view.screen, LINE, (70, 252), (378, 252))
                 view.text("Woodland Lab", 67, 279, INK, view.title)
-                view.text("Watch a living woodland.", 70, 353, MUTED, view.font)
+                view.text("Observe and shape a living woodland.", 70, 353, MUTED, view.font)
                 if job:
                     view.text("Growing the woodland", start.x, start.y, INK, view.section)
                     bar = pg.Rect(start.x, start.y+46, start.w, 5)
@@ -170,8 +169,9 @@ def menu(assets=None, screenshot=None):
                 else:
                     hovered = start.collidepoint(view.logical_point(pg.mouse.get_pos()))
                     pg.draw.rect(view.screen, "#3b623f" if hovered else "#2e5035", start, border_radius=8)
-                    label = view.section.render("Start woodland", True, INK)
+                    label = view.section.render("Start sandbox", True, INK)
                     view.screen.blit(label, label.get_rect(center=start.center))
+                    view.button(watch, "Watch classic woodland")
                 if error:
                     view.lines(error, 70, 536, 39, GOLD, 3)
                 view.present()
@@ -186,10 +186,15 @@ def menu(assets=None, screenshot=None):
                             cancel.set()
                         else:
                             return
-                    if job is None and (
-                            (event.type == pg.KEYDOWN and event.key == pg.K_RETURN)
-                            or (event.type == pg.MOUSEBUTTONDOWN and event.button == 1
-                                and start.collidepoint(view.logical_point(event.pos)))):
+                    if job is not None:
+                        continue
+                    click = (view.logical_point(event.pos) if event.type == pg.MOUSEBUTTONDOWN
+                             and event.button == 1 else None)
+                    if (event.type == pg.KEYDOWN and event.key == pg.K_RETURN) or (click and start.collidepoint(click)):
+                        if open_sandbox(choose_seed(), atlas) == "quit":
+                            return
+                        view, preview = open_menu()
+                    elif click and watch.collidepoint(click):
                         error = ""
                         cancel.clear()
                         reached, total = 0, 1

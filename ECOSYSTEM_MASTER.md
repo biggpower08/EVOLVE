@@ -244,3 +244,9 @@ Freeze 5A–5D and use the same versioned ecological observation and inherited a
 ## Pass 6B · Human-first live-ready pilot
 
 Finish and seal the readable human session before running other arms. Validate Gemini generation and cost controls offline under the same shared contract. Use one locally configured key on an unbilled project for a future free-tier comparison. Stop after the engineering checkout. See the [6B workflow](RESEARCH_6B.md).
+
+## Pass 7A · Woodland sandbox redesign
+
+Pause comparative research development while the desktop sandbox receives a playability pass. The main launcher opens a compact, unscored woodland where players select any species, see what organisms are doing, and edit applicable inherited traits in place. The existing pixel art, historical presets, classic spectator, and 6B participant workflow remain available.
+
+Use the separate `woodland_sandbox_7a` preset for display and behavior experiments. Evaluate first at normal zoom and on short offline runs. Favor short, purposeful movement and observable feeding. Keep inherited edits bounded and let survival, competition and population change emerge. Player sandbox edits need no written rationale. The controlled participant contract still records structured reasoning. Stop at the playable prototype for human review. See [build status](BUILD_STATUS.md#pass-7a--woodland-sandbox-redesign).

@@ -312,7 +312,8 @@ class Viewer:
         window = pg.display.get_surface()
         self.viewport = self.screen.get_rect().fit(window.get_rect())
         window.fill(BG)
-        surface = self.screen if self.viewport.size == SIZE else pg.transform.scale(self.screen, self.viewport.size)
+        resize = pg.transform.smoothscale if self.ecology == c.STUDIO_ECOLOGY else pg.transform.scale
+        surface = self.screen if self.viewport.size == SIZE else resize(self.screen, self.viewport.size)
         window.blit(surface, self.viewport.topleft)
         pg.display.flip()
 
@@ -343,6 +344,7 @@ class Viewer:
 
     def draw_map(self, frame, motion=None):
         rect = self.map_rect()
+        studio = self.ecology == c.STUDIO_ECOLOGY
         static = self.spectator or self.landscape.regional
         canvas = self.landscape.start(frame, self.animation, static=static)
         rows = frame["entities"]
@@ -410,7 +412,7 @@ class Viewer:
             if self.light_layer is None:
                 self.light_layer = pg.Surface(SIZE)
                 self.light_layer.fill("#1b2854")
-            self.light_layer.set_alpha(round(165*(1.-light)))
+            self.light_layer.set_alpha(round((62 if studio else 165)*(1.-light)))
             self.screen.blit(self.light_layer, rect.topleft, (0, 0, rect.w, rect.h))
         entities = (row for row in self.sorted_entities if visible.collidepoint(row["x"]*CELL, row["y"]*CELL))
         marked_species = self.legend_species or (self.tracked if self.overlays[self.overlay] == "Species" else None)
@@ -446,13 +448,19 @@ class Viewer:
             minimum = size_factor*1.55 if self.spectator else .54
             growth = 1.65 if self.spectator else 1.28
             sprite_zoom = max(minimum, scale*growth*size_factor) if animal else scale
+            if studio:
+                body = entity["genes"][c.BODY_SIZE]
+                sprite_zoom *= body*(1.62 if animal else .88)
             if chosen and animal:
                 sprite_zoom = max(1.20*min(1., size_factor), sprite_zoom*1.10 if self.spectator else sprite_zoom)
             elif species == self.legend_species and scale < .85:
                 sprite_zoom *= 1.12
             sprite, bob = self.assets.creature(entity, self.animation, left, sprite_zoom,
                                                founder_art if species == c.FOUNDER else None,
-                                               moving=abs(dx)+abs(dy) > .03)
+                                               moving=abs(dx)+abs(dy) > .03,
+                                               size_from_speed=not studio)
+            if studio and animal:
+                sprite = self.assets.outline(sprite, "#202b27")
             if entity["action"] == "SWIM":
                 wake = max(2, round(3*scale))
                 pg.draw.line(self.screen, "#8ac9cd", (x-wake, y+2), (x+wake, y+2))
@@ -473,16 +481,16 @@ class Viewer:
                 pg.draw.ellipse(self.screen, "#334138", marker, 2*stroke)
                 pg.draw.ellipse(self.screen, color, marker, stroke)
             sprite_rect = sprite.get_rect(midbottom=(round(x), round(y+(6+bob)*scale)))
-            if chosen and animal and self.ecology in c.BEHAVIOR_ECOLOGIES:
+            if chosen and animal and self.ecology in c.BEHAVIOR_ECOLOGIES and not studio:
                 snow = self.landscape.region_at(px, py) == "Snowfield"
                 sprite = self.assets.outline(sprite, "#9b423d" if snow else "#f3e6bd")
                 sprite_rect = sprite.get_rect(center=sprite_rect.center)
             (animal_sprites if animal else plant_sprites).append((sprite, sprite_rect))
             if species == marked_species:
                 species_markers.append((sprite_rect.center, max(7, sprite_rect.width//2+2), colors[species]))
-            if self.spectator and animal and species == self.legend_species:
+            if animal and (studio or self.spectator and species == self.legend_species):
                 self.highlight_hits[entity["id"]] = sprite_rect.inflate(8, 8)
-            if self.show_status_bars:
+            if self.show_status_bars and (animal or chosen or not studio):
                 vitality = entity["health"] if animal else entity["energy"]
                 hunger = 1.-entity["energy"] if animal else None
                 bars.append((sprite_rect.centerx, sprite_rect.top, sprite_rect.width, species, vitality, hunger))
@@ -538,7 +546,7 @@ class Viewer:
                     for dx, dy in ((-4, -4), (2, -2), (4, -6)):
                         drift = scale*(.6+flash)
                         pg.draw.circle(self.screen, "#b8575c", (x+dx*drift, y+dy*drift), max(1, round(scale/2)))
-        if scale < .75:
+        if scale < .75 and not studio:
             for name, point in self.landscape.region_labels.items():
                 label_pos = self.camera.screen(point, rect)
                 if rect.collidepoint(label_pos):
@@ -1411,7 +1419,7 @@ class Viewer:
                 self.selected, self.tracked = entity["id"], entity["species"]
                 self.last_seen, self.inspector, self.detail_scroll = entity, "organism", 0
                 self.last_seen_tick = frame["tick"]
-                if highlighted:
+                if highlighted and self.ecology != c.STUDIO_ECOLOGY:
                     self.follow_animal(entity)
                 if self.hud:
                     self.panel_visible = True

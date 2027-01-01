@@ -125,13 +125,13 @@ class Assets:
     def founder_art(self, key):
         return key if key in self.creatures else c.FOUNDER_SPECIES[key].sprite
 
-    def creature(self, row, animation, left, zoom=1., sprite_species=None, moving=None):
+    def creature(self, row, animation, left, zoom=1., sprite_species=None, moving=None, *, size_from_speed=True):
         action = MODE.get(row["action"], "idle")
         if action == "move" and (moving is False or zoom < .8):
             action = "idle"
         animations = self.creatures[sprite_species or row["species"]]
         frames = animations.get(action, animations["idle"])
-        speed_gene = row["genes"][0]
+        speed_gene = row["genes"][0] if size_from_speed else 1.
         width = 10 if speed_gene < .91 else 14 if speed_gene > 1.08 else 12
         patch = c.is_patch(row["species"], sprite_species) or sprite_species in c.PATCHES
         if patch:
@@ -232,7 +232,8 @@ class Landscape:
         self.terrain = terrain
         self.assets = assets
         self.width, self.height = c.terrain_size(terrain)
-        self.regional = (self.width, self.height) == c.REGIONAL_WORLD
+        self.studio = ecology == c.STUDIO_ECOLOGY
+        self.regional = (self.width, self.height) == c.REGIONAL_WORLD or self.studio
         self.biomes = ecology in c.BIOME_ECOLOGIES
         self.size = (self.width*CELL, self.height*CELL)
         self.water = [(i % self.width, i // self.width) for i, tile in enumerate(terrain) if tile["water"]]
@@ -327,12 +328,13 @@ class Landscape:
                     canvas.fill("#9c906c", (left+max(0, rx-1), top+max(0, ry-1), min(rw, 3), min(rh, 3)))
             if season == "Winter" and variation % 8 == 1:
                 canvas.fill("#aeccd0", (left+4, top+4, 6, 1))
-            if not shore and region not in ("Desert", "Snowfield") and tile["cover"] > .62 and (
-                    variation % 3 == 0 or tile["cover"] > .83 and variation % 2 == 0):
+            dense_tree = variation % 8 == 0 if self.studio else (
+                variation % 3 == 0 or tile["cover"] > .83 and variation % 2 == 0)
+            if not shore and region not in ("Desert", "Snowfield") and tile["cover"] > .62 and dense_tree:
                 width = 14 + variation % 5
                 foliage.append(("autumn_tree" if season == "Autumn" else "tree", variation,
                                 left+(CELL-width)//2+variation%3-1, top+CELL-width-2+variation%4, width))
-            elif variation in (3, 5, 17, 23):
+            elif variation in ((23,) if self.studio else (3, 5, 17, 23)):
                 feature = ("rock" if region in ("Desert", "Snowfield") or variation == 23 or shore and region != "Wetland" else
                            "fern" if region in ("Wetland", "Bramble Thicket") or tile["cover"] > .55 else "flower")
                 foliage.append((feature, variation, left+4, top+4, 8))

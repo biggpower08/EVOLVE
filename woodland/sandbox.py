@@ -3,8 +3,8 @@
 from dataclasses import asdict, replace
 import math
 
-from . import config as c
-from .engine import World
+from . import config as c, food_web
+from .engine import PREDATORS, World
 from .runs import Session, write_json
 
 WEATHER_EDITS = {
@@ -20,6 +20,44 @@ def number(value, low, high):
     if type(value) not in (int, float) or not math.isfinite(value) or not low <= value <= high:
         raise ValueError(f"Value must be between {low} and {high}")
     return value
+
+
+def editable_traits(world, species):
+    if c.is_patch(species, world.founder_species):
+        return ("size", "maintenance", "threshold", "defense")
+    base = ("size", "speed", "maintenance", "threshold", "sense", "defense")
+    return (*base, "aggression") if species in PREDATORS else base
+
+
+def editable_foods(species):
+    return tuple(food for food in food_web.FOODS if food != "meat" or species in PREDATORS or species == "beetle")
+
+
+def adjust_trait(world, edit):
+    if world.ecology != c.STUDIO_ECOLOGY:
+        raise ValueError("Direct trait adjustment requires the compact sandbox.")
+    species = edit["species"]
+    if species not in c.SPECIES:
+        raise ValueError("Select a species on the map.")
+    selected = edit.get("id")
+    targets = [entity for entity in world.entities.values()
+               if entity.species == species and (selected is None or entity.id == selected)]
+    if not targets:
+        raise ValueError("There are no living organisms in this selection.")
+    delta = number(edit["delta"], -.10, .10)
+    key = edit["trait"]
+    if key in editable_traits(world, species):
+        index = c.STUDIO_TRAITS.index(key)
+        for entity in targets:
+            entity.genes[index] = round(max(.65, min(1.45, entity.genes[index]+delta)), 4)
+    elif targets[0].digestion is not None and key in editable_foods(species):
+        index = food_web.FOODS.index(key)
+        for entity in targets:
+            values = list(entity.digestion)
+            values[index] = round(max(food_web.LATENT, min(.95, values[index]+delta)), 4)
+            entity.digestion = tuple(values)
+    else:
+        raise ValueError("This trait is unavailable for the selected species.")
 
 
 def edit_world(world, edit):
@@ -65,6 +103,8 @@ def edit_world(world, edit):
             for tile in world.tiles:
                 if not tile.water:
                     setattr(tile, field, min(limit, getattr(tile, field) * factor))
+    elif operation == "trait":
+        adjust_trait(world, edit)
     elif operation in ("gene", "remove"):
         entity = world.entities.get(edit["id"])
         if entity is None:
@@ -105,7 +145,7 @@ class Sandbox(Session):
         if self.introduced and self.world.tick < self.end:
             super().advance()
         else:
-            self.recorder.advance()
+            return self.recorder.advance()
 
     def edit(self, operation, **payload):
         command = {"operation": operation, **payload}
@@ -139,6 +179,13 @@ def sandbox_world(seed, budget):
     world = World(seed)
     world.sandbox = True
     world.variant_slots = budget
+    return world
+
+
+def compact_world(seed):
+    world = World(seed, c.STUDIO_ECOLOGY)
+    world.sandbox = True
+    world.introduce(8, species="lantern_slug")
     return world
 
 

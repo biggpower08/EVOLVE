@@ -199,6 +199,9 @@ def plant_step(world, plant, occupied, counts):
         water = min(1., water*1.24)
     dormant = fertile and water < .23 and plant.energy < .44
     capacity = .51 + .49*min(1., water*1.36)
+    studio = world.ecology == c.STUDIO_ECOLOGY
+    if studio:
+        capacity = min(1., capacity*plant.genes[c.BODY_SIZE])
     growth = .28*plant.energy*(1.-plant.energy/capacity)*plant.genes[5]
     if fungal and world.has_investment(plant, "saprotrophy"):
         growth *= 1.22
@@ -232,6 +235,8 @@ def plant_step(world, plant, occupied, counts):
     if world.flows is not None and growth > 0:
         world.flows[f"growth_{species}"] += growth
     upkeep = (.12 if dormant else .32)*spec.maintenance*plant.genes[1]
+    if studio:
+        upkeep *= .8+.2*plant.genes[c.BODY_SIZE]+.15*max(0., plant.genes[c.DEFENSE]-1.)
     if world.ecology in c.COEVOLUTION_ECOLOGIES and not dormant:
         defense = .003*plant.genes[5] if species == "thorn" else .06*nutrition.fungal_defense(plant) if fungal else 0.
         upkeep += defense
@@ -249,9 +254,11 @@ def plant_step(world, plant, occupied, counts):
         return
     if plant.fruit is not None and plant.age >= spec.maturity:
         nutrition.new_fruit(world, plant)
+    patch_capacity = c.CARRYING_CAPACITIES[species]
+    if studio:
+        patch_capacity *= .44
     if (plant.age < spec.maturity or plant.energy < .63*spec.reproduction*plant.genes[4]
-            or world.life.random() >= .47*density_factor(counts[species], c.CARRYING_CAPACITIES[species],
-                                                        world.rules.density_power)):
+            or world.life.random() >= .47*density_factor(counts[species], patch_capacity, world.rules.density_power)):
         return
     wx, wy = world.weather.wind if fungal else (0, 0)
     span = max(1, round(2*plant.genes[0])) if fertile else 2
@@ -396,7 +403,7 @@ def select_contact(world, animal, near, counts, previous_target=None):
                                            world.weather.rain or world.weather.snow,
                                            world.night_vision(animal))
     reach_sq = reach*reach
-    seeking_prey = (not animal.satiety and animal.energy < world.rules.hunt_threshold
+    seeking_prey = (not animal.satiety and animal.energy < hunt_threshold(world, animal)
                     and (digestion is None or digestion[nutrition.MEAT] > 0.))
     hunting_metrics = world.flows if seeking_prey and species in PREDATORS else None
     wolf_scan = hunting_metrics is not None and species == "wolf" and animal.age >= world.maturity(species)
@@ -422,7 +429,10 @@ def select_contact(world, animal, near, counts, previous_target=None):
         if key == species:
             density += squared < 10.24
         elif key in patches and squared < reach_sq and other.energy > .13:
-            digestibility = digestion[nutrition.plant_resource(world, digestion, other)] if digestion else 1.
+            resource = nutrition.plant_resource(world, digestion, other) if digestion else None
+            digestibility = digestion[resource] if digestion else 1.
+            if digestion and world.ecology == c.STUDIO_ECOLOGY:
+                digestibility *= nutrition.plant_quality(world, other, resource)
             if not digestibility:
                 continue
             score = squared/(.12 + digestibility*other.energy)**2
@@ -479,7 +489,7 @@ def select_contact(world, animal, near, counts, previous_target=None):
                         best_target, target = score, other
                     elif hunting_metrics is not None:
                         hunting_metrics[f"hunt:{species}:route_rejections"] += 1
-        elif key in threats and not other.satiety and other.energy < world.rules.hunt_threshold:
+        elif key in threats and not other.satiety and other.energy < hunt_threshold(world, other):
             pursuing = hunting and species in ("boar", "beetle") and other.target == animal.id
             if (paced and pursuing and other.action == "APPROACH"
                     and world.tile(other.x, other.y).cover >= .55):
@@ -524,6 +534,12 @@ def prey_track(world, animal, near):
     return best
 
 
+def hunt_threshold(world, animal):
+    if world.ecology == c.STUDIO_ECOLOGY:
+        return min(.90, world.rules.hunt_threshold+.28*(animal.genes[c.AGGRESSION]-1.))
+    return world.rules.hunt_threshold
+
+
 def patrol(world, animal, previous_destination, near=()):
     guided = world.ecology in c.SEARCH_ECOLOGIES and animal.species in PREDATORS
     habitat_search = world.ecology in c.HABITAT_SEARCH_ECOLOGIES and animal.species == "wolf"
@@ -555,10 +571,11 @@ def patrol(world, animal, previous_destination, near=()):
         bearing = world.life.uniform(-math.pi, math.pi)
     animal.action = "PATROL"
     # Carry a heading across multiple ticks. Change course before reaching water or the map edge.
+    strides = (8, 4) if world.ecology == c.STUDIO_ECOLOGY else (14, 7)
     def routes():
         for turn in (0, .8, -.8, 1.6, -1.6, math.pi):
             dx, dy = math.cos(bearing+turn), math.sin(bearing+turn)
-            for stride in (14, 7):
+            for stride in strides:
                 x, y = animal.x+stride*dx, animal.y+stride*dy
                 if world.land_route(animal.x, animal.y, x, y):
                     yield x, y, turn
@@ -677,6 +694,9 @@ def animal_step(world, animal, near, counts, occupied):
     shelter_forager = refuges and species == "beetle"
     upkeep_scale = (world.rules.predator_upkeep if food_web else .54) if predator else .58
     upkeep = spec.maintenance*animal.genes[1]*effects.upkeep*upkeep_scale
+    studio = world.ecology == c.STUDIO_ECOLOGY
+    if studio:
+        upkeep *= .65+.35*animal.genes[c.BODY_SIZE]+.20*max(0., animal.genes[c.DEFENSE]-1.)
     behavior = world.behavior(animal)
     movement = behavior.get("range")
     upkeep *= 1.16 if movement == "roam" else .88 if movement == "shelter" else 1.
@@ -889,7 +909,7 @@ def animal_step(world, animal, near, counts, occupied):
         if flows is not None:
             flows[f"{repro}birth"] += 1
         animal.action = "REPRODUCE"
-        animal.energy -= ANIMAL_REPRODUCTION_COST
+        animal.energy -= ANIMAL_REPRODUCTION_COST*(animal.genes[4] if studio else 1.)
         animal.reproductive_cooldown = round(5*world.rules.generation_scale)
         world.spawn(species, *world.nursery(animal), animal)
         counts[species] += 1
@@ -1054,12 +1074,12 @@ def animal_step(world, animal, near, counts, occupied):
         world._move(animal, 2*animal.x-rival.x, 2*animal.y-rival.y)
     elif tracking and predator and not (refuges and species == "basilisk"
                                         and animal.energy >= .61 and animal.hydration >= .50):
-        if animal.satiety or animal.energy >= world.rules.hunt_threshold:
+        if animal.satiety or animal.energy >= hunt_threshold(world, animal):
             animal.action = "REST"
             animal.energy += .45*upkeep
         else:
             patrol(world, animal, previous_destination, near if prey is None else ())
-    elif (profile or world.width == c.REGIONAL_WORLD[0] and species in ("beetle", "basilisk")) and (
+    elif (profile or studio and not predator or world.width == c.REGIONAL_WORLD[0] and species in ("beetle", "basilisk")) and (
             animal.energy >= .61 and animal.hydration >= .50):
         # Satisfied animals save energy close to their preferred cover.
         preferred = profile.cover if profile else .70 if species == "beetle" else .84
@@ -1094,7 +1114,7 @@ def animal_step(world, animal, near, counts, occupied):
                 animal.destination = None
         else:
             bearing = world.life.random()*math.tau
-            stride = 6 if food_web else 2
+            stride = 3.5 if studio else 6 if food_web else 2
             world._move(animal, animal.x+stride*math.cos(bearing), animal.y+stride*math.sin(bearing))
 
 

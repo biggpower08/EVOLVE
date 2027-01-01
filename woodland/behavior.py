@@ -208,8 +208,9 @@ def leave_pack(world, animal, near, previous, destination):
             dx = x-sum(peer.x for peer in adults)/len(adults)
             dy = y-sum(peer.y for peer in adults)/len(adults)
             bearing = atan2(dy, dx)
+            leg = 9. if world.ecology == c.STUDIO_ECOLOGY else 18.
             for turn in (0., .6, -.6, 1.2, -1.2):
-                candidate = (x+18.*cos(bearing+turn), y+18.*sin(bearing+turn))
+                candidate = (x+leg*cos(bearing+turn), y+leg*sin(bearing+turn))
                 if world.land_route(x, y, *candidate):
                     waypoint = candidate
                     break
@@ -246,7 +247,8 @@ def guide_idle(world, animal, near, tile, previous, destination):
     if animal.energy < .68:
         key = "hunt" if species in ("wolf", "drake", "basilisk") else "food"
         point = mind.recalled(key, world.tick, animal.genes[2])
-        if point and 1.5 < hypot(animal.x-point[0], animal.y-point[1]) < 19.:
+        limit = 11. if world.ecology == c.STUDIO_ECOLOGY else 19.
+        if point and 1.5 < hypot(animal.x-point[0], animal.y-point[1]) < limit:
             if world.land_route(animal.x, animal.y, point[0], point[1]):
                 animal.action = "FOLLOW_SCENT"
                 world._move(animal, point[0], point[1])

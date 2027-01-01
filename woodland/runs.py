@@ -140,11 +140,13 @@ class Recorder:
 
     def advance(self):
         self.world.step()
+        visible_events = tuple(self.world.events) if self.world.ecology == c.STUDIO_ECOLOGY else None
         self.drain()
         if self.world.tick % self.stride == 0:
             self.frame()
         if self.world.tick % c.YEAR == 0:
             self.year_end()
+        return visible_events
 
     def pending_ledger(self):
         ledger = {

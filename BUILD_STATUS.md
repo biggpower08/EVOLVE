@@ -488,3 +488,21 @@ The terminal now shows ecological trends and legal choices, allows draft revisio
 **Visual briefing.** The human console renders one local browser page from the shared observation per decision. It reuses the terminal's adaptation descriptions and adds no observation fields, ecological state, model calls or frontend dependencies. The opening and year-12 examples rendered offline in Chromium at desktop and mobile widths. All 19 focused tests passed, and a headless human startup generated the briefing before the first input.
 
 **Browser decisions.** The `human --browser` mode adds a temporary loopback server for the existing briefing. Trait selection, draft editing and review stay on the page. The server accepts one validated confirmation for the current decision, and the existing participant runner applies it. No study files, credentials or other arms are served. The shared action contract and recording format are reused, with no simulator changes or new dependencies. All 20 focused tests passed. The browser engineering checkout confirmed both decisions and reproduced the terminal checkout's three replay hashes. The readiness screen was also checked from a briefing section link through completion.
+
+## Pass 7A · Woodland sandbox redesign
+
+The desktop shortcut opens the normal launcher. **Start sandbox** leads to a paused 80×56 woodland with the established pixel sprites, visible animal status bars, a species list, the inherited trait editor, and live population and feeding charts. **Watch classic woodland** retains the 160×112 spectator. The compact map includes all nine native species and Lantern slugs from the start.
+
+Players can change one organism or nudge the trait of each living member of a species. The adjustment steps are bounded and retain individual variation within the species. The sandbox uses the existing genes and digestive allocations. Body size, defense and aggression add three inherited values only in the compact preset. Reproductive investment affects energy spent and provisioned. Fitness costs come from the ecology, including upkeep, offspring provisioning, available foods and predation. Research participants still use the Pass 6B observation and validation contract.
+
+Shorter search routes and less roaming when animals are fed make local behaviors easier to follow. The opening-population scales and density-dependent plant recruitment keep the map readable with the smaller world. A short headless diagnostic recorded the following results.
+
+| Seed | Opening organisms and patches | At year 3 | Native species present at year 3 | Feed events | Hunts started |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 42 | 230 | 570 | 9/9 | 3,173 | 249 |
+| 211 | 226 | 542 | 9/9 | 3,376 | 259 |
+| 593 | 228 | 571 | 9/9 | 3,663 | 263 |
+
+These are prototype checks. Long-term replacement and prosperity in the compact preset remain unmeasured. Survival still depends on finite food, successful breeding and avoidance of predation or starvation.
+
+**PONYTAIL RESULT.** The Pygame view reuses the established camera, sprite atlas, renderer, sandbox edits and replay verification. The compact preset owns the new scales and applicability of trait edits. The shared run format and existing preset snapshots remain usable. Windows testing at the default zoom exercised play, step, speed, individual and species targets, digestion, population and recorded feeding links. A sandbox recording with edits replayed exactly, as did the completed Pass 6B human decision segment. Artist-created assets remain under their existing terms, and the checks made zero model calls.

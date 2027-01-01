@@ -4,17 +4,47 @@ from types import SimpleNamespace
 
 import pytest
 
-from woodland import config as c
+from woodland import config as c, food_web
 from woodland.calibration import trial
 from woodland.engine import World, digest
 from woodland.inspection import family, organism_details, species_details
 from woodland.policy import Gemini, choose, decision, options
 from woodland.runs import Recorder, recorded_human, verify_recording
-from woodland.sandbox import Sandbox, edit_world, sandbox_command, sandbox_world
+from woodland.sandbox import Sandbox, compact_world, edit_world, sandbox_command, sandbox_world
 
 
 HUMAN = {"strategy": "human", "source": "local", "attempts": 0, "api_calls": 0,
          "usage": None, "billed_usd": 0., "estimated_usd": 0., "error": None}
+
+
+def test_compact_traits_apply_in_scope_inherit_and_replay(tmp_path):
+    world = compact_world(42)
+    assert (world.width, world.height) == (80, 56)
+    assert all(world.census()["population"][key] > 0 for key in c.SPECIES)
+    boar = next(entity for entity in world.entities.values() if entity.species == "boar")
+    wolf = next(entity for entity in world.entities.values() if entity.species == "wolf")
+    path = tmp_path / "compact"
+    with Recorder(path, world, 42, "sandbox", console=False) as recorder:
+        session = Sandbox(recorder, c.PRESETS["smoke"])
+        session.edit("trait", species="boar", id=None, trait="size", delta=.10)
+        session.edit("trait", species="wolf", id=wolf.id, trait="aggression", delta=.10)
+        session.edit("trait", species="boar", id=boar.id, trait="carrion", delta=.10)
+        assert boar.genes[c.BODY_SIZE] == 1.1 and wolf.genes[c.BODY_SIZE] == 1.
+        assert wolf.genes[c.AGGRESSION] == 1.1
+        assert boar.digestion[food_web.CARRION] == .16
+        assert all(entity.genes[c.BODY_SIZE] == 1.1 for entity in world.entities.values() if entity.species == "boar")
+        with pytest.raises(ValueError, match="unavailable"):
+            session.edit("trait", species="grass", id=None, trait="speed", delta=.10)
+        fork = World.restore(world.snapshot())
+        parent = fork.entities[boar.id]
+        offspring = fork.spawn("boar", parent.x, parent.y, parent)
+        assert offspring.genes[c.BODY_SIZE] > 1.
+        assert offspring.digestion[food_web.CARRION] >= .115
+        for _ in range(4):
+            session.advance()
+    assert verify_recording(path) == digest(world.snapshot())
+    with pytest.raises(ValueError, match="compact sandbox"):
+        edit_world(sandbox_world(42, 2), {"operation": "trait", "species": "boar", "trait": "size", "delta": .1})
 
 
 def test_sandbox_edit_checkpoint_replay_and_isolation(tmp_path):

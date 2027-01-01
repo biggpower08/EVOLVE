@@ -91,6 +91,8 @@ def plant_quality(world, patch, resource):
     quality = .81+.19*patch.genes[5]
     if world.has_investment(patch, "fruiting"):
         quality *= 1.55 if resource == FRUIT else .68 if resource in (LEAVES, ROOTS) else 1.
+    if world.ecology == c.STUDIO_ECOLOGY and resource in (LEAVES, ROOTS, FUNGI):
+        quality /= patch.genes[c.DEFENSE]
     return .68*quality if patch.species == "thorn" and resource in (LEAVES, ROOTS) else quality
 
 
@@ -117,7 +119,8 @@ def litter_food(animal):
 
 
 def edible_mass(animal):
-    return .29+.64*max(0., animal.energy)
+    mass = .29+.64*max(0., animal.energy)
+    return mass*animal.genes[c.BODY_SIZE] if len(animal.genes) > c.BODY_SIZE else mass
 
 
 def transfer(world, animal, resource, amount, food, target=None, *, quality=1., **details):

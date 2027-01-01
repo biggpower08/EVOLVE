@@ -16,9 +16,13 @@ $py = ".\.venv\Scripts\python.exe"
 & $py -m woodland menu
 ```
 
-Choose **Start woodland** or press **Enter**. The game opens a fresh **160×112** map and continues simulating as you watch. The current session keeps up to four simulated years in memory for rewind. Leaving it discards the timeline.
+Open the **Woodland Lab** desktop shortcut and choose **Start sandbox** or press **Enter**. The 80×56 woodland starts paused and fits the map at normal zoom. Use **Play**, **Step**, and **Speed** to watch the ecosystem at your pace. Scroll over the map to zoom, drag with the right mouse button to pan, and use **Fit map** to return to the overview.
 
-Counts below are starting populations. Births, deaths, and food still determine what happens afterward. Power is the integer setting for each species' ability, in hundredths of the engine's unit. The roster lives in [woodland/config.py](woodland/config.py).
+Click any organism or a species in the sidebar. The panel shows its behavior, health and energy, and the applicable inherited traits. **+** and **−** make a small adjustment to the selected individual or all living members of the species. Use **Digestion** to tune which foods give an animal more energy. Hover a control to see its biological effect. The **Population** and **Food web** tabs display the recent census and feeds recorded during play. Sandbox edits take effect immediately, and descendants can inherit them and still mutate.
+
+**Watch classic woodland** on the main menu opens the original 160×112 spectator with rewind. It continues simulating as you watch and keeps up to four simulated years in memory. The sections below describe that spectator. Existing research protocols remain available in their own workflows.
+
+Counts below are the classic spectator's starting populations. Births, deaths, and food determine what happens afterward. Power is the integer setting for each species' ability, in hundredths of the engine's unit. The roster lives in [woodland/config.py](woodland/config.py).
 
 | Species | Start | Ability | Power |
 | --- | ---: | --- | ---: |
