@@ -506,3 +506,5 @@ Shorter search routes and less roaming when animals are fed make local behaviors
 These are prototype checks. Long-term replacement and prosperity in the compact preset remain unmeasured. Survival still depends on finite food, successful breeding and avoidance of predation or starvation.
 
 **PONYTAIL RESULT.** The Pygame view reuses the established camera, sprite atlas, renderer, sandbox edits and replay verification. The compact preset owns the new scales and applicability of trait edits. The shared run format and existing preset snapshots remain usable. Windows testing at the default zoom exercised play, step, speed, individual and species targets, digestion, population and recorded feeding links. A sandbox recording with edits replayed exactly, as did the completed Pass 6B human decision segment. Artist-created assets remain under their existing terms, and the checks made zero model calls.
+
+**Regression checks.** All 87 tests covering sandbox, behavior, food webs, desktop workflows and shared participants passed. A final focused run also passed the render-scaling and inherited-trait replay checks.
